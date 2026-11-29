@@ -294,21 +294,6 @@ export default defineMessages({
   renameAccount: { vi: 'Đổi tên tài khoản', en: 'Rename account' },
   cancelRename: { vi: 'Huỷ đổi tên', en: 'Cancel rename' },
 
-  // Compare
-  tabCompare: { vi: 'So sánh', en: 'Compare' },
-  compareIntro: {
-    vi: 'Mỗi cột là một tài khoản, cùng các mốc thời gian. Thanh trong ô cho thấy mức dùng so với tài khoản dùng nhiều nhất ở hàng đó.',
-    en: 'One column per account, over the same periods. The bar in each cell compares it with the heaviest account in that row.',
-  },
-  compareNeedsTwo: {
-    vi: 'Cần theo dõi ít nhất hai tài khoản để so sánh. Thêm tài khoản ở tab Tài khoản.',
-    en: 'Track at least two accounts to compare them. Add one in the Accounts tab.',
-  },
-  compareSuggestion: {
-    vi: '"{{label}}" dùng ít nhất trong 5 giờ qua — lựa chọn tốt cho phiên tiếp theo.',
-    en: '"{{label}}" used the least in the last 5 hours — a good pick for your next session.',
-  },
-  leastUsed: { vi: 'ít dùng nhất', en: 'least used' },
   sharedAccount: { vi: 'Dùng chung (chưa rõ)', en: 'Shared (unknown)' },
   neverUsed: { vi: 'chưa dùng', en: 'never' },
   compareRunning: { vi: 'Phiên đang mở', en: 'Running sessions' },
@@ -335,7 +320,6 @@ export default defineMessages({
   quotaSpend: { vi: 'Hạn mức chi', en: 'Spend' },
   quotaResetsIn: { vi: 'reset sau {{time}}', en: 'resets in {{time}}' },
   quotaReset: { vi: 'đã reset', en: 'reset' },
-  quotaMostRoom: { vi: 'còn nhiều nhất', en: 'most room' },
   quotaFromStatusline: { vi: 'status line', en: 'status line' },
   quotaFromApi: { vi: 'API', en: 'API' },
   quotaNone: {
@@ -370,13 +354,9 @@ export default defineMessages({
     vi: 'DevTool sẽ đọc token đăng nhập Claude của tài khoản này (Keychain trên macOS, .credentials.json nơi khác) và gửi nó tới api.anthropic.com để hỏi mức dùng — chỉ ở đó, không lưu, không hiện ra. API này không được Anthropic công bố: có thể đổi hoặc từ chối bất cứ lúc nào, và việc dùng token gói cá nhân cho công cụ khác có thể không hợp điều khoản sử dụng. Token hết hạn thì mở Claude Code bằng tài khoản đó để làm mới.',
     en: 'DevTool will read this account’s Claude sign-in token (Keychain on macOS, .credentials.json elsewhere) and send it to api.anthropic.com to ask for usage — only there, never stored or shown. This API is not published by Anthropic: it can change or refuse at any time, and using a personal plan’s token from another tool may not fit the terms of use. If the token has expired, open Claude Code on that account to renew it.',
   },
-  quotaSuggestion: {
-    vi: '"{{label}}" còn nhiều hạn mức nhất (đã dùng tối đa {{percent}}% ở cửa sổ 5 giờ hoặc tuần) — lựa chọn tốt cho phiên tiếp theo.',
-    en: '"{{label}}" has the most room left (at most {{percent}}% used of its 5-hour or weekly limit) — a good pick for your next session.',
-  },
   quotaNote: {
-    vi: 'Thanh hạn mức là số của gói Claude (Pro / Max) do Anthropic tính, khác với token đo từ transcript ở bảng bên dưới. Cửa sổ đã qua giờ reset được tính là 0%.',
-    en: 'The bars are your Claude plan’s own limits as Anthropic counts them, unlike the transcript token counts in the table below. A window past its reset time counts as 0%.',
+    vi: 'Đây là hạn mức của gói Claude (Pro / Max) do Anthropic tính. Cửa sổ đã qua giờ reset được tính là 0%. Nguồn status line chỉ cập nhật khi tài khoản có phiên Claude Code đang chạy; muốn số luôn mới cho mọi tài khoản thì bật API. Hàng vạch đặc là 5 giờ, hàng vạch sọc là tuần; mỗi vạch là một phần tư hạn mức.',
+    en: 'These are your Claude plan’s limits as Anthropic counts them. A window past its reset time counts as 0%. The status line source only updates while the account has a Claude Code session open; turn on the API to keep every account current. Solid bars are the 5-hour limit, striped bars the weekly limit; each bar is a quarter of it.',
   },
   quotaErrNoCredentials: {
     vi: 'Không tìm thấy token đăng nhập của tài khoản này. Đăng nhập Claude Code bằng tài khoản đó trước.',
@@ -400,4 +380,35 @@ export default defineMessages({
     vi: 'settings.json của tài khoản không phải JSON hợp lệ — sửa ở tab Cấu hình trước.',
     en: 'This account’s settings.json is not valid JSON — fix it in the Config tab first.',
   },
+
+  // Quota table
+  quotaCol: { vi: 'Hạn mức', en: 'Plan limits' },
+  quotaErrorBadge: { vi: 'lỗi', en: 'error' },
+  quotaSignalLabel: {
+    vi: '{{label}}: 5 giờ {{five}}, tuần {{week}}',
+    en: '{{label}}: 5-hour {{five}}, weekly {{week}}',
+  },
+  quotaShowLabel: { vi: 'Vạch hạn mức thể hiện', en: 'Limit bars show' },
+  quotaShowUsed: { vi: 'Đã dùng', en: 'Used' },
+  quotaShowLeft: { vi: 'Còn lại', en: 'Left' },
+  quotaLeftValue: { vi: 'còn {{n}}%', en: '{{n}}% left' },
+  quotaRefreshAll: { vi: 'Lấy lại qua API cho mọi tài khoản đã bật', en: 'Fetch again from the API for every account that has it on' },
+  quotaOther: { vi: 'Khác', en: 'Other' },
+  quotaSourceCol: { vi: 'Nguồn', en: 'Source' },
+  quotaStaleStatusline: {
+    vi: 'có thể đã cũ — chỉ cập nhật khi tài khoản có phiên đang chạy; bật API để luôn mới',
+    en: 'may be out of date — updates only while the account has a session open; turn on the API to keep it current',
+  },
+  quotaStaleApi: { vi: 'có thể đã cũ — bấm làm mới', en: 'may be out of date — refresh it' },
+
+  // Quota source cell + menu
+  quotaSourcesMenu: { vi: 'Nguồn số liệu hạn mức của {{label}}', en: 'Plan usage sources for {{label}}' },
+  quotaHookOn: { vi: 'Bật đọc qua status line', en: 'Read through the status line' },
+  quotaHookOff: { vi: 'Tắt status line (khôi phục status line cũ)', en: 'Turn off status line (restores yours)' },
+  quotaApiOn: { vi: 'Bật lấy qua API…', en: 'Fetch from the API…' },
+  quotaApiOff: { vi: 'Tắt lấy qua API', en: 'Stop fetching from the API' },
+  quotaStaleBadge: { vi: 'cũ', en: 'old' },
+  quotaNoneShort: { vi: 'Chưa bật nguồn — mở ⚙', en: 'No source — open ⚙' },
+  quotaWaitingShort: { vi: 'Chờ phiên đầu tiên', en: 'Waiting for a session' },
+  quotaFetching: { vi: 'Đang lấy…', en: 'Fetching…' },
 });

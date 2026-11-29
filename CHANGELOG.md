@@ -6,6 +6,30 @@ the app.
 
 ## Unreleased
 
+### Claude Manager: plan limits join the Usage tab's account table, and read more reliably
+
+- **The Compare tab is gone; plan limits are part of Usage → By account**, one compact row
+  per account so ten fit on screen. Each row has a small dual-signal icon — 5-hour on top
+  with solid bars, weekly below with striped bars, a bar per quarter of the limit — then
+  5-hour and weekly percentages with reset times, other limits, tokens, cost and source.
+  The email, the stale explanation and any error are in tooltips. Bars turn amber from 60% and red from 85%. A
+  Used / Left switch makes the bars (and numbers) count what is left instead. Every
+  tracked account is listed, even with no local usage. The "most room" hint is removed.
+- **Status line readings no longer mix accounts.** When accounts share one settings.json
+  (common with account managers), every account ran the same script, which saved its
+  reading next to itself — so one account's numbers could show up under another. The
+  script now saves the reading in the folder of the account that is running, and
+  accounts that turned it on earlier get the new script automatically.
+- **Compact source line**: one line per account — a status dot, the source and how old
+  the reading is ("API · vừa xong"), plus an "old" badge when stale. Details (which
+  sign-in answered, errors) are in the tooltip; turning sources on/off and refreshing
+  moved into a ⚙ menu on each row.
+- **Out-of-date numbers are marked.** A reading older than 15 minutes says so, and for the
+  status line explains that it only moves while that account has a session open. The
+  API source refreshes when the tab opens and can be refreshed for all accounts at once.
+- **The API source shows which sign-in answered** (the Keychain item or
+  `.credentials.json`), so numbers fetched with the wrong account's sign-in can be spotted.
+
 ### Text Editor: large files (read-only viewer, over 200 MB)
 
 - **Fast search, with a total and next/previous.** Searching a 300 MB log takes about
