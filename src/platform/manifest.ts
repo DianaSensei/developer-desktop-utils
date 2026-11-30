@@ -122,7 +122,8 @@ export function validateManifest(input: unknown): string[] {
 
   // Like 'native': a sidecar without a method allowlist is unrestricted.
   const hasService = (m.permissions ?? []).includes('service');
-  if (hasService !== (m.service !== undefined)) {
+  // `null` (how Rust's Option::None serializes) counts as absent.
+  if (hasService !== (m.service != null)) {
     errors.push(
       hasService
         ? 'có quyền "service" nhưng không khai service descriptor'

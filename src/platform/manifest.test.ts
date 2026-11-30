@@ -53,6 +53,11 @@ describe('validateManifest', () => {
     expect(validateManifest(base)).toEqual([]);
   });
 
+  it('service: null (cách Rust ghi Option::None) nghĩa là không có service', () => {
+    expect(validateManifest({ ...base, service: null } as unknown as PluginManifest)).toEqual([]);
+    expect(validateManifest({ ...base, permissions: ['service'], service: null } as unknown as PluginManifest).join()).toMatch(/service descriptor/);
+  });
+
   it('id phải là kebab-case — nó vừa là khoá bật/tắt vừa là namespace storage', () => {
     for (const id of ['Demo', 'demo_tool', 'demo tool', '-demo', 'demo-', '']) {
       expect(validateManifest({ ...base, id }).join(), id).toMatch(/kebab-case/);

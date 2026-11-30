@@ -459,7 +459,9 @@ export async function installedPluginManifests(): Promise<
         permissions: record.manifest.permissions,
         commands: record.manifest.commands,
         hosts: record.manifest.hosts,
-        service: record.manifest.service,
+        // Rust writes `service: null` for a plugin without a sidecar
+        // (Option::None); the registry expects the field to be absent.
+        service: record.manifest.service ?? undefined,
         sdk: record.manifest.sdk,
         load: () => loadInstalled(record.manifest.id, record.marketId),
       },
