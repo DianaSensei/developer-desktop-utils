@@ -13,6 +13,8 @@ export {
   DEFAULT_PLUGIN_FEATURES,
   getPlugin,
   initInstalledPlugins,
+  installedLoadState,
+  type InstalledLoadState,
 } from './registry';
 export {
   fetchManifestPreview,

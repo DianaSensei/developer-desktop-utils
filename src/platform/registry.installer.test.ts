@@ -168,4 +168,48 @@ describe('initInstalledPlugins', () => {
     expect(registry.getPlugin('lanh')).toBeDefined();
     expect(registry.PLUGIN_ERRORS.some((e) => e.id === 'hong')).toBe(true);
   });
+
+  it('báo trạng thái nạp của từng plugin đã cài cho Settings → Extensions', async () => {
+    const { installedPluginManifests } = await import('./installer');
+    vi.mocked(installedPluginManifests).mockResolvedValue([
+      { manifest: installedManifest({ id: 'chay-roi', route: '/installed/official/chay-roi' }), source: 'installed:official:chay-roi@1.0.0' },
+      { manifest: installedManifest({ id: 'hong', route: '/json', order: 100_001 }), source: 'installed:official:hong@2.0.0' },
+    ]);
+    const registry = await freshRegistry();
+    await registry.initInstalledPlugins();
+
+    expect(registry.installedLoadState('chay-roi', '1.0.0', 'official')).toEqual({ state: 'running' });
+    expect(registry.installedLoadState('chay-roi', '1.1.0', 'official')).toEqual({ state: 'stale', runningVersion: '1.0.0' });
+    expect(registry.installedLoadState('hong', '2.0.0', 'official')).toMatchObject({ state: 'rejected' });
+    // Installed during this session: nothing registered or rejected yet.
+    expect(registry.installedLoadState('moi-cai', '0.1.0', 'official')).toEqual({ state: 'pending' });
+  });
+
+  it('một plugin lỗi khi đăng ký không chặn các plugin sau, lỗi được ghi lại', async () => {
+    const { installedPluginManifests } = await import('./installer');
+    const evil = new Proxy(installedManifest({ id: 'no-tung' }), {
+      get(target, key) {
+        if (key === 'permissions') throw new Error('manifest hỏng');
+        return Reflect.get(target, key);
+      },
+    });
+    vi.mocked(installedPluginManifests).mockResolvedValue([
+      { manifest: evil, source: 'installed:url:no-tung@1.0.0' },
+      { manifest: installedManifest({ id: 'van-chay', route: '/installed/url/van-chay', order: 100_001 }), source: 'installed:url:van-chay@1.0.0' },
+    ]);
+    const registry = await freshRegistry();
+    await registry.initInstalledPlugins();
+
+    expect(registry.getPlugin('van-chay')).toBeDefined();
+    expect(registry.installedLoadState('no-tung', '1.0.0', undefined)).toEqual({ state: 'rejected', reason: 'manifest hỏng' });
+  });
+
+  it('không đọc được danh sách đã cài thì app vẫn chạy và lỗi được ghi lại', async () => {
+    const { installedPluginManifests } = await import('./installer');
+    vi.mocked(installedPluginManifests).mockRejectedValue(new Error('index.json hỏng'));
+    const registry = await freshRegistry();
+    await expect(registry.initInstalledPlugins()).resolves.toBeUndefined();
+    expect(registry.PLUGIN_ERRORS.some((e) => e.reason.includes('index.json hỏng'))).toBe(true);
+  });
 });
+

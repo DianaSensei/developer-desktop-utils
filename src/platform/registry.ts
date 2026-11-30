@@ -125,8 +125,54 @@ export function getPlugin(id: string): PluginRecord | undefined {
  */
 export async function initInstalledPlugins(): Promise<void> {
   if (!isTauri) return;
-  const manifests = await installedPluginManifests();
-  for (const { manifest, source } of manifests) {
-    registerManifest(manifest, source);
+  let manifests: Awaited<ReturnType<typeof installedPluginManifests>>;
+  try {
+    manifests = await installedPluginManifests();
+  } catch (e) {
+    // Never block startup; Settings → Extensions shows why nothing loaded.
+    errors.push({ source: 'installed', reason: `không đọc được danh sách tiện ích đã cài: ${describe(e)}` });
+    return;
   }
+  for (const { manifest, source } of manifests) {
+    const id = (manifest as PluginManifest | undefined)?.id;
+    try {
+      registerManifest(manifest, source);
+      if (id && PLUGIN_MAP.get(id)) loadedSources.set(id, source);
+    } catch (e) {
+      // One broken plugin must not take the others (or the app) down with it.
+      errors.push({ source, id, reason: describe(e) });
+    }
+  }
+  for (const err of errors) {
+    if (err.source.startsWith('installed')) console.warn(`[plugins] ${err.id ?? err.source} không nạp được: ${err.reason}`);
+  }
+}
+
+const describe = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Installed plugin id → registry source ("installed:<group>:<id>@<version>") of what this session runs. */
+const loadedSources = new Map<string, string>();
+
+/**
+ * What this session did with an installed plugin record, for Settings →
+ * Extensions: running (that exact version), running an older version,
+ * rejected (with the reason), or not loaded yet (installed after startup).
+ * Installed plugins only load at startup, so the last two need a restart.
+ */
+export type InstalledLoadState =
+  | { state: 'running' }
+  | { state: 'stale'; runningVersion: string }
+  | { state: 'rejected'; reason: string }
+  | { state: 'pending' };
+
+export function installedLoadState(id: string, version: string, marketId: string | undefined): InstalledLoadState {
+  const group = marketId ?? 'url';
+  const source = loadedSources.get(id);
+  if (source) {
+    const m = /^installed:(.+):[^:@]+@(.+)$/.exec(source);
+    if (m && m[1] === group) return m[2] === version ? { state: 'running' } : { state: 'stale', runningVersion: m[2] };
+  }
+  const err = errors.find((e) => e.id === id && e.source.startsWith(`installed:${group}:`));
+  if (err) return { state: 'rejected', reason: err.reason };
+  return { state: 'pending' };
 }

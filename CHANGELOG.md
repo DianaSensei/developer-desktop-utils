@@ -6,6 +6,16 @@ the app.
 
 ## Unreleased
 
+### Extensions: every installed plugin says whether it is running
+
+- **Settings → Extensions shows each installed plugin's state**: running; installed but
+  not loaded yet (extensions load when the app starts — with a Restart button, and a note
+  that on macOS closing the window only hides the app, so use Cmd+Q); running an older
+  version until restart; or rejected, with the reason. Before, a plugin that failed to
+  load simply never appeared in the tool list, with no explanation anywhere.
+- **One broken installed plugin no longer stops the others from loading**, and an
+  unreadable list of installed extensions no longer risks blocking startup.
+
 ### Claude Manager: plan limits join the Usage tab's account table, and read more reliably
 
 - **The Compare tab is gone; plan limits are part of Usage → By account**, one compact row

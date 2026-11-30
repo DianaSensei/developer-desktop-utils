@@ -11,6 +11,7 @@ import {
   checkForServiceUpdate,
   checkForUpdate,
   findCoupledRecord,
+  installedLoadState,
   listInstalledArtifacts,
   recordKey,
   uninstallArtifact,
@@ -187,6 +188,7 @@ export function SettingsInstalledExtensions() {
             const updateVersion = rowUpdateVersion[key];
             const pending = pendingServiceAction[key];
             const coupled = findCoupledRecord(record, installed);
+            const load = record.kind === 'plugin' ? installedLoadState(record.manifest.id, record.manifest.version, record.marketId) : null;
             return (
               <div key={key} className="flex flex-col gap-2 px-4 py-3">
                 <div className="flex items-start gap-3">
@@ -212,6 +214,29 @@ export function SettingsInstalledExtensions() {
                       )}
                     </p>
                     <p className="truncate font-mono text-[11px] text-fg-mute/70">{record.sourceUrl}</p>
+                    {load?.state === 'running' && (
+                      <p className="text-[11px] text-ok" data-load-state="running">{t('settings.extensions.installed.state.running')}</p>
+                    )}
+                    {load?.state === 'rejected' && (
+                      <p className="text-[11px] text-bad" data-load-state="rejected">
+                        {t('settings.extensions.installed.state.rejected', { reason: load.reason })}
+                      </p>
+                    )}
+                    {(load?.state === 'pending' || load?.state === 'stale') && (
+                      <div className="flex items-center gap-2" data-load-state={load.state}>
+                        <p className="flex-1 text-[11px] text-warn">
+                          {load.state === 'pending'
+                            ? t('settings.extensions.installed.state.pending')
+                            : t('settings.extensions.installed.state.stale', {
+                                running: load.runningVersion,
+                                version: record.kind === 'plugin' ? record.manifest.version : '',
+                              })}
+                        </p>
+                        <Button size="sm" variant="outline" onClick={() => void handleRestart()}>
+                          {t('settings.extensions.restart.now')}
+                        </Button>
+                      </div>
+                    )}
                     {rowError[key] && <p className="text-[11px] text-bad">{rowError[key]}</p>}
                     {updateVersion === 'up-to-date' && (
                       <p className="text-[11px] text-fg-mute">{t('settings.extensions.installed.upToDate')}</p>

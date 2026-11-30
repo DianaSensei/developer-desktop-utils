@@ -389,6 +389,19 @@ export const DICTIONARY = {
   'settings.extensions.installed.checkUpdate': { vi: 'Kiểm bản mới', en: 'Check for update' },
   'settings.extensions.installed.update': { vi: 'Cập nhật', en: 'Update' },
   'settings.extensions.installed.upToDate': { vi: 'Đã là bản mới nhất', en: 'Up to date' },
+  'settings.extensions.installed.state.running': { vi: 'Đang chạy', en: 'Running' },
+  'settings.extensions.installed.state.pending': {
+    vi: 'Chưa nạp: tiện ích chỉ được nạp khi app khởi động. Khởi động lại app để dùng (trên macOS đóng cửa sổ chỉ ẩn app — dùng Cmd+Q hoặc nút bên phải).',
+    en: 'Not loaded yet: extensions load when the app starts. Restart the app to use it (on macOS closing the window only hides the app — use Cmd+Q or the button on the right).',
+  },
+  'settings.extensions.installed.state.stale': {
+    vi: 'Đang chạy bản {{running}}; khởi động lại app để dùng bản {{version}}.',
+    en: 'Running {{running}}; restart the app to use {{version}}.',
+  },
+  'settings.extensions.installed.state.rejected': {
+    vi: 'App không nạp được tiện ích này: {{reason}}',
+    en: 'The app could not load this extension: {{reason}}',
+  },
   'settings.extensions.installed.updateAvailable': {
     vi: 'Có bản {{version}} mới hơn',
     en: 'Version {{version}} available',
