@@ -11,7 +11,7 @@ import { usePluginSdkFor } from '@/platform';
 export function MyToolView() {
   const sdk = usePluginSdkFor('my-tool');
   // sdk.storage, sdk.secrets, sdk.clipboard, sdk.files, sdk.http,
-  // sdk.native, sdk.service, sdk.openExternal, sdk.notify, sdk.env, sdk.log
+  // sdk.native, sdk.service, sdk.openExternal, sdk.notify, sdk.updates, sdk.env, sdk.log
 }
 ```
 
@@ -231,6 +231,26 @@ hành hỏi người dùng; bị từ chối thì mọi lần gọi trả `false
 luôn có đường lui hiển thị trong app. Audit chỉ ghi độ dài tiêu đề, không ghi
 nội dung (tên task có thể nhạy cảm). Không có callback khi bấm vào thông báo
 trên desktop: đừng thiết kế luồng phụ thuộc vào nó.
+
+## `sdk.updates` — không cần quyền (SDK ≥ 1.3.0)
+
+```ts
+const s = await sdk.updates.check();   // { installed: '0.4.0', latest: '0.5.0', available: true }
+if (s.available) await sdk.updates.install();
+```
+
+Cho plugin tự kiểm tra và đề nghị cập nhật **chính nó** khi đang mở. `check()`
+chỉ đọc bản ghi cài đặt của plugin và catalog của market nó được cài từ (cài
+từ URL dán tay thì đọc lại URL đó); plugin có sẵn trong app trả về
+`installed: null` vì cập nhật cùng app. `install()` không cài gì: nó mở hộp
+thoại cài đặt của shell (cùng bước xem trước bản mới, quyền, hosts và xác nhận
+như Settings → Extensions), người dùng bấm cài rồi khởi động lại. Trả về
+`false` nếu plugin không có nguồn cài để cập nhật.
+
+Plugin chạy trên app cũ hơn không có `sdk.updates`: kiểm tra
+`'updates' in sdk` trước khi gọi, và khi thiếu thì chỉ người dùng tới Settings
+→ Extensions. Lưu dữ liệu trước khi gọi `install()`: sau khi cài, app khởi
+động lại.
 
 ## `sdk.log`
 

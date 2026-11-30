@@ -37,6 +37,7 @@ import { WorkspaceBar, useWorkspaceBarVisible } from '@/components/WorkspaceBar'
 import { ToolIdentity, GroupTabs, useActiveGroupTabs } from '@/components/ToolIdentity';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { McpBackgroundBridge } from '@/components/McpBackgroundBridge';
+import { SelfUpdateHost } from '@/components/SelfUpdateHost';
 import { McpManageBridge } from '@/components/McpManageBridge';
 import { McpUtilityBridge } from '@/components/McpUtilityBridge';
 import { ApiClientRuntimeProvider } from '@/components/tools/apiclient/mcpRuntimeContext';
@@ -1101,6 +1102,7 @@ function App() {
                           <OnboardingFlow />
                           <CommandPalette />
                           <McpBackgroundBridge />
+                          <SelfUpdateHost />
                           <McpManageBridge />
                           <McpUtilityBridge />
                           <TaskReminders />

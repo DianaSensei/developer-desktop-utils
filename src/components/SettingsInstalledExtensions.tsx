@@ -50,13 +50,18 @@ export function SettingsInstalledExtensions() {
   const [rowBusy, setRowBusy] = useState<Record<string, boolean>>({});
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [rowUpdateVersion, setRowUpdateVersion] = useState<Record<string, string | 'up-to-date' | undefined>>({});
+  /** Where each row's newer build is published (market catalog URL, not the old install URL). */
+  const [rowUpdateUrls, setRowUpdateUrls] = useState<Record<string, string[]>>({});
   const [pendingServiceAction, setPendingServiceAction] = useState<Record<string, PendingServiceAction | undefined>>(
     {},
   );
   const [needsRestart, setNeedsRestart] = useState(false);
   const [updateTarget, setUpdateTarget] = useState<InstalledArtifactRecord | null>(null);
   // Stable per target so the dialog does not refetch on unrelated renders.
-  const updateUrls = useMemo(() => (updateTarget ? [updateTarget.sourceUrl] : []), [updateTarget]);
+  const updateUrls = useMemo(
+    () => (updateTarget ? (rowUpdateUrls[recordKey(updateTarget)] ?? [updateTarget.sourceUrl]) : []),
+    [updateTarget, rowUpdateUrls],
+  );
 
   const refresh = useCallback(async () => {
     if (!isTauri) return;
@@ -72,6 +77,11 @@ export function SettingsInstalledExtensions() {
     setRowUpdateVersion((prev) => {
       const next = { ...prev };
       for (const u of autoUpdates) next[u.key] = u.remoteVersion;
+      return next;
+    });
+    setRowUpdateUrls((prev) => {
+      const next = { ...prev };
+      for (const u of autoUpdates) next[u.key] = u.updateUrls;
       return next;
     });
   }, [autoUpdates]);
@@ -147,9 +157,10 @@ export function SettingsInstalledExtensions() {
     setRowBusy((prev) => ({ ...prev, [key]: true }));
     setRowError((prev) => ({ ...prev, [key]: '' }));
     try {
-      const { available, remote } =
-        record.kind === 'plugin' ? await checkForUpdate(record) : await checkForServiceUpdate(record);
+      const result = record.kind === 'plugin' ? await checkForUpdate(record) : { ...(await checkForServiceUpdate(record)), updateUrls: [record.sourceUrl] };
+      const { available, remote, updateUrls: urls } = result;
       setRowUpdateVersion((prev) => ({ ...prev, [key]: available && remote ? remote.version : 'up-to-date' }));
+      if (available) setRowUpdateUrls((prev) => ({ ...prev, [key]: urls }));
     } catch (e) {
       setRowError((prev) => ({ ...prev, [key]: String(e instanceof Error ? e.message : e) }));
     } finally {

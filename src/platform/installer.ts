@@ -26,7 +26,8 @@ import {
   Server, ServerCog, ShieldCheck, Timer,
 } from 'lucide-react';
 import { isTauri } from '@/lib/platform';
-import { compareVersions } from '@/lib/semver';
+import { compareVersions, isPrerelease } from '@/lib/semver';
+import { fetchMarketCatalog, listMarkets } from '@/lib/market';
 import type { PluginManifest, PluginPermission } from './types';
 import type { ServiceDescriptor } from './service';
 
@@ -272,13 +273,39 @@ export async function uninstallPlugin(id: string, marketId?: string): Promise<vo
   await uninstallArtifact(id, marketId);
 }
 
-/** Compares the installed version with the one at `sourceUrl`, numerically
- *  per dot-separated part (no pre-release handling). */
+/**
+ * Where the newest build of an installed plugin is published. A plugin from
+ * a market follows that market's catalog (same channel: a beta install
+ * follows `beta`), because a release's manifest URL names its version and
+ * never changes; a plugin installed from a pasted URL keeps that URL. Falls
+ * back to the install URL when the market or its entry cannot be read.
+ */
+export async function latestPluginSource(record: InstalledPluginRecord): Promise<string[]> {
+  if (record.marketId) {
+    try {
+      const market = listMarkets().find((m) => m.id === record.marketId);
+      const entry = market && (await fetchMarketCatalog(market.catalogUrl)).find((p) => p.id === record.manifest.id);
+      const variant = entry && (isPrerelease(record.manifest.version) && entry.beta ? entry.beta : entry);
+      if (variant) return [variant.pluginManifestUrl, ...(variant.serviceManifestUrl ? [variant.serviceManifestUrl] : [])];
+    } catch {
+      // Market unreachable or malformed: check the install URL instead.
+    }
+  }
+  return [record.sourceUrl];
+}
+
+/**
+ * Compares the installed version with the newest published one (see
+ * `latestPluginSource`), numerically per dot-separated part. `updateUrls` is
+ * what to hand `ExtensionInstallDialog` to install it (plugin manifest, plus
+ * its sidecar's when the market lists one).
+ */
 export async function checkForUpdate(
   record: InstalledPluginRecord,
-): Promise<{ available: boolean; remote?: RemotePluginManifest }> {
-  const remote = await fetchManifestPreview(record.sourceUrl);
-  return { available: compareVersions(remote.version, record.manifest.version) > 0, remote };
+): Promise<{ available: boolean; remote?: RemotePluginManifest; updateUrls: string[] }> {
+  const updateUrls = await latestPluginSource(record);
+  const remote = await fetchManifestPreview(updateUrls[0]);
+  return { available: compareVersions(remote.version, record.manifest.version) > 0, remote, updateUrls };
 }
 
 // Services
@@ -321,6 +348,8 @@ export interface ArtifactUpdateAvailable {
   key: string;
   record: InstalledArtifactRecord;
   remoteVersion: string;
+  /** Manifest URL(s) of the newer build, for `ExtensionInstallDialog`. */
+  updateUrls: string[];
 }
 
 /** Identifies a record in the installed list: the bare id or bin, or
@@ -377,11 +406,11 @@ export async function checkAllForUpdates(): Promise<ArtifactUpdateAvailable[]> {
   for (const record of records) {
     try {
       if (record.kind === 'plugin') {
-        const { available, remote } = await checkForUpdate(record);
-        if (available && remote) updates.push({ key: recordKey(record), record, remoteVersion: remote.version });
+        const { available, remote, updateUrls } = await checkForUpdate(record);
+        if (available && remote) updates.push({ key: recordKey(record), record, remoteVersion: remote.version, updateUrls });
       } else {
         const { available, remote } = await checkForServiceUpdate(record);
-        if (available && remote) updates.push({ key: recordKey(record), record, remoteVersion: remote.version });
+        if (available && remote) updates.push({ key: recordKey(record), record, remoteVersion: remote.version, updateUrls: [record.sourceUrl] });
       }
     } catch {
       // Skip this entry and keep checking the rest.
