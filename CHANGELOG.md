@@ -6,6 +6,18 @@ the app.
 
 ## Unreleased
 
+### Extensions: update checks follow the market, and plugins can update themselves
+
+- **"Check for update" finds new versions of market installs.** It compared a
+  plugin with the manifest URL it was installed from — but a release's URL
+  names its version and never changes, so it always said "up to date". It now
+  compares with the market's catalog (same channel for betas) and installs
+  the new build from there; plugins pasted by URL keep checking their URL.
+- **Plugins can offer their own update while open** (SDK 1.3, `sdk.updates`):
+  a plugin can see that a newer version exists and open the usual install
+  dialog for it (new version, permissions and hosts shown, then restart). It
+  cannot install anything by itself.
+
 ### Extensions: every installed plugin says whether it is running
 
 - **Settings → Extensions shows each installed plugin's state**: running; installed but

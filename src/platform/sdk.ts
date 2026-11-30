@@ -26,6 +26,7 @@ import { hostAllowed } from './manifest';
 import { showSystemNotification, type NotifyOptions } from './notify';
 import type { Channel } from '@tauri-apps/api/core';
 import type { DangerousSettings } from '@tauri-apps/plugin-http';
+import { checkSelfUpdate, requestSelfUpdate, type SelfUpdateStatus } from './selfUpdate';
 
 /**
  * `RequestInit` plus options only Tauri's HTTP layer supports:
@@ -189,6 +190,17 @@ export interface PluginSdk {
    */
   notify(options: NotifyOptions): Promise<boolean>;
   log(message: string, detail?: string): void;
+  /**
+   * Updates of this plugin itself (SDK 1.3+). No permission needed: `check`
+   * only reads the plugin's own install record and its market; `install`
+   * opens the shell's install dialog, where the user confirms (new version,
+   * permissions, hosts) and restarts. Built-in plugins report no update.
+   */
+  updates: {
+    check(): Promise<SelfUpdateStatus>;
+    /** Resolves false when the plugin was not installed from a URL or market. */
+    install(): Promise<boolean>;
+  };
 }
 
 /**
@@ -416,6 +428,14 @@ export function createPluginSdk(manifest: PluginManifest): PluginSdk {
 
     log(message, detail) {
       audit.record({ pluginId: id, channel: 'lifecycle', action: message, allowed: true, detail });
+    },
+
+    updates: {
+      check: () => checkSelfUpdate(id, manifest.group ?? 'core'),
+      async install() {
+        audit.record({ pluginId: id, channel: 'lifecycle', action: 'self-update requested', allowed: true });
+        return requestSelfUpdate(id, manifest.group ?? 'core');
+      },
     },
   };
 }

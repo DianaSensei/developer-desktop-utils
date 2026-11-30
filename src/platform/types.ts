@@ -11,7 +11,7 @@ import type { ServiceDescriptor } from './service';
  */
 
 /** Platform SDK version. Plugins declare a range such as `sdk: '^1.0.0'`. */
-export const SDK_VERSION = '1.2.0';
+export const SDK_VERSION = '1.3.0';
 
 /**
  * Permissions a plugin must declare before using the matching SDK channel.
