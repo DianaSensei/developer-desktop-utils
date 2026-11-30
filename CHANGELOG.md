@@ -13,6 +13,9 @@ the app.
   that on macOS closing the window only hides the app, so use Cmd+Q); running an older
   version until restart; or rejected, with the reason. Before, a plugin that failed to
   load simply never appeared in the tool list, with no explanation anywhere.
+- **Installed plugins without a sidecar load again.** The install index stores
+  `service: null` for them, which was read as "declares a service without the
+  service permission" and rejected the plugin at startup (e.g. Village RPG).
 - **One broken installed plugin no longer stops the others from loading**, and an
   unreadable list of installed extensions no longer risks blocking startup.
 
