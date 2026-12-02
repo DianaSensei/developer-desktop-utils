@@ -15,7 +15,20 @@ vi.mock('@tauri-apps/plugin-notification', () => ({
   requestPermission: async () => 'granted',
   sendNotification: (options: unknown) => notifyMock(options),
 }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
+/**
+ * The mocks below answer `claude_monitor_scan` with the snapshots, as a full
+ * scan; this wraps them in the scan result shape and leaves the `since` token
+ * out of what the mock sees (applyScan has its own tests).
+ */
+const scanSince: Array<number | null | undefined> = [];
+async function ipc(command: string, args?: unknown) {
+  if (command !== 'claude_monitor_scan') return invokeMock(command, args);
+  const { since, ...rest } = (args ?? {}) as { since?: number | null };
+  scanSince.push(since);
+  const profiles = await invokeMock(command, rest);
+  return Array.isArray(profiles) ? { token: 1, full: true, more: false, profiles } : profiles;
+}
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (command: string, args?: unknown) => ipc(command, args) }));
 
 const HOUR = Math.floor(Date.now() / 3_600_000);
 const KEYS = ['profiles', 'tab', 'range', 'autoRefresh', 'autoDetected', 'ignoredDirs', 'budgets', 'budgetAlerts', 'sessionOwners'].map((k) => `devtool:claude-manager:${k}`);
@@ -100,7 +113,7 @@ beforeAll(async () => {
   // its own dynamic import, and under Vitest the second one can resolve to
   // the real module instead of the mock above.
   (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
-    invoke: (command: string, args?: unknown) => invokeMock(command, args),
+    invoke: (command: string, args?: unknown) => ipc(command, args),
   };
   // jsdom has no layout, so no scrollIntoView.
   Element.prototype.scrollIntoView = () => {};
@@ -477,6 +490,23 @@ describe('ClaudeManager', () => {
     // The bars can count what is left instead.
     fireEvent.click(screen.getByRole('tab', { name: /^Left$|^Còn lại$/ }));
     expect(await screen.findByRole('img', { name: /^Work: (5-hour|5 giờ) 95% left, (weekly|tuần) 88% left$|^Work: 5 giờ còn 95%, tuần còn 88%$/ })).toBeTruthy();
+  });
+
+  it('takes a big scan a page at a time, newest first, then merges the rest', async () => {
+    scanSince.length = 0;
+    storageSet(KEYS[1], JSON.stringify('sessions'));
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command !== 'claude_monitor_scan') return [];
+      // First page: the newest session; the next call (with token 7) brings the older one.
+      return scanSince.at(-1) === 7
+        ? { token: 8, full: false, more: false, profiles: [{ ...personal, sessions: [session({ id: 'old-1', title: 'Older work' })] }] }
+        : { token: 7, full: true, more: true, profiles: [{ ...personal, sessions: [session({ id: 'new-1', title: 'Newest work', lastActivityAt: Date.now() })] }] };
+    });
+    render(<ClaudeManager />);
+    expect(await screen.findByText('Newest work')).toBeTruthy();
+    expect(await screen.findByText('Older work')).toBeTruthy();
+    expect(screen.getByText('Newest work')).toBeTruthy();
+    expect(scanSince.slice(0, 2)).toEqual([null, 7]);
   });
 
   it('shows the scan error instead of an empty list', async () => {

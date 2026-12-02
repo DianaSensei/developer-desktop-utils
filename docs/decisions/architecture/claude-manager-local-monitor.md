@@ -207,3 +207,21 @@ nêu rủi ro, chọn dùng **cả hai nguồn**, đều tắt mặc định và
   đi qua một sidecar Tier B điều khiển `claude` CLI / Agent SDK, không nhét vào module
   chỉ-đọc này.
 - Bảng giá trong `usage.ts` phải cập nhật tay khi có model mới.
+
+## Mở rộng: quét tăng dần để không treo cửa sổ (2026-12)
+
+- **Vấn đề:** người dùng báo app treo, không bấm được tool khác khi mở Claude Manager và
+  thỉnh thoảng khi đang ở tool khác. `claude_monitor_scan` chạy ở `spawn_blocking` nên
+  Rust không chặn gì, nhưng mỗi lần quét trả **toàn bộ** phiên kèm bucket theo giờ của mọi
+  tài khoản. Đo với 10 tài khoản × 1500 phiên: 48 MB JSON, `JSON.parse` ~240 ms trong Node
+  (WebView chậm hơn), cộng thời gian Rust serialize và IPC — lặp lại mỗi 5 s khi tool ở
+  trước, mỗi 30 s khi ở nền (tool được giữ mounted). Không tool nào khác poll lệnh native.
+- **Cách làm:** Rust nhớ fingerprint (hash JSON) của từng phiên đã gửi, theo `token` và danh
+  sách thư mục. Gọi với `since = token` trước đó thì `sessions` chỉ chứa phiên mới/đổi và
+  `removed` liệt kê id đã mất; token lệch, đổi thư mục hay lỗi IPC → gửi đầy đủ
+  (`full: true`). Frontend `applyScan` ghép vào dữ liệu đang có và giữ nguyên object khi
+  không có gì đổi, nên React không render lại và các `useMemo` không tính lại.
+- **Chia trang:** mỗi câu trả lời tối đa `SCAN_PAGE` (800) phiên, mới nhất trước, kèm
+  `more`; phiên chưa gửi vẫn "chờ" trong trạng thái `Sent` (chỉ ghi fingerprint của phiên đã
+  gửi). Frontend gọi tiếp sau 50 ms để cửa sổ kịp vẽ và nhận click giữa các trang — nên cả
+  lần quét đầy đủ khi mở tool cũng không còn một khối hàng chục MB.

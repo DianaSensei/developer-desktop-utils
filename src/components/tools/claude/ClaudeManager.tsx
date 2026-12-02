@@ -18,16 +18,18 @@ import { BudgetBars, UsageChart } from './UsageChart';
 import {
   DEFAULT_PROFILE, formatCost, formatTokens, isRunning, lastFiveHoursStart, launchCommand,
   projectName, rangeStartHour, resumeCommand, sessionModels, sessionStatus, sessionTotals, shortModel,
-  NO_BUDGETS, SHARED_ACCOUNT, attributeRows, budgetStates, updateOwnerLedger, chartSeries, dueBudgetAlerts, exportRows, toCsv,
+  NO_BUDGETS, SHARED_ACCOUNT, applyScan, attributeRows, budgetStates, updateOwnerLedger, chartSeries, dueBudgetAlerts, exportRows, toCsv,
   totalUsage, uniqueLabel, usageByDay, usageByModel, usageByProfile, usageByProject, localDayKey, MS_PER_HOUR,
   type BudgetAlertLog, type OwnerLedger, type BudgetState, type Budgets, type Detected, type Profile, type ProfileSnapshot, type RangeId, type SessionRow, type SessionStatus, type UsageGroup,
-  type UsageTotals,
+  type ScanResult, type UsageTotals,
 } from './usage';
 
 const PLUGIN_ID = 'claude-manager';
 const POLL_MS = 5000;
 /** A kept-alive tool that is not in front still rescans, for budget alerts. */
 const BACKGROUND_POLL_MS = 30_000;
+/** Pause between the pages of a big scan, so input is handled in between. */
+const PAGE_GAP_MS = 50;
 const SEARCH_DEBOUNCE_MS = 350;
 const PAGE_SIZE = 100;
 const RECENT_COUNT = 8;
@@ -58,23 +60,36 @@ function useClaudeScan(profiles: Profile[], auto: boolean) {
   const [busy, setBusy] = useState(false);
   const [scannedAt, setScannedAt] = useState(() => Date.now());
   const inFlight = useRef(false);
+  // Token of the scan whose result `snapshots` holds; later scans send only changes.
+  const token = useRef<number | null>(null);
   const dirs = useMemo(() => profiles.map((p) => p.configDir), [profiles]);
+
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
 
   const refresh = useCallback(async () => {
     if (!sdk.env.isTauri || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    let more = false;
     try {
-      setSnapshots(await sdk.native.invoke<ProfileSnapshot[]>('claude_monitor_scan', { dirs }));
+      const result = await sdk.native.invoke<ScanResult>('claude_monitor_scan', { dirs, since: token.current });
+      token.current = result.token;
+      more = result.more;
+      setSnapshots((prev) => applyScan(prev, result));
       setError(null);
     } catch (e) {
+      token.current = null;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (!more) setBusy(false);
       setScannedAt(Date.now());
     }
+    // A big scan arrives a page at a time; fetch the next one after the
+    // window has had a frame to paint and handle input.
+    if (more) setTimeout(() => void refreshRef.current(), PAGE_GAP_MS);
   }, [sdk, dirs]);
+  refreshRef.current = refresh;
 
   useEffect(() => { void refresh(); }, [refresh]);
 
