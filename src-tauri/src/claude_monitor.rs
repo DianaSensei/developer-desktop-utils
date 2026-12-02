@@ -112,6 +112,23 @@ pub struct ProfileSnapshot {
     /// Plan usage saved by DevTool's status line script, if installed.
     statusline_quota: Option<crate::claude_quota::QuotaReading>,
     quota_hook: bool,
+    /// In a partial scan result: sessions sent before that are gone now.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    removed: Vec<String>,
+}
+
+/// What `claude_monitor_scan` returns. After the first call, `sessions`
+/// holds only the sessions that are new or changed since the scan named by
+/// `since`, and `removed` the ones that disappeared — a few kilobytes instead
+/// of every session's history, which reached tens of megabytes on busy
+/// machines and froze the window while it was parsed every few seconds.
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanResult {
+    token: u64,
+    /// Every session is included: the caller replaces what it has.
+    full: bool,
+    profiles: Vec<ProfileSnapshot>,
 }
 
 // ── Transcript lines (only the fields we read) ──────────────────────────
@@ -763,12 +780,57 @@ fn scan_all(
     out
 }
 
-/// Scans each config directory. `~` expands to the home directory.
+/// What the last scan sent: a fingerprint of each session, per directory.
+struct Sent {
+    token: u64,
+    dirs: Vec<String>,
+    sessions: Vec<HashMap<String, u64>>,
+}
+
+fn sent() -> &'static Mutex<Option<Sent>> {
+    static SENT: OnceLock<Mutex<Option<Sent>>> = OnceLock::new();
+    SENT.get_or_init(Default::default)
+}
+
+fn fingerprint(session: &SessionInfo) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    serde_json::to_vec(session).unwrap_or_default().hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Cuts a full scan down to what changed since `prev`, when the caller still
+/// holds that result (`since` is its token, for the same directories);
+/// otherwise sends everything.
+fn diff_scan(prev: Option<&Sent>, since: Option<u64>, dirs: Vec<String>, mut profiles: Vec<ProfileSnapshot>) -> (ScanResult, Sent) {
+    let prints: Vec<HashMap<String, u64>> = profiles
+        .iter()
+        .map(|p| p.sessions.iter().map(|s| (s.id.clone(), fingerprint(s))).collect())
+        .collect();
+    let token = prev.map_or(1, |p| p.token.wrapping_add(1));
+    let base = prev.filter(|p| since == Some(p.token) && p.dirs == dirs);
+    if let Some(base) = base {
+        for ((profile, old), new) in profiles.iter_mut().zip(&base.sessions).zip(&prints) {
+            profile.sessions.retain(|s| old.get(&s.id) != new.get(&s.id));
+            let mut removed: Vec<String> = old.keys().filter(|id| !new.contains_key(*id)).cloned().collect();
+            removed.sort();
+            profile.removed = removed;
+        }
+    }
+    (ScanResult { token, full: base.is_none(), profiles }, Sent { token, dirs, sessions: prints })
+}
+
+/// Scans each config directory. `~` expands to the home directory. Pass the
+/// `token` of the previous result as `since` to get only what changed.
 #[tauri::command]
-pub async fn claude_monitor_scan(dirs: Vec<String>) -> Result<Vec<ProfileSnapshot>, String> {
+pub async fn claude_monitor_scan(dirs: Vec<String>, since: Option<u64>) -> Result<ScanResult, String> {
     tokio::task::spawn_blocking(move || {
         let home = home_dir();
-        scan_all(&dirs, home.as_deref(), cache(), &alive_pids)
+        let profiles = scan_all(&dirs, home.as_deref(), cache(), &alive_pids);
+        let mut last = sent().lock().unwrap_or_else(|e| e.into_inner());
+        let (result, now_sent) = diff_scan(last.as_ref(), since, dirs, profiles);
+        *last = Some(now_sent);
+        result
     })
     .await
     .map_err(|e| e.to_string())
@@ -1049,6 +1111,47 @@ pub async fn claude_monitor_remove_account(dir: String) -> Result<Vec<String>, S
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn snap(sessions: &[(&str, u64)]) -> ProfileSnapshot {
+        ProfileSnapshot {
+            exists: true,
+            sessions: sessions
+                .iter()
+                .map(|(id, prompts)| SessionInfo { id: id.to_string(), prompts: *prompts, ..Default::default() })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn ids(p: &ProfileSnapshot) -> Vec<&str> {
+        p.sessions.iter().map(|s| s.id.as_str()).collect()
+    }
+
+    #[test]
+    fn scan_sends_only_what_changed_since_the_callers_token() {
+        let dirs = vec!["~/a".to_string(), "~/b".to_string()];
+        let (first, sent1) = diff_scan(None, None, dirs.clone(), vec![snap(&[("x", 1), ("y", 2)]), snap(&[("z", 3)])]);
+        assert!(first.full);
+        assert_eq!(ids(&first.profiles[0]), ["x", "y"]);
+
+        // Nothing changed: no sessions sent.
+        let (same, sent2) = diff_scan(Some(&sent1), Some(first.token), dirs.clone(), vec![snap(&[("x", 1), ("y", 2)]), snap(&[("z", 3)])]);
+        assert!(!same.full);
+        assert!(same.profiles.iter().all(|p| p.sessions.is_empty() && p.removed.is_empty()));
+
+        // y changed, w is new, x is gone.
+        let (delta, sent3) = diff_scan(Some(&sent2), Some(same.token), dirs.clone(), vec![snap(&[("y", 5), ("w", 1)]), snap(&[("z", 3)])]);
+        assert_eq!(ids(&delta.profiles[0]), ["y", "w"]);
+        assert_eq!(delta.profiles[0].removed, ["x"]);
+        assert!(delta.profiles[1].sessions.is_empty());
+
+        // A caller with an old token, or other directories, gets everything.
+        let (stale, _) = diff_scan(Some(&sent3), Some(first.token), dirs.clone(), vec![snap(&[("y", 5)]), snap(&[])]);
+        assert!(stale.full);
+        assert_eq!(ids(&stale.profiles[0]), ["y"]);
+        let (other, _) = diff_scan(Some(&sent3), Some(delta.token), vec!["~/a".to_string()], vec![snap(&[("y", 5)])]);
+        assert!(other.full);
+    }
 
     struct TempDir(PathBuf);
 

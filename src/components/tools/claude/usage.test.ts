@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_DAILY_BARS, NO_BUDGETS, currentUse, formatDuration, latestQuota, quotaLevel, quotaModel,
+  MAX_DAILY_BARS, NO_BUDGETS, applyScan, currentUse, formatDuration, latestQuota, quotaLevel, quotaModel,
   type QuotaReading, lastSegment, SHARED_ACCOUNT, attributeRows, compareAccounts, leastUsedAccount, updateOwnerLedger,
   type ProfileSnapshot, budgetStates, chartSeries, dueBudgetAlerts, exportRows, monthStartHour, toCsv,
   DEFAULT_PROFILE, MS_PER_HOUR, estimateCost, formatCost, formatTokens, labelFromDir, lastFiveHoursStart,
@@ -368,5 +368,45 @@ describe('plan usage', () => {
     expect(quotaModel('seven_day_claude_fable')).toBe('Claude Fable');
     expect(quotaModel('seven_day')).toBeNull();
     expect(quotaModel('five_hour')).toBeNull();
+  });
+});
+
+describe('applyScan', () => {
+  const sess = (id: string, last: number, prompts = 1) => ({ id, lastActivityAt: last, prompts }) as unknown as SessionInfo;
+  const prof = (sessions: SessionInfo[], extra: Partial<ProfileSnapshot> = {}): ProfileSnapshot => ({
+    configDir: '~/a', exists: true, account: null, sessions, sharedSessions: 0, sharesDataWith: null,
+    sharedSessionIds: [], claimedSessions: [], ...extra,
+  });
+
+  it('replaces everything on a full result', () => {
+    const next = applyScan(null, { token: 1, full: true, profiles: [prof([sess('a', 2)])] });
+    expect(next[0].sessions.map((s) => s.id)).toEqual(['a']);
+  });
+
+  it('keeps the same objects when nothing changed', () => {
+    const prev = [prof([sess('a', 2), sess('b', 1)])];
+    expect(applyScan(prev, { token: 2, full: false, profiles: [prof([])] })).toBe(prev);
+  });
+
+  it('merges changed and new sessions, drops removed ones, newest first', () => {
+    const b = sess('b', 1);
+    const prev = [prof([sess('a', 2), b, sess('c', 0)]), prof([sess('z', 5)], { configDir: '~/b' })];
+    const next = applyScan(prev, {
+      token: 2,
+      full: false,
+      profiles: [prof([sess('a', 9, 4), sess('d', 3)], { removed: ['c'] }), prof([], { configDir: '~/b' })],
+    });
+    expect(next[0].sessions.map((s) => [s.id, s.lastActivityAt])).toEqual([['a', 9], ['d', 3], ['b', 1]]);
+    expect(next[0].sessions[2]).toBe(b);
+    expect(next[0].removed).toBeUndefined();
+    expect(next[1]).toBe(prev[1]);
+  });
+
+  it('takes new account details even when no session changed', () => {
+    const prev = [prof([sess('a', 2)])];
+    const next = applyScan(prev, { token: 2, full: false, profiles: [prof([], { quotaHook: true })] });
+    expect(next).not.toBe(prev);
+    expect(next[0].quotaHook).toBe(true);
+    expect(next[0].sessions).toHaveLength(1);
   });
 });

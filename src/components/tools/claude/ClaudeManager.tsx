@@ -18,10 +18,10 @@ import { BudgetBars, UsageChart } from './UsageChart';
 import {
   DEFAULT_PROFILE, formatCost, formatTokens, isRunning, lastFiveHoursStart, launchCommand,
   projectName, rangeStartHour, resumeCommand, sessionModels, sessionStatus, sessionTotals, shortModel,
-  NO_BUDGETS, SHARED_ACCOUNT, attributeRows, budgetStates, updateOwnerLedger, chartSeries, dueBudgetAlerts, exportRows, toCsv,
+  NO_BUDGETS, SHARED_ACCOUNT, applyScan, attributeRows, budgetStates, updateOwnerLedger, chartSeries, dueBudgetAlerts, exportRows, toCsv,
   totalUsage, uniqueLabel, usageByDay, usageByModel, usageByProfile, usageByProject, localDayKey, MS_PER_HOUR,
   type BudgetAlertLog, type OwnerLedger, type BudgetState, type Budgets, type Detected, type Profile, type ProfileSnapshot, type RangeId, type SessionRow, type SessionStatus, type UsageGroup,
-  type UsageTotals,
+  type ScanResult, type UsageTotals,
 } from './usage';
 
 const PLUGIN_ID = 'claude-manager';
@@ -58,6 +58,8 @@ function useClaudeScan(profiles: Profile[], auto: boolean) {
   const [busy, setBusy] = useState(false);
   const [scannedAt, setScannedAt] = useState(() => Date.now());
   const inFlight = useRef(false);
+  // Token of the scan whose result `snapshots` holds; later scans send only changes.
+  const token = useRef<number | null>(null);
   const dirs = useMemo(() => profiles.map((p) => p.configDir), [profiles]);
 
   const refresh = useCallback(async () => {
@@ -65,9 +67,12 @@ function useClaudeScan(profiles: Profile[], auto: boolean) {
     inFlight.current = true;
     setBusy(true);
     try {
-      setSnapshots(await sdk.native.invoke<ProfileSnapshot[]>('claude_monitor_scan', { dirs }));
+      const result = await sdk.native.invoke<ScanResult>('claude_monitor_scan', { dirs, since: token.current });
+      token.current = result.token;
+      setSnapshots((prev) => applyScan(prev, result));
       setError(null);
     } catch (e) {
+      token.current = null;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       inFlight.current = false;

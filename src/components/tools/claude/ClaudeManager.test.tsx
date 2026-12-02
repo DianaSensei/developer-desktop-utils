@@ -15,7 +15,18 @@ vi.mock('@tauri-apps/plugin-notification', () => ({
   requestPermission: async () => 'granted',
   sendNotification: (options: unknown) => notifyMock(options),
 }));
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }));
+/**
+ * The mocks below answer `claude_monitor_scan` with the snapshots, as a full
+ * scan; this wraps them in the scan result shape and leaves the `since` token
+ * out of what the mock sees (applyScan has its own tests).
+ */
+async function ipc(command: string, args?: unknown) {
+  if (command !== 'claude_monitor_scan') return invokeMock(command, args);
+  const { since: _since, ...rest } = (args ?? {}) as { since?: number | null };
+  const profiles = await invokeMock(command, rest);
+  return Array.isArray(profiles) ? { token: 1, full: true, profiles } : profiles;
+}
+vi.mock('@tauri-apps/api/core', () => ({ invoke: (command: string, args?: unknown) => ipc(command, args) }));
 
 const HOUR = Math.floor(Date.now() / 3_600_000);
 const KEYS = ['profiles', 'tab', 'range', 'autoRefresh', 'autoDetected', 'ignoredDirs', 'budgets', 'budgetAlerts', 'sessionOwners'].map((k) => `devtool:claude-manager:${k}`);
@@ -100,7 +111,7 @@ beforeAll(async () => {
   // its own dynamic import, and under Vitest the second one can resolve to
   // the real module instead of the mock above.
   (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {
-    invoke: (command: string, args?: unknown) => invokeMock(command, args),
+    invoke: (command: string, args?: unknown) => ipc(command, args),
   };
   // jsdom has no layout, so no scrollIntoView.
   Element.prototype.scrollIntoView = () => {};

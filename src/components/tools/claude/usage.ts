@@ -74,6 +74,49 @@ export interface ProfileSnapshot {
   statuslineQuota?: QuotaReading | null;
   /** DevTool's status line script is installed for this account. */
   quotaHook?: boolean;
+  /** In a partial scan result only: ids of sessions that are gone. */
+  removed?: string[];
+}
+
+/** Mirrors `ScanResult` in src-tauri/src/claude_monitor.rs. */
+export interface ScanResult {
+  /** Pass back as `since` to get only what changed after this scan. */
+  token: number;
+  /** Every session is included; otherwise only new or changed ones. */
+  full: boolean;
+  profiles: ProfileSnapshot[];
+}
+
+function withoutSessions({ sessions: _s, removed: _r, ...rest }: ProfileSnapshot) {
+  return rest;
+}
+
+/**
+ * Folds a scan result into what the caller holds. A partial result carries
+ * only new or changed sessions, plus the ids of removed ones. When nothing
+ * changed, the previous array (and each unchanged profile) is returned as
+ * is, so nothing downstream recomputes or re-renders.
+ */
+export function applyScan(prev: ProfileSnapshot[] | null, result: ScanResult): ProfileSnapshot[] {
+  if (result.full || !prev || prev.length !== result.profiles.length) {
+    return result.profiles.map((p) => ({ ...withoutSessions(p), sessions: p.sessions }));
+  }
+  let changed = false;
+  const next = result.profiles.map((delta, i) => {
+    const old = prev[i];
+    const removed = new Set(delta.removed ?? []);
+    const sameMeta = JSON.stringify(withoutSessions(delta)) === JSON.stringify(withoutSessions(old));
+    if (delta.sessions.length === 0 && removed.size === 0 && sameMeta) return old;
+    changed = true;
+    const byId = new Map(old.sessions.filter((s) => !removed.has(s.id)).map((s) => [s.id, s]));
+    for (const session of delta.sessions) byId.set(session.id, session);
+    // Newest activity first, as the full scan orders them.
+    const sessions = [...byId.values()].sort(
+      (a, b) => (b.lastActivityAt ?? Number.NEGATIVE_INFINITY) - (a.lastActivityAt ?? Number.NEGATIVE_INFINITY),
+    );
+    return { ...withoutSessions(delta), sessions };
+  });
+  return changed ? next : prev;
 }
 
 /** Mirrors `QuotaWindow` in src-tauri/src/claude_quota.rs. */

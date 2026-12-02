@@ -6,6 +6,15 @@ the app.
 
 ## Unreleased
 
+### Claude Manager: no more freezes while it refreshes
+
+- **The window no longer locks up every few seconds with Claude Manager open** — or every
+  30 seconds while another tool is in front, since Claude Manager keeps refreshing in the
+  background. Each refresh used to send the full history of every session of every
+  account (tens of megabytes on a busy machine) and rebuild everything from it. Now only
+  the first scan sends everything; later ones send just the sessions that changed, and
+  when nothing changed nothing is redrawn.
+
 ### Extensions: update checks follow the market, and plugins can update themselves
 
 - **"Check for update" finds new versions of market installs.** It compared a
