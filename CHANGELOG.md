@@ -6,6 +6,15 @@ the app.
 
 ## Unreleased
 
+### Claude Manager: clicking another tool works again with shared accounts
+
+- **With Claude Manager open, clicking a tool in the sidebar did nothing** (Ctrl+click
+  worked, but reloaded the whole window). When two tracked accounts claim the same
+  session — Orca-style profiles that share a process registry or `.claude.json` — the
+  record of who ran each session flipped between them on every pass and was saved
+  again and again, so the app never finished switching tools. Each session now keeps one
+  owner: the current one while it still claims the session, otherwise the first account.
+
 ### Claude Manager: no more freezes while it refreshes
 
 - **The window no longer locks up every few seconds with Claude Manager open** — or every

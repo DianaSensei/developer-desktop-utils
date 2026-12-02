@@ -689,16 +689,28 @@ export type OwnerLedger = Record<string, string>;
  * exits. A later claim wins.
  */
 export function updateOwnerLedger(ledger: OwnerLedger, snapshots: ProfileSnapshot[], profiles: Profile[]): OwnerLedger {
-  let next: OwnerLedger | null = null;
+  // Accounts that share a process registry or `.claude.json` all claim the
+  // same sessions. Each session gets one owner: the current one while it is
+  // still among the claimants, otherwise the first account in the list.
+  // Letting every claimant overwrite the last one produced a new ledger on
+  // every pass, so the effect that stores it re-ran forever and starved the
+  // window's navigation.
+  const claimants = new Map<string, string[]>();
   snapshots.forEach((snap, i) => {
     const profile = profiles[i];
     if (!profile) return;
     for (const id of snap.claimedSessions ?? []) {
-      if ((next ?? ledger)[id] === profile.id) continue;
-      next ??= { ...ledger };
-      next[id] = profile.id;
+      const list = claimants.get(id);
+      if (!list) claimants.set(id, [profile.id]);
+      else if (!list.includes(profile.id)) list.push(profile.id);
     }
   });
+  let next: OwnerLedger | null = null;
+  for (const [id, owners] of claimants) {
+    if (owners.includes(ledger[id])) continue;
+    next ??= { ...ledger };
+    next[id] = owners[0];
+  }
   return next ?? ledger;
 }
 

@@ -411,3 +411,26 @@ describe('applyScan', () => {
     expect(next[0].sessions).toHaveLength(1);
   });
 });
+
+describe('updateOwnerLedger with accounts that claim the same session', () => {
+  const profiles = [
+    { id: 'a', label: 'A', configDir: '~/a' },
+    { id: 'b', label: 'B', configDir: '~/b' },
+  ];
+  const snaps = [
+    { claimedSessions: ['s1', 'only-a'] },
+    { claimedSessions: ['s1'] },
+  ] as unknown as ProfileSnapshot[];
+
+  it('settles: a second pass over the same scan changes nothing', () => {
+    const first = updateOwnerLedger({}, snaps, profiles);
+    expect(first).toEqual({ s1: 'a', 'only-a': 'a' });
+    // Returning a new object here re-ran the effect that stores the ledger forever.
+    expect(updateOwnerLedger(first, snaps, profiles)).toBe(first);
+  });
+
+  it('keeps an owner that is still among the claimants', () => {
+    const ledger = { s1: 'b' };
+    expect(updateOwnerLedger(ledger, [snaps[0], snaps[1]], profiles)).toEqual({ s1: 'b', 'only-a': 'a' });
+  });
+});
