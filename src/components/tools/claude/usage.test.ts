@@ -379,13 +379,13 @@ describe('applyScan', () => {
   });
 
   it('replaces everything on a full result', () => {
-    const next = applyScan(null, { token: 1, full: true, profiles: [prof([sess('a', 2)])] });
+    const next = applyScan(null, { token: 1, full: true, more: false, profiles: [prof([sess('a', 2)])] });
     expect(next[0].sessions.map((s) => s.id)).toEqual(['a']);
   });
 
   it('keeps the same objects when nothing changed', () => {
     const prev = [prof([sess('a', 2), sess('b', 1)])];
-    expect(applyScan(prev, { token: 2, full: false, profiles: [prof([])] })).toBe(prev);
+    expect(applyScan(prev, { token: 2, full: false, more: false, profiles: [prof([])] })).toBe(prev);
   });
 
   it('merges changed and new sessions, drops removed ones, newest first', () => {
@@ -394,6 +394,7 @@ describe('applyScan', () => {
     const next = applyScan(prev, {
       token: 2,
       full: false,
+      more: false,
       profiles: [prof([sess('a', 9, 4), sess('d', 3)], { removed: ['c'] }), prof([], { configDir: '~/b' })],
     });
     expect(next[0].sessions.map((s) => [s.id, s.lastActivityAt])).toEqual([['a', 9], ['d', 3], ['b', 1]]);
@@ -404,7 +405,7 @@ describe('applyScan', () => {
 
   it('takes new account details even when no session changed', () => {
     const prev = [prof([sess('a', 2)])];
-    const next = applyScan(prev, { token: 2, full: false, profiles: [prof([], { quotaHook: true })] });
+    const next = applyScan(prev, { token: 2, full: false, more: false, profiles: [prof([], { quotaHook: true })] });
     expect(next).not.toBe(prev);
     expect(next[0].quotaHook).toBe(true);
     expect(next[0].sessions).toHaveLength(1);

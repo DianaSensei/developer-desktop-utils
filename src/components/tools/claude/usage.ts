@@ -82,8 +82,10 @@ export interface ProfileSnapshot {
 export interface ScanResult {
   /** Pass back as `since` to get only what changed after this scan. */
   token: number;
-  /** Every session is included; otherwise only new or changed ones. */
+  /** Replace what is held instead of merging. */
   full: boolean;
+  /** More sessions are waiting: ask again with `token`. Sent newest first, a page at a time. */
+  more: boolean;
   profiles: ProfileSnapshot[];
 }
 

@@ -11,9 +11,11 @@ the app.
 - **The window no longer locks up every few seconds with Claude Manager open** — or every
   30 seconds while another tool is in front, since Claude Manager keeps refreshing in the
   background. Each refresh used to send the full history of every session of every
-  account (tens of megabytes on a busy machine) and rebuild everything from it. Now only
-  the first scan sends everything; later ones send just the sessions that changed, and
-  when nothing changed nothing is redrawn.
+  account (tens of megabytes on a busy machine) and rebuild everything from it. Now a
+  refresh sends just the sessions that changed, and when nothing changed nothing is
+  redrawn. Opening the tool no longer stalls either: the first scan arrives in pages of
+  800 sessions, newest first, with a pause between pages so clicks keep working while
+  older history fills in.
 
 ### Extensions: update checks follow the market, and plugins can update themselves
 

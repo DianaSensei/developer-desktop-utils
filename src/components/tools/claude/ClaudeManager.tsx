@@ -28,6 +28,8 @@ const PLUGIN_ID = 'claude-manager';
 const POLL_MS = 5000;
 /** A kept-alive tool that is not in front still rescans, for budget alerts. */
 const BACKGROUND_POLL_MS = 30_000;
+/** Pause between the pages of a big scan, so input is handled in between. */
+const PAGE_GAP_MS = 50;
 const SEARCH_DEBOUNCE_MS = 350;
 const PAGE_SIZE = 100;
 const RECENT_COUNT = 8;
@@ -62,13 +64,17 @@ function useClaudeScan(profiles: Profile[], auto: boolean) {
   const token = useRef<number | null>(null);
   const dirs = useMemo(() => profiles.map((p) => p.configDir), [profiles]);
 
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+
   const refresh = useCallback(async () => {
     if (!sdk.env.isTauri || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    let more = false;
     try {
       const result = await sdk.native.invoke<ScanResult>('claude_monitor_scan', { dirs, since: token.current });
       token.current = result.token;
+      more = result.more;
       setSnapshots((prev) => applyScan(prev, result));
       setError(null);
     } catch (e) {
@@ -76,10 +82,14 @@ function useClaudeScan(profiles: Profile[], auto: boolean) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (!more) setBusy(false);
       setScannedAt(Date.now());
     }
+    // A big scan arrives a page at a time; fetch the next one after the
+    // window has had a frame to paint and handle input.
+    if (more) setTimeout(() => void refreshRef.current(), PAGE_GAP_MS);
   }, [sdk, dirs]);
+  refreshRef.current = refresh;
 
   useEffect(() => { void refresh(); }, [refresh]);
 

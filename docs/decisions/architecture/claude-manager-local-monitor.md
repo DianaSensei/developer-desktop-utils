@@ -221,5 +221,7 @@ nêu rủi ro, chọn dùng **cả hai nguồn**, đều tắt mặc định và
   `removed` liệt kê id đã mất; token lệch, đổi thư mục hay lỗi IPC → gửi đầy đủ
   (`full: true`). Frontend `applyScan` ghép vào dữ liệu đang có và giữ nguyên object khi
   không có gì đổi, nên React không render lại và các `useMemo` không tính lại.
-- **Còn lại:** lần quét đầu khi mở tool vẫn gửi đầy đủ; cache file theo mtime trong Rust
-  giữ chi phí đọc đĩa ở các lần sau.
+- **Chia trang:** mỗi câu trả lời tối đa `SCAN_PAGE` (800) phiên, mới nhất trước, kèm
+  `more`; phiên chưa gửi vẫn "chờ" trong trạng thái `Sent` (chỉ ghi fingerprint của phiên đã
+  gửi). Frontend gọi tiếp sau 50 ms để cửa sổ kịp vẽ và nhận click giữa các trang — nên cả
+  lần quét đầy đủ khi mở tool cũng không còn một khối hàng chục MB.
