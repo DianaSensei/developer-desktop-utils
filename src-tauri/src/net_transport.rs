@@ -492,8 +492,12 @@ async fn probe_curl() -> Result<CurlInfo, String> {
 struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new() -> Result<Self, String> {
-        let dir = std::env::temp_dir().join(format!("devtool-curl-{}", uuid::Uuid::new_v4()));
+    /// `tag` (the request id) makes the directory attributable when
+    /// debugging a leftover; only `[A-Za-z0-9-]` survives, so it cannot
+    /// steer the path.
+    fn new(tag: &str) -> Result<Self, String> {
+        let tag: String = tag.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(36).collect();
+        let dir = std::env::temp_dir().join(format!("devtool-curl-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).map_err(|e| format!("Cannot create a temp directory ({}): {e}", dir.display()))?;
         #[cfg(unix)]
         {
@@ -634,7 +638,7 @@ pub async fn send_curl(req: NetRequest) -> Result<NetResponse, String> {
 /// the output options (the self-test uses it for `--noproxy`).
 async fn run_curl(req: &NetRequest, info: &CurlInfo, cancel: &Notify, extra: &[&str]) -> Result<NetResponse, String> {
     let body = decode_body(req)?;
-    let dir = TempDir::new()?;
+    let dir = TempDir::new(&req.id)?;
     let args = build_curl_args(req, info, &dir.headers_file(), &dir.body_file(), !body.is_empty(), extra)?;
 
     let send_stdin = args.iter().any(|a| a == "@-");
@@ -850,7 +854,7 @@ pub async fn curl_report() -> CurlReport {
     }
 
     // 7. Scratch space for headers and body.
-    match TempDir::new().and_then(|d| {
+    match TempDir::new("check").and_then(|d| {
         let probe = d.0.join("probe");
         std::fs::write(&probe, b"ok").map_err(|e| e.to_string())?;
         let back = std::fs::read(&probe).map_err(|e| e.to_string())?;
@@ -1054,6 +1058,14 @@ mod tests {
         let (status, reason, headers) = parse_curl_headers(raw).unwrap();
         assert_eq!((status, reason.as_str()), (404, "Not Found"));
         assert_eq!(headers, vec![("Location".into(), "http://x:8080/a".into())]);
+    }
+
+    #[test]
+    fn temp_dir_tag_cannot_steer_the_path() {
+        let d = TempDir::new("../../etc/x y").unwrap();
+        let name = d.0.file_name().unwrap().to_string_lossy().into_owned();
+        assert!(name.starts_with("devtool-curl-etcx"), "{name}");
+        assert_eq!(d.0.parent().unwrap(), std::env::temp_dir());
     }
 
     #[test]
@@ -1395,7 +1407,6 @@ mod tests {
             let (_s, _) = listener.accept().await.unwrap();
             tokio::time::sleep(Duration::from_secs(30)).await;
         });
-        let before = std::fs::read_dir(std::env::temp_dir()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("devtool-curl-")).count();
         let r = req("GET", &format!("http://127.0.0.1:{port}/"));
         let id = r.id.clone();
         let task = tokio::spawn(async move {
@@ -1406,8 +1417,14 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(cancel(&id));
         assert_eq!(task.await.unwrap().unwrap_err(), CANCELLED);
-        let after = std::fs::read_dir(std::env::temp_dir()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("devtool-curl-")).count();
-        assert!(after <= before, "temp directory leaked");
+        // Only this request's directories: other tests run in parallel.
+        let prefix = format!("devtool-curl-{id}-");
+        let leftover: Vec<String> = std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+            .filter(|n| n.starts_with(&prefix))
+            .collect();
+        assert!(leftover.is_empty(), "temp directory leaked: {leftover:?}");
     }
 
     /// Tauri runs an async command on a multi-threaded runtime, which needs
