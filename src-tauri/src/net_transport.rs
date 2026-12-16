@@ -764,17 +764,17 @@ async fn run_curl(req: &NetRequest, info: &CurlInfo, cancel: &Notify, extra: &[&
     let ttfb_ms = secs(summary.next()).unwrap_or(0);
     let total_ms = secs(summary.next()).unwrap_or_else(|| start.elapsed().as_millis() as u64).max(ttfb_ms);
 
-    let raw_headers = std::fs::read(dir.headers_file()).unwrap_or_default();
+    let raw_headers = tokio::fs::read(dir.headers_file()).await.unwrap_or_default();
     let (status_code, reason, headers) = parse_curl_headers(&raw_headers).unwrap_or((http_code, String::new(), Vec::new()));
     if status_code == 0 {
         return Err("curl returned no HTTP response".to_string());
     }
 
-    let body_len = std::fs::metadata(dir.body_file()).map(|m| m.len() as usize).unwrap_or(0);
+    let body_len = tokio::fs::metadata(dir.body_file()).await.map(|m| m.len() as usize).unwrap_or(0);
     if body_len > MAX_BODY_BYTES {
         return Err(format!("Response is larger than {} MB", MAX_BODY_BYTES / 1024 / 1024));
     }
-    let bytes = std::fs::read(dir.body_file()).unwrap_or_default();
+    let bytes = tokio::fs::read(dir.body_file()).await.unwrap_or_default();
     let status_text = if reason.is_empty() {
         reqwest::StatusCode::from_u16(status_code).ok().and_then(|s| s.canonical_reason()).unwrap_or("").to_string()
     } else {
@@ -920,12 +920,22 @@ pub async fn curl_report() -> CurlReport {
     }
 
     // 7. Scratch space for headers and body.
-    match TempDir::new("check").and_then(|d| {
-        let probe = d.0.join("probe");
-        std::fs::write(&probe, b"ok").map_err(|e| e.to_string())?;
-        let back = std::fs::read(&probe).map_err(|e| e.to_string())?;
-        if back == b"ok" { Ok(d.0.display().to_string()) } else { Err("read-back mismatch".to_string()) }
-    }) {
+    let scratch = match TempDir::new("check") {
+        Ok(d) => {
+            let probe = d.0.join("probe");
+            let wrote = tokio::fs::write(&probe, b"ok").await.map_err(|e| e.to_string());
+            match wrote {
+                Ok(()) => match tokio::fs::read(&probe).await.map_err(|e| e.to_string()) {
+                    Ok(back) if back == b"ok" => Ok(d.0.display().to_string()),
+                    Ok(_) => Err("read-back mismatch".to_string()),
+                    Err(e) => Err(e),
+                },
+                Err(e) => Err(e),
+            }
+        }
+        Err(e) => Err(e),
+    };
+    match scratch {
         Ok(dir) => checks.push(item("tempdir", "pass", dir)),
         Err(e) => checks.push(item("tempdir", "fail", format!("Cannot write temporary files: {e}"))),
     }
