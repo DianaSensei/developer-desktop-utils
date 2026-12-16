@@ -70,7 +70,11 @@ getrandom = { version = "0.4", features = ["std"] }
 trash = "5"
 # Artifact downloads (src/artifact_installer.rs), straight to disk. 0.12 is
 # the version tauri-plugin-http already pulls in.
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# The API Client's "Native" and "curl" engines (net_transport.rs) share this
+# crate: http2 (ALPN h2 like curl/browsers), gzip/brotli/deflate (decoded and
+# Accept-Encoding sent, like `curl --compressed`) and the OS certificate store
+# (so a corporate root CA works as it does for curl), on top of bundled roots.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "http2", "gzip", "brotli", "deflate"] }
 
 [dev-dependencies]
 # Streams a body without Content-Length in artifact_installer.rs tests.

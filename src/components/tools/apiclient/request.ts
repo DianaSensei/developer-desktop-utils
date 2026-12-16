@@ -13,6 +13,7 @@ import { newKeyValue } from './types';
 import { substituteVars } from './vars';
 import { buildDigestHeader, parseDigestChallenge } from './digest';
 import { type Cookie, cookieHeader } from './cookies';
+import { sendViaTransport, transportMeta, transportOf, type Transport } from './nativeTransport';
 // A plain module used by the store and engine, so it gets the SDK via
 // `getPluginSdk`. `sdk.http.fetch` handles Tauri/web and supports
 // `maxRedirections`/`danger` (see `PluginFetchInit`).
@@ -20,6 +21,13 @@ type NetFetchInit = PluginFetchInit;
 
 function netFetch(input: string, init: NetFetchInit): Promise<Response> {
   return getPluginSdk('api-client').http.fetch(input, init);
+}
+
+// One send, by the engine the request chose. Only the standard engine goes
+// through the webview-shaped fetch; the others run in Rust with exactly the
+// headers given (see nativeTransport.ts).
+function fetchVia(transport: Transport, input: string, init: NetFetchInit): Promise<Response> {
+  return transport === 'standard' ? netFetch(input, init) : sendViaTransport(transport, input, init);
 }
 
 // ─── variable substitution ──────────────────────────────────────────────────
@@ -252,7 +260,7 @@ export function cachedOAuthToken(o: OAuth2Auth, sub: Sub): string | null {
 }
 
 // Fetch an OAuth2 access token (client-credentials or password grant).
-async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, verifyTls = true): Promise<string> {
+async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, verifyTls = true, transport: Transport = 'standard'): Promise<string> {
   const url = sub(o.tokenUrl).trim();
   if (!url) throw new Error('OAuth2: token URL is required');
 
@@ -271,7 +279,7 @@ async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, ve
   if (scope) form.set('scope', scope);
   if (o.grantType === 'password') { form.set('username', username); form.set('password', sub(o.password)); }
 
-  const res = await netFetch(url, {
+  const res = await fetchVia(transport, url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: form.toString(),
@@ -355,10 +363,11 @@ export async function sendRequest(
     detachAbortBridge();
   };
 
+  const transport = transportOf(req.settings);
   const reqHeaders = buildHeaders(req, sub, inheritedHeaders);
   // OAuth2: fetch an access token first, then send the request as Bearer.
   if (req.auth.type === 'oauth2') {
-    reqHeaders['Authorization'] = `Bearer ${await fetchOAuthToken(req.auth.oauth2, sub, timeoutCtl ? timeoutCtl.signal : signal, req.settings?.verifyTls !== false)}`;
+    reqHeaders['Authorization'] = `Bearer ${await fetchOAuthToken(req.auth.oauth2, sub, timeoutCtl ? timeoutCtl.signal : signal, req.settings?.verifyTls !== false, transport)}`;
   }
 
   // Auto-attach jar cookies unless the request sets its own Cookie header.
@@ -369,7 +378,9 @@ export async function sendRequest(
 
   const init: NetFetchInit = {
     method: req.method,
-    headers: withTransportDefaults(reqHeaders),
+    // Only the standard engine has transport-injected headers to override;
+    // the others send precisely what the request lists.
+    headers: transport === 'standard' ? withTransportDefaults(reqHeaders) : reqHeaders,
     signal: timeoutCtl ? timeoutCtl.signal : signal,
     redirect: req.settings?.followRedirects === false ? 'manual' : 'follow',
   };
@@ -387,7 +398,7 @@ export async function sendRequest(
   let bytes: Uint8Array;
   let headersAt: number;
   try {
-    res = await netFetch(finalUrl, init);
+    res = await fetchVia(transport, finalUrl, init);
     // Digest auth: the first send is unauthenticated; on a 401 challenge,
     // compute the Authorization header and resend once.
     if (req.auth.type === 'digest' && res.status === 401) {
@@ -402,10 +413,10 @@ export async function sendRequest(
           uri: u.pathname + u.search,
           challenge,
         });
-        const retryInit: typeof init = { ...init, headers: withTransportDefaults({ ...reqHeaders, Authorization: header }) };
+        const retryInit: typeof init = { ...init, headers: transport === 'standard' ? withTransportDefaults({ ...reqHeaders, Authorization: header }) : { ...reqHeaders, Authorization: header } };
         const retryBody = buildBody(req, sub);
         if (retryBody !== undefined) retryInit.body = retryBody;
-        res = await netFetch(finalUrl, retryInit);
+        res = await fetchVia(transport, finalUrl, retryInit);
       }
     }
     headersAt = performance.now();
@@ -424,10 +435,12 @@ export async function sendRequest(
   }
   const doneAt = performance.now();
   const timeMs = Math.round(doneAt - start);
-  const timings = {
-    ttfbMs: Math.round(headersAt - start),
-    downloadMs: Math.round(doneAt - headersAt),
-  };
+  // The native engines return after the whole body, so the split between
+  // waiting and downloading comes from their own clock.
+  const meta = transportMeta(res);
+  const timings = meta
+    ? { ttfbMs: meta.ttfbMs, downloadMs: Math.max(0, meta.totalMs - meta.ttfbMs) }
+    : { ttfbMs: Math.round(headersAt - start), downloadMs: Math.round(doneAt - headersAt) };
 
   const headers: [string, string][] = [];
   res.headers.forEach((value, key) => headers.push([key, value]));

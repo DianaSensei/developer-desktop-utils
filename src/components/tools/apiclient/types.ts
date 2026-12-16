@@ -120,6 +120,11 @@ export interface RequestSettings {
   // certificate verification"). Read as `!== false` (see request.ts), so
   // older saved requests keep verifying.
   verifyTls: boolean;
+  // Which engine sends the request: the Tauri HTTP plugin ('standard', the
+  // default), an in-process Rust client ('native'), or the machine's own curl
+  // ('curl'). Read through `transportOf` — requests saved before this setting
+  // existed have none and mean 'standard'.
+  transport?: 'standard' | 'native' | 'curl';
 }
 
 export interface ApiRequest {
@@ -298,7 +303,7 @@ export const newAssertion = (): Assertion => ({
 });
 
 export const newSettings = (): RequestSettings => ({
-  encodeUrl: true, followRedirects: true, maxRedirects: 5, timeout: 0, tags: [], verifyTls: true,
+  encodeUrl: true, followRedirects: true, maxRedirects: 5, timeout: 0, tags: [], verifyTls: true, transport: 'standard',
 });
 
 export function newRequest(partial: Partial<ApiRequest> = {}): ApiRequest {

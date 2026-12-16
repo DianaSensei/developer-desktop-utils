@@ -36,6 +36,8 @@ import {
   type ApiRequest, type Assertion, type AssertOperator, type BodyMode,
   type VarMap, ASSERT_OPERATORS, UNARY_ASSERT_OPERATORS, newAssertion, newKeyValue,
 } from './types';
+import { TransportSetting } from './TransportSettings';
+import { transportOf } from './nativeTransport';
 import { t } from './i18n';
 
 export type RequestPanelTab =
@@ -79,7 +81,7 @@ export function RequestPanel({ request, onChange, vars, tab, onTabChange }: Prop
     { id: 'auth', label: t('req.tab.auth'), badge: tabBadge(undefined, request.auth.type !== 'none') },
     { id: 'script', label: t('req.tab.script'), badge: tabBadge(undefined, hasScript) },
     { id: 'tests', label: t('req.tab.tests'), badge: tabBadge(enabledAsserts, !!request.tests.trim()) },
-    { id: 'settings', label: t('req.tab.settings'), badge: tabBadge(undefined, request.settings.verifyTls === false) },
+    { id: 'settings', label: t('req.tab.settings'), badge: tabBadge(undefined, request.settings.verifyTls === false || transportOf(request.settings) !== 'standard') },
   ];
 
   return (
@@ -604,6 +606,8 @@ function SettingsEditor({ request, onChange }: { request: ApiRequest; onChange: 
           control={<NumberField value={settings.timeout} onChange={(timeout) => set({ timeout })} label={t('req.timeoutMs')} clearable />}
         />
       </SettingGroup>
+
+      <TransportSetting value={transportOf(settings)} onChange={(transport) => set({ transport })} />
 
       <SettingGroup title={t('req.security')}>
         <SettingRow

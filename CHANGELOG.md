@@ -6,6 +6,23 @@ the app.
 
 ## Unreleased
 
+### API Client: choose how a request is sent (Standard / Native / curl)
+
+- **A request that works in your terminal but returns 403 in the tool can now be sent the
+  way the terminal sends it.** A new switch under a request's Settings tab picks the engine.
+  *Standard* is the existing one. *Native* sends from an in-app Rust client with exactly the
+  headers you list (no `Origin` or `User-Agent` of its own, HTTP/2, your system's
+  certificates). *curl* runs the `curl` installed on your machine, so TLS, proxy and HTTP
+  version match what you get in a terminal.
+- **Switching to curl checks your machine first**: curl present and runnable, recent enough,
+  HTTPS and HTTP/2 support, a writable temp folder, and a real test request to a throwaway
+  local server. If any check fails, the engine is left as it was and the list shows why.
+- **Cookie, Origin, Referer and `Sec-*` headers are no longer silently dropped** by the
+  Standard engine, and a request without an `Origin` no longer gets `tauri://localhost`
+  added — the usual cause of 403s on requests copied from the browser.
+- **Import cURL understands Windows cmd format** ("Copy as cURL (cmd)": `^` escapes,
+  `^\^"` quotes, `More?` prompts from a terminal copy).
+
 ### Claude Manager: clicking another tool works again with shared accounts
 
 - **With Claude Manager open, clicking a tool in the sidebar did nothing** (Ctrl+click

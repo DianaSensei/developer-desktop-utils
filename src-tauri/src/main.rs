@@ -17,6 +17,8 @@ mod netinfo;
 mod files;
 mod mcp_bridge;
 mod mockserver;
+mod net_commands;
+mod net_transport;
 mod ports;
 mod private_file;
 mod secrets_vault;
@@ -146,6 +148,10 @@ fn main() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            net_commands::http_native_send,
+            net_commands::http_curl_send,
+            net_commands::http_curl_check,
+            net_commands::http_cancel,
             checksum::hash_file,
             claude_monitor::claude_monitor_scan,
             claude_monitor::claude_monitor_detect,
