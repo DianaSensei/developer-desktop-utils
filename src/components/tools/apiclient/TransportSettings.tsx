@@ -22,20 +22,21 @@ const ICON: Record<CurlCheckItem['status'], { Icon: typeof Info; cls: string }> 
   info: { Icon: Info, cls: 'text-fg-mute' },
 };
 
+// One line per check: icon, name, then the detail in muted text.
 export function CurlReportView({ report }: { report: CurlReport }) {
-  const summary = [report.version && `curl ${report.version}`, report.tls, report.path].filter(Boolean).join(' · ');
+  const summary = [report.version && `curl ${report.version}`, report.tls].filter(Boolean).join(' · ');
   return (
     <div className="space-y-2 rounded-md border bg-bg-2/30 p-3">
-      {summary && <div className="break-all font-mono text-[11px] text-fg-mute">{summary}</div>}
+      {summary && <div className="font-mono text-xs text-fg">{summary}</div>}
       <ul className="space-y-1.5">
         {report.checks.map((c) => {
           const { Icon, cls } = ICON[c.status];
           return (
             <li key={c.id} className="flex items-start gap-2 text-xs">
-              <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${cls}`} aria-label={c.status} />
+              <Icon className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${cls}`} role="img" aria-label={t(`curl.status.${c.status}` as ApiMessageKey)} />
               <div className="min-w-0">
-                <div className="text-fg">{t(`curl.check.${c.id}` as ApiMessageKey)}</div>
-                <div className="break-words text-fg-mute">{c.detail}</div>
+                <span className="text-fg">{t(`curl.check.${c.id}` as ApiMessageKey)}</span>
+                {c.detail && <span className="ml-1.5 break-all font-mono text-[11px] text-fg-mute">{c.detail}</span>}
               </div>
             </li>
           );
@@ -83,54 +84,45 @@ export function TransportSetting({ value, onChange }: Props) {
     onChange(next);
   };
 
-  const showReport = report && (value === 'curl' || !report.ok);
+  // The checklist is for curl: show it while curl is the engine, or when a
+  // check just refused it.
+  const showPanel = value === 'curl' || (report !== null && !report.ok);
 
   return (
-    <div className="space-y-3">
-      <SettingGroup title={t('req.engine')}>
-        <SettingRow
-          title={t('req.engine')}
-          description={t('req.engineDesc')}
-          control={
-            <Segmented<Transport>
-              size="sm"
-              value={value}
-              onValueChange={(v) => { void select(v); }}
-              aria-label={t('req.engine')}
-              options={[
-                { value: 'standard', label: t('req.engine.standard') },
-                { value: 'native', label: t('req.engine.native') },
-                { value: 'curl', label: t('req.engine.curl') },
-              ]}
-            />
-          }
-        />
-      </SettingGroup>
-      <p className="px-1 text-xs text-fg-mute">{t(`req.engine.${value}Desc` as ApiMessageKey)}</p>
-
-      {checking && (
-        <div className="flex items-center gap-2 px-1 text-xs text-fg-mute"><Spinner size="sm" /> {t('curl.checking')}</div>
+    <SettingGroup title={t('req.engineGroup')}>
+      <SettingRow
+        title={t('req.engine')}
+        description={t(`req.engine.${value}Desc` as ApiMessageKey)}
+        control={
+          <Segmented<Transport>
+            size="sm"
+            value={value}
+            onValueChange={(v) => { void select(v); }}
+            aria-label={t('req.engine')}
+            options={[
+              { value: 'standard', label: t('req.engine.standard') },
+              { value: 'native', label: t('req.engine.native') },
+              { value: 'curl', label: t('req.engine.curl') },
+            ]}
+          />
+        }
+      />
+      {(checking || error || showPanel) && (
+        <div className="space-y-2 px-3 pb-3" aria-live="polite">
+          {checking && <div className="flex items-center gap-2 text-xs text-fg-mute"><Spinner size="sm" /> {t('curl.checking')}</div>}
+          {error && <Callout tone="error" size="sm">{error}</Callout>}
+          {!checking && report && !report.ok && <Callout tone="error" size="sm">{t('curl.notReady')}</Callout>}
+          {!checking && showPanel && report && <CurlReportView report={report} />}
+          {!checking && showPanel && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-ok">{report?.ok ? t('curl.ready') : ''}</span>
+              <Button variant="outline" size="sm" onClick={() => { void runCheck(); }}>
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> {report ? t('curl.recheck') : t('curl.check')}
+              </Button>
+            </div>
+          )}
+        </div>
       )}
-      {error && <Callout tone="error" size="sm">{error}</Callout>}
-      {report && !report.ok && !checking && (
-        <Callout tone="error" size="sm">{t('curl.notReady')}</Callout>
-      )}
-      {showReport && !checking && (
-        <>
-          <CurlReportView report={report} />
-          <div className="flex items-center justify-between gap-2">
-            {report.ok ? <span className="text-xs text-ok">{t('curl.ready')}</span> : <span />}
-            <Button variant="outline" size="sm" onClick={() => { void runCheck(); }}>
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> {t('curl.recheck')}
-            </Button>
-          </div>
-        </>
-      )}
-      {value === 'curl' && !report && !checking && (
-        <Button variant="outline" size="sm" onClick={() => { void runCheck(); }}>
-          <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> {t('curl.recheck')}
-        </Button>
-      )}
-    </div>
+    </SettingGroup>
   );
 }

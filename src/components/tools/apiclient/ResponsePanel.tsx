@@ -698,6 +698,9 @@ function Timeline({ response }: { response: ApiResponse }) {
         <p>{tr('res.totalTime')} <span className="text-fg">{response.timeMs} ms</span></p>
         <p>{tr('res.size')} <span className="text-fg">{formatBytes(response.sizeBytes)}</span></p>
         {response.contentType && <p>Content-Type: <span className="text-fg">{response.contentType}</span></p>}
+        {response.engine && (
+          <p>{tr('res.sentWith')} <span className="text-fg">{response.engine}{response.httpVersion ? ` · HTTP/${response.httpVersion}` : ''}</span></p>
+        )}
         {response.url && <p className="break-all">URL: <span className="text-fg">{response.url}</span></p>}
       </div>
     </div>

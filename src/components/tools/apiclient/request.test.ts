@@ -27,6 +27,24 @@ afterEach(() => { vi.unstubAllGlobals(); });
 const req = (over: Partial<ApiRequest> = {}): ApiRequest =>
   newRequest({ url: 'https://api.test/x', ...over });
 
+describe('sendRequest — timings', () => {
+  it('splits the standard engine total into waiting + download with no rounding gap', async () => {
+    stubFetch(fakeResponse(new Uint8Array([1, 2, 3]), { 'content-type': 'text/plain' }));
+    for (let i = 0; i < 20; i++) {
+      const res = await sendRequest(req(), {});
+      expect(res.timings!.ttfbMs + res.timings!.downloadMs).toBe(res.timeMs);
+      expect(res.timings!.ttfbMs).toBeLessThanOrEqual(res.timeMs);
+    }
+  });
+
+  it('does not label a standard-engine response with an engine', async () => {
+    stubFetch(fakeResponse(new Uint8Array(), {}));
+    const res = await sendRequest(req(), {});
+    expect(res.engine).toBeUndefined();
+    expect(res.httpVersion).toBeUndefined();
+  });
+});
+
 describe('sendRequest — response decoding', () => {
   it('decodes text bodies and reports the exact decoded size', async () => {
     // 'héllo' is 6 bytes in UTF-8 but 5 characters.

@@ -269,6 +269,9 @@ async fn send_native_inner(req: &NetRequest) -> Result<NetResponse, String> {
         bytes.extend_from_slice(&chunk);
     }
 
+    // Taken before the base64 encode below: the clock covers the network
+    // transfer only, not preparing the answer for the UI.
+    let total_ms = (start.elapsed().as_millis() as u64).max(ttfb_ms);
     Ok(NetResponse {
         status: status.as_u16(),
         status_text: status.canonical_reason().unwrap_or("").to_string(),
@@ -277,7 +280,7 @@ async fn send_native_inner(req: &NetRequest) -> Result<NetResponse, String> {
         url: final_url,
         http_version: Some(http_version),
         ttfb_ms,
-        total_ms: start.elapsed().as_millis() as u64,
+        total_ms,
     })
 }
 
@@ -689,7 +692,7 @@ async fn run_curl(req: &NetRequest, info: &CurlInfo, cancel: &Notify, extra: &[&
     let effective_url = summary.next().map(str::trim).unwrap_or("").to_string();
     let secs = |s: Option<&str>| s.and_then(|v| v.trim().parse::<f64>().ok()).map(|v| (v * 1000.0).round() as u64);
     let ttfb_ms = secs(summary.next()).unwrap_or(0);
-    let total_ms = secs(summary.next()).unwrap_or_else(|| start.elapsed().as_millis() as u64);
+    let total_ms = secs(summary.next()).unwrap_or_else(|| start.elapsed().as_millis() as u64).max(ttfb_ms);
 
     let raw_headers = std::fs::read(dir.headers_file()).unwrap_or_default();
     let (status_code, reason, headers) = parse_curl_headers(&raw_headers).unwrap_or((http_code, String::new(), Vec::new()));
@@ -785,14 +788,14 @@ pub async fn curl_report() -> CurlReport {
 
     // 1. Is there an executable?
     let Some((path, via_fallback)) = find_curl() else {
-        checks.push(item("found", "fail", format!("curl was not found on PATH or in the usual system directories. {}", install_hint())));
+        checks.push(item("found", "fail", format!("Not found on PATH or in system folders. {}", install_hint())));
         return report(checks, None);
     };
     checks.push(item(
         "found",
         if via_fallback { "warn" } else { "pass" },
         if via_fallback {
-            format!("{} — not on this app's PATH (apps launched from the desktop often get a shorter PATH than the terminal), found in a standard directory instead", path.display())
+            format!("{} (not on PATH, found in a system folder)", path.display())
         } else {
             path.display().to_string()
         },
@@ -807,19 +810,19 @@ pub async fn curl_report() -> CurlReport {
         }
     };
     let Some(mut info) = parse_curl_version(&text) else {
-        checks.push(item("runs", "fail", "`curl --version` printed something unrecognisable"));
+        checks.push(item("runs", "fail", "`curl --version` printed something unexpected"));
         return report(checks, None);
     };
     info.path = path.to_string_lossy().into_owned();
     info.via_fallback_dir = via_fallback;
-    checks.push(item("runs", "pass", text.lines().next().unwrap_or("").trim().to_string()));
+    checks.push(item("runs", "pass", "`curl --version` ran"));
 
     // 3. Version.
     let (a, b, c) = info.version_tuple;
     if version_at_least(info.version_tuple, MIN_CURL) {
-        checks.push(item("version", "pass", format!("{a}.{b}.{c} (needs {}.{}.{} or newer)", MIN_CURL.0, MIN_CURL.1, MIN_CURL.2)));
+        checks.push(item("version", "pass", format!("{a}.{b}.{c} (needs {}.{}.{}+)", MIN_CURL.0, MIN_CURL.1, MIN_CURL.2)));
     } else {
-        checks.push(item("version", "fail", format!("{a}.{b}.{c} is older than the required {}.{}.{}", MIN_CURL.0, MIN_CURL.1, MIN_CURL.2)));
+        checks.push(item("version", "fail", format!("{a}.{b}.{c} is too old (needs {}.{}.{}+)", MIN_CURL.0, MIN_CURL.1, MIN_CURL.2)));
     }
 
     // 4. HTTPS.
@@ -828,14 +831,14 @@ pub async fn curl_report() -> CurlReport {
     if https && ssl {
         checks.push(item("https", "pass", info.tls.clone().unwrap_or_else(|| "TLS enabled".to_string())));
     } else {
-        checks.push(item("https", "fail", "this curl build has no HTTPS/TLS support"));
+        checks.push(item("https", "fail", "This curl build has no HTTPS support"));
     }
 
     // 5. HTTP/2.
     if info.supports_http2() {
-        checks.push(item("http2", "pass", "HTTP/2 is available"));
+        checks.push(item("http2", "pass", "Available"));
     } else {
-        checks.push(item("http2", "warn", "no HTTP/2: requests fall back to HTTP/1.1, which can differ from a browser or newer curl against servers that treat the two differently"));
+        checks.push(item("http2", "warn", "Not available. Requests use HTTP/1.1"));
     }
 
     // 6. Response decompression.
@@ -843,7 +846,7 @@ pub async fn curl_report() -> CurlReport {
         let names: Vec<&str> = ["libz", "brotli", "zstd"].into_iter().filter(|f| info.has_feature(f)).collect();
         checks.push(item("compression", "pass", names.join(", ")));
     } else {
-        checks.push(item("compression", "warn", "built without zlib/brotli/zstd: compressed responses cannot be decoded, so none is requested"));
+        checks.push(item("compression", "warn", "Not available. Compressed responses are not requested"));
     }
 
     // 7. Scratch space for headers and body.
@@ -853,14 +856,14 @@ pub async fn curl_report() -> CurlReport {
         let back = std::fs::read(&probe).map_err(|e| e.to_string())?;
         if back == b"ok" { Ok(d.0.display().to_string()) } else { Err("read-back mismatch".to_string()) }
     }) {
-        Ok(dir) => checks.push(item("tempdir", "pass", format!("writable ({dir})"))),
-        Err(e) => checks.push(item("tempdir", "fail", format!("cannot write temporary files: {e}"))),
+        Ok(dir) => checks.push(item("tempdir", "pass", dir)),
+        Err(e) => checks.push(item("tempdir", "fail", format!("Cannot write temporary files: {e}"))),
     }
 
     // 8. End to end: the real pipeline against a local server.
     let early_fail = checks.iter().any(|c| c.status == "fail");
     if early_fail {
-        checks.push(item("loopback", "info", "skipped because an earlier check failed"));
+        checks.push(item("loopback", "info", "Skipped: an earlier check failed"));
     } else {
         match loopback_probe(&info).await {
             Ok(detail) => checks.push(item("loopback", "pass", detail)),
@@ -871,7 +874,7 @@ pub async fn curl_report() -> CurlReport {
     // 9. Environment that changes where requests go.
     let proxies = proxy_environment();
     if !proxies.is_empty() {
-        checks.push(item("proxy", "info", format!("curl will honour: {}", proxies.join(", "))));
+        checks.push(item("proxy", "info", format!("curl will use {}", proxies.join(", "))));
     }
 
     report(checks, Some(&info))
@@ -938,31 +941,31 @@ async fn loopback_probe(info: &CurlInfo) -> Result<String, String> {
     // `--noproxy *`: a corporate HTTP_PROXY must not capture the loopback call.
     let res = tokio::time::timeout(Duration::from_secs(20), run_curl(&req, info, &never, &["--noproxy", "*"]))
         .await
-        .map_err(|_| "the local test request did not finish in 20 seconds".to_string())?
-        .map_err(|e| format!("the local test request failed: {e}"))?;
+        .map_err(|_| "The test request took longer than 20 seconds".to_string())?
+        .map_err(|e| format!("The test request failed: {e}"))?;
 
-    let seen = server.await.ok().flatten().ok_or("the local test server received no request")?;
+    let seen = server.await.ok().flatten().ok_or("The test server received no request")?;
     let (head, received) = seen;
     if received != PAYLOAD {
-        return Err("the request body did not arrive intact over stdin".to_string());
+        return Err("The request body did not arrive intact".to_string());
     }
     if !head.starts_with("POST /probe?x[]=1 ") {
-        return Err(format!("the request line was altered (URL globbing?): {}", head.lines().next().unwrap_or("")));
+        return Err(format!("The URL was altered: {}", head.lines().next().unwrap_or("")));
     }
     if !head.to_ascii_lowercase().contains("x-devtool-check: 1") {
-        return Err("a custom header did not arrive".to_string());
+        return Err("A custom header did not arrive".to_string());
     }
     if res.status != 200 {
-        return Err(format!("unexpected status {}", res.status));
+        return Err(format!("Unexpected status {}", res.status));
     }
     if !res.headers.iter().any(|(k, v)| k.eq_ignore_ascii_case("x-devtool-probe") && v == "1") {
-        return Err("response headers were not captured".to_string());
+        return Err("Response headers were not captured".to_string());
     }
     let body = BASE64.decode(&res.body_base64).unwrap_or_default();
     if body != PAYLOAD {
-        return Err("the response body was not captured intact".to_string());
+        return Err("The response body was not captured intact".to_string());
     }
-    Ok(format!("POST with body, custom header and response round-trip OK in {} ms (HTTP/{})", res.total_ms, res.http_version.as_deref().unwrap_or("?")))
+    Ok(format!("POST sent and answered in {} ms (HTTP/{})", res.total_ms, res.http_version.as_deref().unwrap_or("?")))
 }
 
 // ───────────────────────────── tests ───────────────────────────────────────
@@ -1171,6 +1174,52 @@ mod tests {
         find_curl().is_some()
     }
 
+    /// Answers after 250 ms with the headers, then 250 ms later with the body,
+    /// so each phase has a known duration.
+    async fn serve_slow() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut chunk = [0u8; 4096];
+            let _ = sock.read(&mut chunk).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n").await.unwrap();
+            sock.flush().await.unwrap();
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            sock.write_all(b"hello").await.unwrap();
+            let _ = sock.shutdown().await;
+        });
+        port
+    }
+
+    /// Waiting and downloading are measured separately and add up.
+    fn assert_phase_timings(res: &NetResponse) {
+        let wait = res.ttfb_ms;
+        let download = res.total_ms - res.ttfb_ms;
+        assert!((240..450).contains(&wait), "wait was {wait} ms, expected ~250");
+        assert!((240..450).contains(&download), "download was {download} ms, expected ~250");
+        assert!(res.total_ms >= 490, "total was {} ms, expected ~500", res.total_ms);
+    }
+
+    #[tokio::test]
+    async fn native_times_waiting_and_download_separately() {
+        let port = serve_slow().await;
+        let res = send_native(req("GET", &format!("http://127.0.0.1:{port}/"))).await.unwrap();
+        assert_phase_timings(&res);
+    }
+
+    #[tokio::test]
+    async fn curl_times_waiting_and_download_separately() {
+        if !curl_available() {
+            return;
+        }
+        let port = serve_slow().await;
+        let cinfo = ensure_curl().await.unwrap();
+        let res = run_curl(&req("GET", &format!("http://127.0.0.1:{port}/")), &cinfo, &Notify::new(), &["--noproxy", "*"]).await.unwrap();
+        assert_phase_timings(&res);
+    }
+
     #[tokio::test]
     async fn native_sends_exact_headers_and_reads_the_response() {
         let (port, srv) = serve(vec![http("201 Created", "X-Reply: yes\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\n", "hello")]).await;
@@ -1179,6 +1228,7 @@ mod tests {
         r.body_base64 = Some(BASE64.encode(b"{\"a\":1}"));
         let res = send_native(r).await.unwrap();
         assert_eq!((res.status, res.status_text.as_str()), (201, "Created"));
+        assert!(res.ttfb_ms <= res.total_ms);
         assert_eq!(BASE64.decode(&res.body_base64).unwrap(), b"hello");
         assert_eq!(res.headers.iter().filter(|(k, _)| k == "set-cookie").count(), 2);
         assert!(res.url.ends_with("/p?x=1"));
@@ -1254,6 +1304,7 @@ mod tests {
         let cinfo = ensure_curl().await.unwrap();
         let res = run_curl(&r, &cinfo, &Notify::new(), &["--noproxy", "*"]).await.unwrap();
         assert_eq!(res.status, 201);
+        assert!(res.ttfb_ms <= res.total_ms, "first byte {} after end {}", res.ttfb_ms, res.total_ms);
         assert_eq!(BASE64.decode(&res.body_base64).unwrap(), b"hello");
         assert_eq!(res.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie")).count(), 2);
         assert!(res.url.contains("/p?x[]=1") || res.url.contains("/p?x%5B%5D=1"));

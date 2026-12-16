@@ -434,13 +434,13 @@ export async function sendRequest(
     clearTimers();
   }
   const doneAt = performance.now();
-  const timeMs = Math.round(doneAt - start);
-  // The native engines return after the whole body, so the split between
-  // waiting and downloading comes from their own clock.
+  // One clock per response, so the parts always add up to the total. The
+  // native engines report their own (network time only — not the IPC and
+  // base64 hop back to the UI); the standard engine is timed here.
   const meta = transportMeta(res);
-  const timings = meta
-    ? { ttfbMs: meta.ttfbMs, downloadMs: Math.max(0, meta.totalMs - meta.ttfbMs) }
-    : { ttfbMs: Math.round(headersAt - start), downloadMs: Math.round(doneAt - headersAt) };
+  const timeMs = meta ? meta.totalMs : Math.round(doneAt - start);
+  const ttfbMs = Math.min(meta ? meta.ttfbMs : Math.round(headersAt - start), timeMs);
+  const timings = { ttfbMs, downloadMs: timeMs - ttfbMs };
 
   const headers: [string, string][] = [];
   res.headers.forEach((value, key) => headers.push([key, value]));
@@ -473,6 +473,8 @@ export async function sendRequest(
     contentType,
     timeMs,
     timings,
+    engine: transport === 'standard' ? undefined : transport,
+    httpVersion: meta?.httpVersion ?? undefined,
     sizeBytes,
     url: res.url || finalUrl,
     setCookies,

@@ -195,10 +195,24 @@ describe('sendRequest on the curl and native engines', () => {
     expect(res.url).toBe('https://api.test/final');
   });
 
-  it("uses the engine's own timings", async () => {
+  it("uses one clock — the engine's — so waiting + download is exactly the total", async () => {
     invoke.mockResolvedValue(wire({ ttfbMs: 40, totalMs: 55 }));
     const res = await sendRequest(make('native'), {});
+    expect(res.timeMs).toBe(55);
     expect(res.timings).toEqual({ ttfbMs: 40, downloadMs: 15 });
+  });
+
+  it('never reports a first byte after the end', async () => {
+    invoke.mockResolvedValue(wire({ ttfbMs: 70, totalMs: 55 }));
+    const res = await sendRequest(make('curl'), {});
+    expect(res.timings).toEqual({ ttfbMs: 55, downloadMs: 0 });
+  });
+
+  it('records which engine sent the request and the HTTP version', async () => {
+    invoke.mockResolvedValue(wire({ httpVersion: '2' }));
+    const res = await sendRequest(make('curl'), {});
+    expect(res.engine).toBe('curl');
+    expect(res.httpVersion).toBe('2');
   });
 
   it('keeps Set-Cookie headers for the cookie jar', async () => {

@@ -17,6 +17,10 @@ the app.
 - **Switching to curl checks your machine first**: curl present and runnable, recent enough,
   HTTPS and HTTP/2 support, a writable temp folder, and a real test request to a throwaway
   local server. If any check fails, the engine is left as it was and the list shows why.
+- **Response times add up.** Waiting + download now always equal the total shown in the
+  status bar (no more 1 ms rounding gaps), and for Native and curl they come from the
+  engine's own clock, so they measure the network only. The Timeline tab also shows which
+  engine sent the request and the HTTP version it used.
 - **Cookie, Origin, Referer and `Sec-*` headers are no longer silently dropped** by the
   Standard engine, and a request without an `Origin` no longer gets `tauri://localhost`
   added — the usual cause of 403s on requests copied from the browser.
