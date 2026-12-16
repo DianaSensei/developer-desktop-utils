@@ -13,7 +13,8 @@ import { newKeyValue } from './types';
 import { substituteVars } from './vars';
 import { buildDigestHeader, parseDigestChallenge } from './digest';
 import { type Cookie, cookieHeader } from './cookies';
-import { sendViaTransport, transportMeta, transportOf, type Transport } from './nativeTransport';
+import { curlCommandGroups, sendViaTransport, transportMeta, transportOf, type Transport } from './nativeTransport';
+import { describeSentRequest, type SentBody } from './sentCommand';
 // A plain module used by the store and engine, so it gets the SDK via
 // `getPluginSdk`. `sdk.http.fetch` handles Tauri/web and supports
 // `maxRedirections`/`danger` (see `PluginFetchInit`).
@@ -331,12 +332,34 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+// What the Console shows for the body: the request's own fields, since a
+// FormData or Blob can no longer be read once it is handed to the engine.
+function sentBody(req: ApiRequest, sub: Sub, body: BodyInit | undefined): SentBody {
+  if (body === undefined) return { kind: 'none' };
+  if (typeof body === 'string') return { kind: 'text', text: body };
+  if (req.body.mode === 'multipart') {
+    return {
+      kind: 'multipart',
+      fields: req.body.form.filter((f) => f.enabled && f.key.trim()).map((f) => {
+        const contentType = f.contentType || undefined;
+        return f.kind === 'file' && f.fileName
+          ? { key: sub(f.key), file: f.fileName, contentType }
+          : { key: sub(f.key), value: sub(f.value), contentType };
+      }),
+    };
+  }
+  return { kind: 'file', name: req.body.fileName ?? 'file' };
+}
+
 export async function sendRequest(
   req: ApiRequest,
   vars: VarMap,
   signal?: AbortSignal,
   cookieJar: Cookie[] = [],
   inheritedHeaders: KeyValue[][] = [],
+  // Called with the command each send is about to run, before it goes out, so
+  // it is available even when the send then fails.
+  onCommand?: (command: string) => void,
 ): Promise<ApiResponse> {
   const sub: Sub = (s) => substituteVars(s, vars);
   const url = buildUrl(req, sub);
@@ -393,6 +416,26 @@ export async function sendRequest(
   const body = buildBody(req, sub);
   if (body !== undefined) init.body = body;
 
+  // The Console's copy of what is about to be sent (see sentCommand.ts). Built
+  // before the clock starts, and again for a digest retry, whose headers differ.
+  const report = async (headers: HeadersInit | undefined, b: BodyInit | undefined) => {
+    if (!onCommand) return;
+    const pairs = Object.entries((headers ?? {}) as Record<string, string>);
+    const sent = {
+      engine: transport,
+      method: req.method,
+      url: finalUrl,
+      headers: pairs,
+      body: sentBody(req, sub, b),
+      followRedirects: init.redirect !== 'manual',
+      maxRedirects: init.maxRedirections ?? 5,
+      verifyTls: req.settings?.verifyTls !== false,
+    };
+    const groups = transport === 'curl' ? await curlCommandGroups(finalUrl, { ...init, headers }, sent.body.kind !== 'none') : null;
+    onCommand(describeSentRequest(sent, groups));
+  };
+  await report(init.headers, body);
+
   const start = performance.now();
   let res: Response;
   let bytes: Uint8Array;
@@ -416,6 +459,7 @@ export async function sendRequest(
         const retryInit: typeof init = { ...init, headers: transport === 'standard' ? withTransportDefaults({ ...reqHeaders, Authorization: header }) : { ...reqHeaders, Authorization: header } };
         const retryBody = buildBody(req, sub);
         if (retryBody !== undefined) retryInit.body = retryBody;
+        await report(retryInit.headers, retryBody);
         res = await fetchVia(transport, finalUrl, retryInit);
       }
     }

@@ -17,6 +17,12 @@ the app.
 - **Switching to curl checks your machine first**: curl present and runnable, recent enough,
   HTTPS and HTTP/2 support, a writable temp folder, and a real test request to a throwaway
   local server. If any check fails, the engine is left as it was and the list shows why.
+- **The Console prints the command each send ran**, as a `curl` command you can paste into
+  a terminal and compare with the one you started from: the final URL, every header in
+  order (cookies, auth, anything a script changed), the body, and the redirect/TLS options.
+  It is printed before the request goes out, so it is there even when the send fails. For the
+  curl engine these are the options curl is actually started with. Vault and secret
+  variables are masked, and it is not passed on to MCP clients.
 - **Response times add up.** Waiting + download now always equal the total shown in the
   status bar (no more 1 ms rounding gaps), and for Native and curl they come from the
   engine's own clock, so they measure the network only. The Timeline tab also shows which

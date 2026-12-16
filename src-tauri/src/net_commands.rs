@@ -3,7 +3,7 @@
 // dependency. Commands are allowed to the `api-client` plugin through the
 // `http_` prefix in its manifest.
 
-use crate::net_transport::{self, CurlReport, NetRequest, NetResponse};
+use crate::net_transport::{self, CommandSpec, CurlReport, NetRequest, NetResponse};
 
 /// Sends a request from an in-process reqwest client.
 #[tauri::command]
@@ -15,6 +15,13 @@ pub async fn http_native_send(req: NetRequest) -> Result<NetResponse, String> {
 #[tauri::command]
 pub async fn http_curl_send(req: NetRequest) -> Result<NetResponse, String> {
     net_transport::send_curl(req).await
+}
+
+/// The curl options a send would use, as `[flag, value?]` groups, so the
+/// Console can print the command that actually runs.
+#[tauri::command]
+pub async fn http_curl_command(spec: CommandSpec) -> Result<Vec<Vec<String>>, String> {
+    net_transport::curl_command_for(spec).await
 }
 
 /// Checks whether the curl engine can run on this machine.

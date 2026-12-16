@@ -150,6 +150,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             net_commands::http_native_send,
             net_commands::http_curl_send,
+            net_commands::http_curl_command,
             net_commands::http_curl_check,
             net_commands::http_cancel,
             checksum::hash_file,

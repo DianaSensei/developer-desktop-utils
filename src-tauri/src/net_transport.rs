@@ -527,6 +527,107 @@ fn os(s: &str) -> OsString {
     OsString::from(s)
 }
 
+/// What decides curl's flags — everything about a request except the body's
+/// bytes. The Console asks for the command before a request is sent, so it
+/// must not need the (possibly large) body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandSpec {
+    pub method: String,
+    pub url: String,
+    #[serde(default)]
+    pub headers: Vec<(String, String)>,
+    #[serde(default)]
+    pub has_body: bool,
+    #[serde(default = "default_true")]
+    pub follow_redirects: bool,
+    #[serde(default = "default_max_redirects")]
+    pub max_redirects: u32,
+    #[serde(default = "default_true")]
+    pub verify_tls: bool,
+}
+
+impl NetRequest {
+    fn spec(&self, has_body: bool) -> CommandSpec {
+        CommandSpec {
+            method: self.method.clone(),
+            url: self.url.clone(),
+            headers: self.headers.clone(),
+            has_body,
+            follow_redirects: self.follow_redirects,
+            max_redirects: self.max_redirects,
+            verify_tls: self.verify_tls,
+        }
+    }
+}
+
+/// The options curl is started with, one `[flag, value?]` group each, without
+/// the URL and without the output plumbing (`-D`, `-o`, `-w`) that only this
+/// module cares about. Single source for both the real command line and the
+/// copy of it the Console prints, so the two cannot drift apart.
+pub fn curl_arg_groups(spec: &CommandSpec, info: &CurlInfo) -> Result<Vec<Vec<OsString>>, String> {
+    let method = check_method(&spec.method)?;
+    check_url(&spec.url)?;
+
+    let g = |items: &[&str]| -> Vec<OsString> { items.iter().map(|s| os(s)).collect() };
+    let mut groups: Vec<Vec<OsString>> = Vec::new();
+    // `-q` is only honoured as the very first argument.
+    groups.push(g(&["-q"]));
+    groups.push(g(&["--silent"]));
+    groups.push(g(&["--show-error"]));
+    groups.push(g(&["--globoff"]));
+    groups.push(g(&["--proto", "=http,https"]));
+    groups.push(g(&["--proto-redir", "=http,https"]));
+    if info.supports_compression() {
+        groups.push(g(&["--compressed"]));
+    }
+    if !spec.verify_tls {
+        groups.push(g(&["-k"]));
+    }
+    if spec.follow_redirects && spec.max_redirects > 0 {
+        groups.push(g(&["-L"]));
+        groups.push(vec![os("--max-redirs"), OsString::from(spec.max_redirects.to_string())]);
+    }
+
+    // curl picks the method itself where its default matches the intent, and
+    // `-X` is avoided there because it sticks across redirects (a POST that
+    // gets a 302 would be re-sent as POST instead of becoming a GET).
+    let mut send_stdin = spec.has_body;
+    match (method.as_str(), spec.has_body) {
+        ("HEAD", _) => groups.push(g(&["--head"])),
+        ("GET", false) => {}
+        ("POST", _) => send_stdin = true,
+        (m, _) => groups.push(vec![os("-X"), os(m)]),
+    }
+
+    for (name, value) in &spec.headers {
+        let name = name.trim();
+        if !valid_header_name(name) {
+            return Err(format!("Invalid header name: {name:?}"));
+        }
+        if !valid_header_value(value) {
+            return Err(format!("Invalid value for header {name}"));
+        }
+        // `Name:` would *remove* the header; `Name;` sends it empty.
+        let line = if value.is_empty() { format!("{name};") } else { format!("{name}: {value}") };
+        groups.push(vec![os("-H"), OsString::from(line)]);
+    }
+    if send_stdin {
+        groups.push(g(&["--data-binary", "@-"]));
+    }
+    Ok(groups)
+}
+
+/// The command the Console prints: the real options plus the URL, as strings.
+pub fn curl_command(spec: &CommandSpec, info: &CurlInfo) -> Result<Vec<Vec<String>>, String> {
+    let mut groups: Vec<Vec<String>> = curl_arg_groups(spec, info)?
+        .into_iter()
+        .map(|g| g.into_iter().map(|a| a.to_string_lossy().into_owned()).collect())
+        .collect();
+    groups.push(vec!["--url".to_string(), check_url(&spec.url)?]);
+    Ok(groups)
+}
+
 /// Builds curl's argument vector. Pure, so the exact command can be asserted.
 pub fn build_curl_args(
     req: &NetRequest,
@@ -536,50 +637,8 @@ pub fn build_curl_args(
     has_body: bool,
     extra: &[&str],
 ) -> Result<Vec<OsString>, String> {
-    let method = check_method(&req.method)?;
     let url = check_url(&req.url)?;
-
-    let mut a: Vec<OsString> = Vec::new();
-    // `-q` is only honoured as the very first argument.
-    a.extend(["-q", "--silent", "--show-error", "--globoff"].map(os));
-    a.extend(["--proto", "=http,https", "--proto-redir", "=http,https"].map(os));
-    if info.supports_compression() {
-        a.push(os("--compressed"));
-    }
-    if !req.verify_tls {
-        a.push(os("-k"));
-    }
-    if req.follow_redirects && req.max_redirects > 0 {
-        a.extend([os("-L"), os("--max-redirs"), OsString::from(req.max_redirects.to_string())]);
-    }
-
-    // curl picks the method itself where its default matches the intent, and
-    // `-X` is avoided there because it sticks across redirects (a POST that
-    // gets a 302 would be re-sent as POST instead of becoming a GET).
-    let mut send_stdin = has_body;
-    match (method.as_str(), has_body) {
-        ("HEAD", _) => a.push(os("--head")),
-        ("GET", false) => {}
-        ("POST", _) => send_stdin = true,
-        (m, _) => a.extend([os("-X"), os(m)]),
-    }
-    if send_stdin {
-        a.extend([os("--data-binary"), os("@-")]);
-    }
-
-    for (name, value) in &req.headers {
-        let name = name.trim();
-        if !valid_header_name(name) {
-            return Err(format!("Invalid header name: {name:?}"));
-        }
-        if !valid_header_value(value) {
-            return Err(format!("Invalid value for header {name}"));
-        }
-        a.push(os("-H"));
-        // `Name:` would *remove* the header; `Name;` sends it empty.
-        a.push(if value.is_empty() { OsString::from(format!("{name};")) } else { OsString::from(format!("{name}: {value}")) });
-    }
-
+    let mut a: Vec<OsString> = curl_arg_groups(&req.spec(has_body), info)?.into_iter().flatten().collect();
     a.extend(extra.iter().map(|s| os(s)));
     a.push(os("-D"));
     a.push(headers_file.as_os_str().to_owned());
@@ -626,6 +685,13 @@ fn curl_error_text(code: Option<i32>, stderr: &str) -> String {
         (Some(c), true) => format!("curl exited with code {c}"),
         (None, true) => "curl was terminated".to_string(),
     }
+}
+
+/// The command a send through the curl engine runs, for the Console. Fails
+/// when curl is unusable, which the send itself would report anyway.
+pub async fn curl_command_for(spec: CommandSpec) -> Result<Vec<Vec<String>>, String> {
+    let info = ensure_curl().await?;
+    curl_command(&spec, &info)
 }
 
 pub async fn send_curl(req: NetRequest) -> Result<NetResponse, String> {
@@ -1102,6 +1168,28 @@ mod tests {
     }
 
     #[test]
+    fn console_command_is_the_real_options_without_the_plumbing() {
+        let mut r = req("PUT", "https://a.test/x");
+        r.headers = vec![("X-A".into(), "1".into())];
+        let groups = curl_command(&r.spec(true), &info()).unwrap();
+        let flat: Vec<&str> = groups.iter().flatten().map(String::as_str).collect();
+        assert_eq!(groups.last().unwrap(), &vec!["--url".to_string(), "https://a.test/x".to_string()]);
+        assert!(groups.contains(&vec!["-X".to_string(), "PUT".to_string()]));
+        assert!(groups.contains(&vec!["-H".to_string(), "X-A: 1".to_string()]));
+        assert!(groups.contains(&vec!["--data-binary".to_string(), "@-".to_string()]));
+        for internal in ["-D", "-o", "-w"] {
+            assert!(!flat.contains(&internal), "{internal} is internal plumbing");
+        }
+        // and every option shown is one the real command line carries
+        let real: Vec<String> = args(&r, true);
+        for g in &groups[..groups.len() - 1] {
+            for a in g {
+                assert!(real.contains(a), "{a} missing from the real command");
+            }
+        }
+    }
+
+    #[test]
     fn headers_are_separate_arguments_in_order() {
         let mut r = req("GET", "https://a.test");
         r.headers = vec![("X-A".into(), "1".into()), ("Cookie".into(), "a=b; c=\"d\"".into()), ("X-Empty".into(), "".into())];
@@ -1230,6 +1318,37 @@ mod tests {
         let cinfo = ensure_curl().await.unwrap();
         let res = run_curl(&req("GET", &format!("http://127.0.0.1:{port}/")), &cinfo, &Notify::new(), &["--noproxy", "*"]).await.unwrap();
         assert_phase_timings(&res);
+    }
+
+    /// What the native engine adds on its own, written down so the command the
+    /// API Client's Console prints (and the Native description, which names
+    /// these headers) stays truthful.
+    #[tokio::test]
+    async fn native_only_adds_transport_headers() {
+        let (port, srv) = serve(vec![http("200 OK", "", "")]).await;
+        let mut r = req("POST", &format!("http://127.0.0.1:{port}/"));
+        r.headers = vec![("X-Mine".into(), "1".into())];
+        r.body_base64 = Some(BASE64.encode(b"abc"));
+        send_native(r).await.unwrap();
+        let seen = srv.await.unwrap().remove(0);
+        let mut sent: Vec<(String, String)> = seen
+            .lines()
+            .skip(1)
+            .take_while(|l| !l.is_empty())
+            .filter_map(|l| l.split_once(": "))
+            .map(|(k, v)| (k.to_ascii_lowercase(), v.to_string()))
+            .collect();
+        sent.retain(|(k, _)| k != "host");
+        sent.sort();
+        assert_eq!(
+            sent,
+            vec![
+                ("accept".to_string(), "*/*".to_string()),
+                ("accept-encoding".to_string(), "gzip,deflate,br".to_string()),
+                ("content-length".to_string(), "3".to_string()),
+                ("x-mine".to_string(), "1".to_string()),
+            ]
+        );
     }
 
     #[tokio::test]

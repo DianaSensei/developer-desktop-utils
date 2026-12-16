@@ -17,6 +17,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { IconButton } from '@/components/ui/icon-button';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Callout } from '@/components/ui/callout';
 import { classifyNetworkError } from '@/lib/networkError';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -34,6 +35,7 @@ import { CodeViewer, type CodeViewerHandle } from '@/design-system';
 import type { RequestPanelTab } from './RequestPanel';
 // `tr`, not `t`: this file already has a `t` (response timing).
 import { t as tr } from './i18n';
+import { commandOnly } from './sentCommand';
 
 // Labels scriptPhases.ts attaches to a request's *own* scripts (as opposed to
 // an inherited collection/folder script, which has no single tab of its own
@@ -538,7 +540,9 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
               : (
                 <div className="divide-y font-mono text-xs">
                   {logs.map((l, i) => (
-                    <div key={i} className={cn('break-words px-3 py-1', LOG_COLOR[l.level])}>{l.text}</div>
+                    l.kind === 'command'
+                      ? <CommandEntry key={i} text={l.text} />
+                      : <div key={i} className={cn('break-words px-3 py-1', LOG_COLOR[l.level])}>{l.text}</div>
                   ))}
                 </div>
               )}
@@ -577,6 +581,24 @@ function HeaderRow({ name, value }: { name: string; value: string }) {
       >
         {copied ? <Check className="h-3 w-3 text-ok" /> : <Copy className="h-3 w-3" />}
       </button>
+    </div>
+  );
+}
+
+// The command a send ran (sentCommand.ts): a title row with Copy, then the
+// text with its `#` notes muted. Copy takes the runnable lines only.
+export function CommandEntry({ text }: { text: string }) {
+  return (
+    <div className="px-3 py-2">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="font-sans text-[11px] font-medium text-fg-mute">{tr('res.sentCommand')}</span>
+        <CopyButton value={commandOnly(text)} title={tr('res.copyCommand')} aria-label={tr('res.copyCommand')} />
+      </div>
+      <pre className="whitespace-pre-wrap break-all text-xs leading-relaxed">
+        {text.split('\n').map((line, i) => (
+          <span key={i} className={line.startsWith('# ') ? 'block text-fg-mute' : 'block text-fg'}>{line}</span>
+        ))}
+      </pre>
     </div>
   );
 }

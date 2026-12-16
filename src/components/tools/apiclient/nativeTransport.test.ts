@@ -2,15 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newKeyValue, newRequest, newSettings } from './types';
 
 const invoke = vi.fn();
+const httpFetch = vi.fn();
 let isTauri = true;
 
 vi.mock('@/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/platform')>()),
-  getPluginSdk: () => ({ env: { isTauri }, native: { invoke }, http: { fetch: vi.fn() } }),
+  getPluginSdk: () => ({ env: { isTauri }, native: { invoke }, http: { fetch: httpFetch } }),
 }));
 
 import { checkCurl, sendViaTransport, transportMeta, transportOf } from './nativeTransport';
 import { sendRequest } from './request';
+import { commandOnly } from './sentCommand';
 
 const b64 = (s: string) => btoa(s);
 const wire = (over: Record<string, unknown> = {}) => ({
@@ -25,7 +27,7 @@ const wire = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-beforeEach(() => { isTauri = true; invoke.mockReset(); });
+beforeEach(() => { isTauri = true; invoke.mockReset(); httpFetch.mockReset(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('transportOf', () => {
@@ -224,5 +226,69 @@ describe('sendRequest on the curl and native engines', () => {
   it('surfaces an engine error as the request error', async () => {
     invoke.mockRejectedValue('curl was not found');
     await expect(sendRequest(make('curl'), {})).rejects.toBe('curl was not found');
+  });
+});
+
+describe('the command sendRequest reports for the Console', () => {
+  const make = (transport: 'standard' | 'native' | 'curl', over = {}) =>
+    newRequest({
+      method: 'POST',
+      url: 'https://abc.test/api?x=1',
+      headers: [newKeyValue('Cookie', 'accessToken=x'), newKeyValue('Origin', 'https://abc.test')],
+      body: { mode: 'json', raw: '{"a":1}', form: [] },
+      settings: { ...newSettings(), transport },
+      ...over,
+    });
+
+  it('is reported before the request goes out, even when the send then fails', async () => {
+    invoke.mockImplementation((cmd: string) => (cmd === 'http_curl_command' ? Promise.resolve(null) : Promise.reject('boom')));
+    const seen: string[] = [];
+    await expect(sendRequest(make('native'), {}, undefined, [], [], (c) => seen.push(c))).rejects.toBe('boom');
+    expect(seen).toHaveLength(1);
+    expect(commandOnly(seen[0])).toContain("-H 'Cookie: accessToken=x'");
+  });
+
+  it('lists the headers the Native engine is given, exactly, and the real body', async () => {
+    invoke.mockResolvedValue(wire());
+    let cmd = '';
+    await sendRequest(make('native'), {}, undefined, [], [], (c) => { cmd = c; });
+    expect(commandOnly(cmd)).toBe([
+      'curl -L --max-redirs 5 \\',
+      '  -X POST \\',
+      "  -H 'Cookie: accessToken=x' \\",
+      "  -H 'Origin: https://abc.test' \\",
+      "  -H 'Content-Type: application/json' \\",
+      "  --data-raw '{\"a\":1}' \\",
+      "  --url 'https://abc.test/api?x=1'",
+    ].join('\n'));
+  });
+
+  it("uses Rust's option list for the curl engine, with the body shown in place of stdin", async () => {
+    invoke.mockImplementation((cmd: string) =>
+      cmd === 'http_curl_command'
+        ? Promise.resolve([['-q'], ['--compressed'], ['-L'], ['--max-redirs', '5'], ['-H', 'Cookie: accessToken=x'], ['--data-binary', '@-'], ['--url', 'https://abc.test/api?x=1']])
+        : Promise.resolve(wire()));
+    let cmd = '';
+    await sendRequest(make('curl'), {}, undefined, [], [], (c) => { cmd = c; });
+    const spec = (invoke.mock.calls.find((c) => c[0] === 'http_curl_command')![1] as { spec: Record<string, unknown> }).spec;
+    expect(spec).toMatchObject({ method: 'POST', hasBody: true, followRedirects: true, maxRedirects: 5, verifyTls: true });
+    expect(commandOnly(cmd)).toContain("--data-binary '{\"a\":1}'");
+    expect(commandOnly(cmd)).toContain('curl -q --compressed -L --max-redirs 5');
+    expect(commandOnly(cmd)).not.toContain('@-');
+  });
+
+  it('standard engine: the empty Origin the engine is told to drop is not shown, the default User-Agent is', async () => {
+    httpFetch.mockResolvedValue(new Response('', { status: 200 }));
+    const noOrigin = newRequest({ url: 'https://abc.test/', settings: { ...newSettings(), transport: 'standard' } });
+    let cmd = '';
+    await sendRequest(noOrigin, {}, undefined, [], [], (c) => { cmd = c; });
+    expect(cmd).not.toMatch(/Origin/);
+    expect(cmd).toContain("-H 'User-Agent: DevTool/1.0'");
+  });
+
+  it('costs nothing when nobody is listening', async () => {
+    invoke.mockResolvedValue(wire());
+    await sendRequest(make('curl'), {});
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(['http_curl_send']);
   });
 });

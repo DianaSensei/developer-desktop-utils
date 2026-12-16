@@ -177,6 +177,9 @@ export interface TestResult {
 export interface LogEntry {
   level: 'log' | 'info' | 'warn' | 'error';
   text: string;
+  // 'command': the curl command a send ran (see sentCommand.ts), shown in the
+  // Console with a Copy button. Absent for a script's own console output.
+  kind?: 'command';
 }
 
 export interface Folder {

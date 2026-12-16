@@ -217,7 +217,11 @@ function summarizeResponseForMcp(response: ExecResult['response']): unknown {
 const MAX_LOG_ENTRIES = 200;
 const MAX_LOG_ENTRY_CHARS = 2_000;
 
-function summarizeLogsForMcp(logs: LogEntry[]): { logs: LogEntry[]; logsTruncated?: true; logsFullCount?: number } {
+function summarizeLogsForMcp(allLogs: LogEntry[]): { logs: LogEntry[]; logsTruncated?: true; logsFullCount?: number } {
+  // The sent-command entry carries resolved headers (cookies, tokens) for the
+  // person reading the Console; it is not script output and stays out of
+  // what an MCP client receives.
+  const logs = allLogs.filter((l) => l.kind !== 'command');
   const overflowed = logs.length > MAX_LOG_ENTRIES;
   const capped = (overflowed ? logs.slice(0, MAX_LOG_ENTRIES) : logs).map((l) =>
     l.text.length > MAX_LOG_ENTRY_CHARS ? { ...l, text: `${l.text.slice(0, MAX_LOG_ENTRY_CHARS)}… (truncated)` } : l,

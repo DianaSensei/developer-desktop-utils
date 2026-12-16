@@ -176,6 +176,31 @@ export async function sendViaTransport(kind: 'native' | 'curl', url: string, ini
   }
 }
 
+/**
+ * The options the curl engine would run `url` with, as `[flag, value?]`
+ * groups (see sentCommand.ts), or null when curl cannot be asked — the send
+ * itself reports that. Never throws: it only feeds the Console.
+ */
+export async function curlCommandGroups(url: string, init: PluginFetchInit, hasBody: boolean): Promise<string[][] | null> {
+  try {
+    const sdk = getPluginSdk('api-client');
+    if (!sdk.env.isTauri) return null;
+    return await sdk.native.invoke<string[][]>('http_curl_command', {
+      spec: {
+        method: (init.method ?? 'GET').toUpperCase(),
+        url,
+        headers: headerPairs(init.headers),
+        hasBody,
+        followRedirects: init.redirect !== 'manual',
+        maxRedirects: init.maxRedirections ?? 5,
+        verifyTls: !init.danger?.acceptInvalidCerts,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Runs the curl readiness checks on this machine (desktop app only). */
 export async function checkCurl(): Promise<CurlReport> {
   const sdk = getPluginSdk('api-client');
