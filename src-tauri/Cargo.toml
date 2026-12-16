@@ -22,7 +22,10 @@ tauri-plugin-process = "2"
 # 2.14.1 is the first 2.x on zip 9; earlier ones pull zip 4.x
 # (RUSTSEC-2026-0367 / 0368 / 0369), so don't let a resolve go below it.
 tauri-plugin-updater = "2.14.1"
-tauri-plugin-http = "2"
+# `unsafe-headers`: without it the plugin silently drops Cookie, Origin,
+# Referer, Sec-* ... (the browser "forbidden header" list), so a request
+# copied from DevTools loses its session cookie and gets a 403 from the API.
+tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
 tauri-plugin-store = "2"
 tauri-plugin-window-state = "2"
 # Handles desktop-devtool-app://install links from the plugins page.

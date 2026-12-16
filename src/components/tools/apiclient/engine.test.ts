@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateCode } from './codegen';
 import { executeRequest, prepareRequest } from './engine';
+import { withTransportDefaults } from './request';
 import { __setSandboxWorkerFactory } from './scriptHost';
 import { runPhase, type PhaseInput, type PhaseOutput } from './scriptPhases';
 import { newRequest, type ApiRequest, type Environment } from './types';
@@ -296,7 +297,11 @@ describe('prepareRequest — the step Send and Generate Code share', () => {
     const p = await prepareRequest(request, environment, null);
     const code = generateCode(p.request, p.vars, 'Shell', 'curl', true, p.inheritedHeaders);
     expect(code).toContain(`--url '${url}'`);
+    // Origin/User-Agent defaults are transport details (see withTransportDefaults),
+    // not part of the request a snippet should show.
+    const transport = withTransportDefaults({});
     for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+      if (transport[k] === v) continue;
       expect(code).toContain(`--header '${k}: ${v}'`);
     }
   });

@@ -144,6 +144,24 @@ function buildHeaders(req: ApiRequest, sub: Sub, inheritedHeaders: KeyValue[][] 
   return headers;
 }
 
+// Sent when a request sets no User-Agent of its own. Without it the Tauri HTTP
+// plugin substitutes `tauri-plugin-http/<version>`, which WAFs tend to block.
+export const DEFAULT_USER_AGENT = 'DevTool/1.0';
+
+// What the transport would otherwise decide for us. The Tauri HTTP plugin adds
+// `Origin: tauri://localhost` (the webview's origin) to every request that has
+// none, and servers with CORS/CSRF checks or a WAF answer that with a 403 — a
+// native client such as curl or Postman sends no Origin at all. An empty
+// `Origin` is the plugin's documented way to suppress it (needs the
+// `unsafe-headers` feature); a header the request sets itself is left alone.
+export function withTransportDefaults(headers: Record<string, string>): Record<string, string> {
+  const has = (name: string) => Object.keys(headers).some((k) => k.toLowerCase() === name);
+  const out = { ...headers };
+  if (!has('origin')) out['Origin'] = '';
+  if (!has('user-agent')) out['User-Agent'] = DEFAULT_USER_AGENT;
+  return out;
+}
+
 // Content-type per raw/form body mode. `null` means "don't set" (e.g. multipart,
 // where the browser must add the boundary). 'file' is resolved at call site.
 const BODY_CONTENT_TYPE: Record<string, string | null> = {
@@ -351,7 +369,7 @@ export async function sendRequest(
 
   const init: NetFetchInit = {
     method: req.method,
-    headers: reqHeaders,
+    headers: withTransportDefaults(reqHeaders),
     signal: timeoutCtl ? timeoutCtl.signal : signal,
     redirect: req.settings?.followRedirects === false ? 'manual' : 'follow',
   };
@@ -384,7 +402,7 @@ export async function sendRequest(
           uri: u.pathname + u.search,
           challenge,
         });
-        const retryInit: typeof init = { ...init, headers: { ...reqHeaders, Authorization: header } };
+        const retryInit: typeof init = { ...init, headers: withTransportDefaults({ ...reqHeaders, Authorization: header }) };
         const retryBody = buildBody(req, sub);
         if (retryBody !== undefined) retryInit.body = retryBody;
         res = await netFetch(finalUrl, retryInit);
