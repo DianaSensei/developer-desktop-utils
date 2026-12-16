@@ -53,6 +53,7 @@ import {
 } from './runnerStats';
 import { type RunReportHead, csvChunks, failureEntries, jsonReportChunks } from './runnerExport';
 import type { ApiRequest, Environment, HttpMethod, VarMap } from './types';
+import { formatDuration, formatRate } from './duration';
 import { t } from './i18n';
 
 interface Props {
@@ -905,7 +906,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
               />
               <RunStat label={t('runner.assertions')} value={`${assertPass}/${assertTotal}`} tone={assertTotal && assertPass < assertTotal ? 'danger' : assertTotal ? 'success' : 'muted'} />
               <RunStat label={t('runner.duration')} value={formatDuration(elapsed)} icon={<Clock className="h-3 w-3" />} />
-              <RunStat label={t('runner.avgTime')} value={stats.total ? `${stats.avgMs} ms` : '—'} />
+              <RunStat label={t('runner.avgTime')} value={stats.total ? formatDuration(stats.avgMs) : '—'} />
               <RunStat label={t('runner.data')} value={formatBytes(stats.totalBytes)} />
               <div className="ml-auto flex items-center gap-2">
                 {running ? (
@@ -975,17 +976,18 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                 </span>
                 <span>
                   <span className="font-medium text-fg/70">{t('runner.responseTime')}</span>{' '}
-                  {t('runner.timeStats', { min: stats.minMs, avg: stats.avgMs, max: stats.maxMs })}
+                  {t('runner.timeStats', { min: formatDuration(stats.minMs), avg: formatDuration(stats.avgMs), max: formatDuration(stats.maxMs) })}
                 </span>
                 <span>
                   <span className="font-medium text-fg/70">{t('runner.iterations')}</span>{' '}
                   {ranIters.toLocaleString()}/{iters.toLocaleString()}
                 </span>
-                {running && ranIters > 0 && elapsed > 0 && (
-                  <span>
+                {/* Not before a second has passed: one early iteration says nothing about the pace. */}
+                {running && ranIters > 0 && elapsed >= 1000 && (
+                  <span className="tabular-nums">
                     <span className="font-medium text-fg/70">{t('runner.rate')}</span>{' '}
-                    {(ranIters / (elapsed / 1000)).toFixed(1)} iter/s
-                    {ranIters < iters && t('runner.left', { t: formatDuration(((iters - ranIters) / (ranIters / elapsed))) })}
+                    {formatRate(ranIters, elapsed, (n) => t('runner.perIter', { n }), (n) => t('runner.perSec', { n }))}
+                    {ranIters < iters && t('runner.left', { t: formatDuration((iters - ranIters) * (elapsed / ranIters)) })}
                   </span>
                 )}
                 <Segmented
@@ -1149,10 +1151,9 @@ function ByRequestView({ stats, onJumpToStatus }: Readonly<{
             <Th align="right" sub="assertions" subTone="number">{t('runner.passed')}</Th>
             <Th align="right" sub="assertions" subTone="number">{t('runner.failed')}</Th>
             <Th sub="status" subTone="number">{t('runner.responseCodes')}</Th>
-            {/* Units under Avg/Min/Max. */}
-            <Th align="right" sub="ms" subTone="number">{t('runner.avg')}</Th>
-            <Th align="right" sub="ms" subTone="number">Min</Th>
-            <Th align="right" sub="ms" subTone="number">Max</Th>
+            <Th align="right" sub="time" subTone="number">{t('runner.avg')}</Th>
+            <Th align="right" sub="time" subTone="number">Min</Th>
+            <Th align="right" sub="time" subTone="number">Max</Th>
           </Tr>
         </Thead>
         <Tbody>
@@ -1173,9 +1174,9 @@ function ByRequestView({ stats, onJumpToStatus }: Readonly<{
                   <StatusChips byStatus={r.byStatus} samples={r.statusSamples} onJump={onJumpToStatus} />
                 </span>
               </Td>
-              <Td numeric>{r.avgMs} ms</Td>
-              <Td numeric>{r.minMs} ms</Td>
-              <Td numeric>{r.maxMs} ms</Td>
+              <Td numeric>{formatDuration(r.avgMs)}</Td>
+              <Td numeric>{formatDuration(r.minMs)}</Td>
+              <Td numeric>{formatDuration(r.maxMs)}</Td>
             </Tr>
           ))}
         </Tbody>
@@ -1318,7 +1319,13 @@ function RecordRow({ record: r, onOpen }: { record: RunRecord; onOpen: () => voi
         >
           {r.error ? 'ERR' : r.status}
         </span>
-        <span className="w-16 shrink-0 text-right text-fg-mute">{r.ms} ms</span>
+        <span
+          className="w-16 shrink-0 text-right tabular-nums text-fg-mute"
+          // Where the time went, when the engine measured it.
+          title={r.ttfbMs !== undefined && r.downloadMs !== undefined
+            ? t('runner.timeSplit', { wait: formatDuration(r.ttfbMs), download: formatDuration(r.downloadMs) })
+            : undefined}
+        >{formatDuration(r.ms)}</span>
         {r.detail && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-mute/30 group-hover:text-fg-mute" />}
       </button>
       {r.jump && (
@@ -1334,14 +1341,6 @@ function RecordRow({ record: r, onOpen }: { record: RunRecord; onOpen: () => voi
       )}
     </div>
   );
-}
-
-function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms} ms`;
-  const s = ms / 1000;
-  if (s < 60) return `${s.toFixed(1)} s`;
-  const m = Math.floor(s / 60);
-  return `${m}m ${Math.round(s - m * 60)}s`;
 }
 
 // ─── data preview ─────────────────────────────────────────────────────────────
@@ -1396,7 +1395,7 @@ function RunDetailView({ entry, onBack }: { entry: RunDetail; onBack: () => void
         <div className="ml-auto flex shrink-0 items-center gap-2.5">
           {result.response && <span className={cn('font-semibold', statusColor(status))}>{status}</span>}
           {result.error && <span className="font-semibold text-bad">ERR</span>}
-          {result.response && <span className="font-mono text-fg-mute">{result.response.timeMs} ms</span>}
+          {result.response && <span className="font-mono tabular-nums text-fg-mute">{formatDuration(result.response.timeMs)}</span>}
           <Segmented
             value={tab}
             onValueChange={setTab}

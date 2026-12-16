@@ -30,29 +30,11 @@ import {
   uid,
 } from './types';
 
+import { redactText } from './redact';
+
 const MAX_HISTORY = 50;
 const MAX_HISTORY_BODY = 256 * 1024; // cap stored response bodies at 256 KB
-const REDACTED_PLACEHOLDER = '••••••••';
-// Values shorter than this are too likely to collide with ordinary response
-// text (e.g. a one-character vault entry) to redact safely.
-const MIN_REDACTABLE_LENGTH = 4;
-
-// Best-effort scrub of literal secret values from response text. The request
-// snapshot in a HistoryEntry is always the pre-substitution original (still
-// holding literal `{{...}}` tokens, never the resolved secret), but the
-// response is the real one the server sent back — if a vault/secret-flagged
-// value happens to be echoed by the server (a redirect Location, a debug
-// endpoint, an error message), it would otherwise sit in plaintext History
-// across restarts. This can only catch exact, unencoded matches — a
-// transformed/encoded echo won't be caught — so it's a mitigation, not a
-// guarantee.
-export function redactText(text: string, sensitiveValues: string[]): string {
-  let out = text;
-  for (const v of sensitiveValues) {
-    if (v.length >= MIN_REDACTABLE_LENGTH) out = out.split(v).join(REDACTED_PLACEHOLDER);
-  }
-  return out;
-}
+export { redactText };
 
 // Keep history entries lean in localStorage: truncate huge response bodies and
 // drop binary file payloads from the request snapshot (filenames are kept).

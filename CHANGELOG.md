@@ -6,6 +6,42 @@ the app.
 
 ## Unreleased
 
+### API Client: English only
+
+- **All API Client text is now English**, whatever language the app is set to. Times use `.` as the decimal separator (`1.24 s`).
+
+### API Client: clearer times in the Runner, history and response
+
+- **Times are rounded once and read the same everywhere.** `412 ms`, `1.24 s`, `12.3 s`, `2m 05s`, `1h 02m`. No more `412.857142 ms` or `1m 60s`, and the decimal separator follows the app language.
+- **Runner:** the summary now reads "Run time" and "Avg response", the per-request table shows Avg / Min / Max, each row's tooltip splits the time into wait and download, and the speed and time left appear only once the run has lasted at least a second.
+
+### API Client: choose how a request is sent (Standard / Native / curl)
+
+- **A request that works in your terminal but returns 403 in the tool can now be sent the
+  way the terminal sends it.** A new switch under a request's Settings tab picks the engine.
+  *Standard* is the existing one. *Native* sends from an in-app Rust client with exactly the
+  headers you list (no `Origin` or `User-Agent` of its own, HTTP/2, your system's
+  certificates). *curl* runs the `curl` installed on your machine, so TLS, proxy and HTTP
+  version match what you get in a terminal.
+- **Switching to curl checks your machine first**: curl present and runnable, recent enough,
+  HTTPS and HTTP/2 support, a writable temp folder, and a real test request to a throwaway
+  local server. If any check fails, the engine is left as it was and the list shows why.
+- **The Console prints the command each send ran**, as a `curl` command you can paste into
+  a terminal and compare with the one you started from: the final URL, every header in
+  order (cookies, auth, anything a script changed), the body, and the redirect/TLS options.
+  It is printed before the request goes out, so it is there even when the send fails. For the
+  curl engine these are the options curl is actually started with. Vault and secret
+  variables are masked, and it is not passed on to MCP clients.
+- **Response times add up.** Waiting + download now always equal the total shown in the
+  status bar (no more 1 ms rounding gaps), and for Native and curl they come from the
+  engine's own clock, so they measure the network only. The Timeline tab also shows which
+  engine sent the request and the HTTP version it used.
+- **Cookie, Origin, Referer and `Sec-*` headers are no longer silently dropped** by the
+  Standard engine, and a request without an `Origin` no longer gets `tauri://localhost`
+  added — the usual cause of 403s on requests copied from the browser.
+- **Import cURL understands Windows cmd format** ("Copy as cURL (cmd)": `^` escapes,
+  `^\^"` quotes, `More?` prompts from a terminal copy).
+
 ### Claude Manager: clicking another tool works again with shared accounts
 
 - **With Claude Manager open, clicking a tool in the sidebar did nothing** (Ctrl+click

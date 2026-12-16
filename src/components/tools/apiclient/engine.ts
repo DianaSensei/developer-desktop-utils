@@ -14,6 +14,7 @@
 import type { ApiRequest, ApiResponse, Auth, Environment, KeyValue, LogEntry, TestResult, VarMap } from './types';
 import { newRequest } from './types';
 import { sendRequest } from './request';
+import { redactText, sensitiveValuesFor } from './redact';
 import type { Cookie } from './cookies';
 import type { PhaseStores } from './scriptPhases';
 import { DEFAULT_SCRIPT_TIMEOUT_MS, ScriptTimeoutError, runPhaseSandboxed } from './scriptHost';
@@ -209,7 +210,12 @@ export async function executeRequest(
   // 3. build & send
   let response: ApiResponse;
   try {
-    response = await sendRequest(state.request, state.vars, signal, cookieJar, state.inheritedHeaders);
+    // The Console shows the command each send ran. Vault and secret-flagged
+    // values are masked in it, as they are in Generate Code and History.
+    const sensitive = sensitiveValuesFor(vault, collectionEnv, globalEnv);
+    response = await sendRequest(state.request, state.vars, signal, cookieJar, state.inheritedHeaders, (command) => {
+      state.logs.push({ level: 'info', kind: 'command', text: redactText(command, sensitive) });
+    });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     state.errors.push(errToString(e));
