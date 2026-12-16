@@ -86,7 +86,7 @@ const FORMAT_META: Record<Format, { label: string; icon: typeof Braces }> = {
   html: { label: 'HTML', icon: Code2 },
   xml: { label: 'XML', icon: FileText },
   javascript: { label: 'JavaScript', icon: FileCode },
-  raw: { label: 'Raw', icon: FileText }, // hiển thị qua tr('res.raw') — nhãn duy nhất cần dịch
+  raw: { label: 'Raw', icon: FileText }, // shown via tr('res.raw')
   hex: { label: 'Hex', icon: Binary },
   base64: { label: 'Base64', icon: Hash },
 };

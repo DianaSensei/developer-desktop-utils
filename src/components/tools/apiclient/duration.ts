@@ -11,10 +11,9 @@
 // to the precision shown, and then split into units, so a carry never prints
 // as "1m 60s".
 
-import { currentLocale } from '@/contexts/LocaleContext';
 
 const num = (n: number, digits: number): string =>
-  n.toLocaleString(currentLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  n.toLocaleString('en', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 

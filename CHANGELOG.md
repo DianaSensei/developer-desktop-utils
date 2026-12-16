@@ -6,6 +6,10 @@ the app.
 
 ## Unreleased
 
+### API Client: English only
+
+- **All API Client text is now English**, whatever language the app is set to. Times use `.` as the decimal separator (`1.24 s`).
+
 ### API Client: clearer times in the Runner, history and response
 
 - **Times are rounded once and read the same everywhere.** `412 ms`, `1.24 s`, `12.3 s`, `2m 05s`, `1h 02m`. No more `412.857142 ms` or `1m 60s`, and the decimal separator follows the app language.

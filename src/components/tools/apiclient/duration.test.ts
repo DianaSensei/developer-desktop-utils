@@ -1,14 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-let locale: 'en' | 'vi' = 'en';
-vi.mock('@/contexts/LocaleContext', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/contexts/LocaleContext')>()),
-  currentLocale: () => locale,
-}));
-
+import { describe, expect, it } from 'vitest';
 import { formatDuration, formatRate } from './duration';
-
-beforeEach(() => { locale = 'en'; });
 
 describe('formatDuration', () => {
   it.each([
@@ -46,12 +37,6 @@ describe('formatDuration', () => {
     expect(formatDuration(-5)).toBe('0 ms');
     expect(formatDuration(Number.NaN)).toBe('—');
     expect(formatDuration(Number.POSITIVE_INFINITY)).toBe('—');
-  });
-
-  it('follows the app language for the decimal separator', () => {
-    locale = 'vi';
-    expect(formatDuration(1234)).toBe('1,23 s');
-    expect(formatDuration(12_345)).toBe('12,3 s');
   });
 
   it('keeps the same width while a seconds clock ticks past ten', () => {
