@@ -6,6 +6,11 @@ the app.
 
 ## Unreleased
 
+### API Client: clearer times in the Runner, history and response
+
+- **Times are rounded once and read the same everywhere.** `412 ms`, `1.24 s`, `12.3 s`, `2m 05s`, `1h 02m`. No more `412.857142 ms` or `1m 60s`, and the decimal separator follows the app language.
+- **Runner:** the summary now reads "Run time" and "Avg response", the per-request table shows Avg / Min / Max, each row's tooltip splits the time into wait and download, and the speed and time left appear only once the run has lasted at least a second.
+
 ### API Client: choose how a request is sent (Standard / Native / curl)
 
 - **A request that works in your terminal but returns 403 in the tool can now be sent the

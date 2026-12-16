@@ -14,6 +14,7 @@ import { SectionLabel } from '@/components/ui/section-label';
 import { Segmented } from '@/components/ui/segmented';
 import { SplitPane } from '@/components/ui/split-pane';
 import { methodColor } from './method-color';
+import { formatDuration } from './duration';
 import { statusColor } from './request';
 import { ResponsePanel } from './ResponsePanel';
 import type { ApiStore } from './store';
@@ -40,7 +41,7 @@ function dayLabel(ts: number): string {
   return new Date(ts).toLocaleDateString(undefined, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-const fmtDuration = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`);
+const fmtDuration = formatDuration;
 
 // Split a URL into a dimmable origin and the part that actually identifies the
 // call. Falls back to putting everything in `path` for a URL we can't parse

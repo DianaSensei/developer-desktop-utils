@@ -36,6 +36,7 @@ import type { RequestPanelTab } from './RequestPanel';
 // `tr`, not `t`: this file already has a `t` (response timing).
 import { t as tr } from './i18n';
 import { commandOnly } from './sentCommand';
+import { formatDuration } from './duration';
 
 // Labels scriptPhases.ts attaches to a request's *own* scripts (as opposed to
 // an inherited collection/folder script, which has no single tab of its own
@@ -332,7 +333,7 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
       className="flex items-center gap-2.5 motion-safe:animate-fade-in-up"
     >
       <span className={cn('font-semibold', statusColor(response.status))}>{response.status} {response.statusText}</span>
-      <span className="font-mono text-fg-mute" title={tr('res.roundTrip')}>{response.timeMs} ms</span>
+      <span className="font-mono tabular-nums text-fg-mute" title={`${tr('res.roundTrip')}: ${response.timeMs} ms`}>{formatDuration(response.timeMs)}</span>
       <span className="font-mono text-fg-mute" title={tr('res.bodySize')}>{formatBytes(response.sizeBytes)}</span>
     </span>
   ) : (
@@ -717,7 +718,7 @@ function Timeline({ response }: { response: ApiResponse }) {
         </div>
       )}
       <div className="space-y-0.5 text-fg-mute">
-        <p>{tr('res.totalTime')} <span className="text-fg">{response.timeMs} ms</span></p>
+        <p>{tr('res.totalTime')} <span className="text-fg">{formatDuration(response.timeMs)}</span></p>
         <p>{tr('res.size')} <span className="text-fg">{formatBytes(response.sizeBytes)}</span></p>
         {response.contentType && <p>Content-Type: <span className="text-fg">{response.contentType}</span></p>}
         {response.engine && (
@@ -737,7 +738,7 @@ function TimingBar({ label, ms, total, tone }: { label: string; ms: number; tota
       <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-2">
         <span className={cn('block h-full rounded-full', tone)} style={{ width: `${pct}%` }} />
       </span>
-      <span className="w-16 shrink-0 text-right text-fg">{ms} ms</span>
+      <span className="w-16 shrink-0 text-right tabular-nums text-fg">{formatDuration(ms)}</span>
     </div>
   );
 }
