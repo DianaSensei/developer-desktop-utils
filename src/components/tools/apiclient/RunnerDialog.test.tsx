@@ -235,6 +235,45 @@ describe('RunnerDialog run loop', () => {
 
 // "Most of the time a 200 is all I need, and writing that test into every
 // request is too much hassle" — so the Runner asserts it by default.
+describe('RunnerDialog delay', () => {
+  const setField = (id: string, value: string) =>
+    fireEvent.change(document.getElementById(id) as HTMLInputElement, { target: { value } });
+
+  it('waits between requests and between iterations, not after the last one', async () => {
+    const calls: number[] = [];
+    const runRequest = vi.fn(async () => { calls.push(Date.now()); return execOk(200); });
+    setup(runRequest);
+    setField('runner-delay', '80');
+    setField('runner-iterations', '2');
+    clickRun();
+
+    await waitFor(() => expect(runRequest).toHaveBeenCalledTimes(4), { timeout: 3000 });
+    // 4 calls => 3 gaps (req1->req2, iter1->iter2, req1->req2).
+    for (let i = 1; i < calls.length; i++) expect(calls[i] - calls[i - 1]).toBeGreaterThanOrEqual(70);
+  });
+
+  it('treats a negative or invalid delay as no delay', async () => {
+    const runRequest = vi.fn(async () => execOk(200));
+    setup(runRequest);
+    setField('runner-delay', '-500');
+    const t0 = Date.now();
+    clickRun();
+    await waitFor(() => expect(runRequest).toHaveBeenCalledTimes(2));
+    expect(Date.now() - t0).toBeLessThan(400);
+  });
+
+  it('Stop interrupts a long delay immediately', async () => {
+    const runRequest = vi.fn(async () => execOk(200));
+    setup(runRequest);
+    setField('runner-delay', '60000');
+    clickRun();
+    await waitFor(() => expect(runRequest).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Stop/ })).toBeNull(), { timeout: 2000 });
+    expect(runRequest).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('RunnerDialog built-in HTTP 2xx check', () => {
   const httpOption = () => screen.getByRole('switch', { name: 'Require HTTP 2xx' });
 

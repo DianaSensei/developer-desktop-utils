@@ -75,7 +75,13 @@ interface Props {
   onClose: () => void;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// Resolves early when the signal aborts, so Stop doesn't wait out a long delay.
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
+  if (signal?.aborted) { resolve(); return; }
+  const onAbort = () => { clearTimeout(id); resolve(); };
+  const id = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
 const parseTags = (s: string): string[] =>
   s.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
 
@@ -408,7 +414,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
             if (stopOnFailure && !isOk(record)) { cancelledRef.current = true; break; }
 
             index = nextStepIndex(index, record.jump, names);
-            if (index !== null && delayMs > 0) await sleep(delayMs);
+            if (index !== null && delayMs > 0) await sleep(delayMs, abortRef.current?.signal);
           }
           if (step >= MAX_STEPS_PER_ITERATION) capped.add(i);
         }
@@ -418,6 +424,12 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         // row of a 100k-row run. Folded into the same throttle as records.
         ranItersRef.current = startedIters;
         scheduleFlush();
+
+        // The delay also separates iterations (and applies to parallel runs),
+        // otherwise a 1-request collection looped N times is never throttled.
+        if (delayMs > 0 && i < iters - 1 && !cancelledRef.current) {
+          await sleep(delayMs, abortRef.current?.signal);
+        }
       }
     } finally {
       setCurrent(null);
