@@ -6,6 +6,11 @@ the app.
 
 ## Unreleased
 
+### API Client: Runner delay now throttles every run
+
+- **The Delay setting also applies between iterations.** Before, it only paused between requests inside one iteration, so a single request looped many times was never slowed down. In a Parallel run, delay applies between iterations only.
+- **Stop cuts a delay short.** It no longer waits out the full pause.
+
 ### API Client: English only
 
 - **All API Client text is now English**, whatever language the app is set to. Times use `.` as the decimal separator (`1.24 s`).

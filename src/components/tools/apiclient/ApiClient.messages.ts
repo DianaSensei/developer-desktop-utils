@@ -45,7 +45,7 @@ export default defineMessages({
   'runner.saveOffLarge': { vi: 'Off by default for {{n}} rows — keeping every response in memory risks running out before the run finishes. Stats, pass/fail and the CSV/JSON export still cover every row either way.', en: 'Off by default for {{n}} rows — keeping every response in memory risks running out before the run finishes. Stats, pass/fail and the CSV/JSON export still cover every row either way.' },
   'runner.saveKeep': { vi: 'Keep each response so you can open it afterwards.', en: 'Keep each response so you can open it afterwards.' },
   'runner.parallel': { vi: 'Run in parallel', en: 'Run in parallel' },
-  'runner.parallelHint': { vi: 'Flow control (setNextRequest) is ignored in parallel runs.', en: 'Flow control (setNextRequest) is ignored in parallel runs.' },
+  'runner.parallelHint': { vi: 'Flow control (setNextRequest) is ignored in parallel runs. Delay applies between iterations only.', en: 'Flow control (setNextRequest) is ignored in parallel runs. Delay applies between iterations only.' },
   'runner.dataFile': { vi: 'Data file', en: 'Data file' },
   'runner.rows': { vi: '{{n}} rows', en: '{{n}} rows' },
   'runner.rowsOne': { vi: '{{n}} row', en: '{{n}} row' },
