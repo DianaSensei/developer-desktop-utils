@@ -12,7 +12,8 @@ import { storageGet, storageRemove, storageSet } from '@/lib/persistentStore';
 
 /**
  * In jsdom `isTauri` is false, so these tests cover the web fallback. It must
- * use sessionStorage: localStorage would be pulled back into the shared cache.
+ * stay in memory: localStorage would be pulled back into the shared cache, and
+ * sessionStorage would keep the values in clear text.
  */
 
 beforeEach(async () => {
@@ -45,6 +46,13 @@ describe('kho bí mật', () => {
     // ...and is not readable through the shared store.
     expect(storageGet('devtool:2fa:accounts')).toBeNull();
     expect(storageGet('2fa/accounts')).toBeNull();
+  });
+
+  it('không ghi bí mật ra sessionStorage dưới dạng chữ thường', async () => {
+    sessionStorage.clear();
+    await secretSet('2fa', 'accounts', 'JBSWY3DP');
+    expect(sessionStorage.length).toBe(0);
+    expect(await secretGet('2fa', 'accounts')).toBe('JBSWY3DP');
   });
 
   it('secretKeys chỉ trả khoá của đúng plugin đó', async () => {

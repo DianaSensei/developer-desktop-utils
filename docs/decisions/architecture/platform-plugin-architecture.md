@@ -105,7 +105,7 @@ Bí mật giờ nằm ở kho riêng, truy cập qua `sdk.secrets`, khoá dạng
 | Môi trường | Nơi lưu |
 |---|---|
 | Tauri | `<app_data>/secrets.enc`, AES-256-GCM, khoá ở keychain OS |
-| Web (`npm run dev`) | `sessionStorage` — **không** `localStorage`, vì bản web hút nguyên localStorage vào cache chung, tức đưa bí mật trở lại đúng mặt phẳng khoá vừa dọn |
+| Web (`npm run dev`) | Map trong bộ nhớ, mất khi tải lại trang — **không** `localStorage`, vì bản web hút nguyên localStorage vào cache chung, tức đưa bí mật trở lại đúng mặt phẳng khoá vừa dọn; cũng không `sessionStorage`, vì nó vẫn lưu bí mật dạng chữ thường |
 
 **Khoá mã hoá không nằm cạnh dữ liệu.** Mã hoá mà cất khoá ngay cạnh file là nghi
 thức, không phải bảo vệ — nên vị trí khoá mới là phần cốt lõi, không phải thuật
