@@ -1265,7 +1265,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                     {running && multiIter && perIter > 0 && viewIter >= ranIters && (
                       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-[11px] text-fg-mute">
                         <span className="shrink-0 tabular-nums">{t('runner.iterationN', { n: viewIter + 1 })} · {Math.min(iterRecords.length, perIter)}/{perIter}</span>
-                        <div className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-2" role="progressbar" aria-label={t('runner.iterationProgress')}
+                        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-2" role="progressbar" aria-label={t('runner.iterationProgress')}
                           aria-valuemin={0} aria-valuemax={perIter} aria-valuenow={Math.min(iterRecords.length, perIter)}>
                           <div className="h-full rounded-full bg-acc transition-[width] duration-200" style={{ width: `${Math.min(100, (iterRecords.length / perIter) * 100)}%` }} />
                         </div>
@@ -1584,17 +1584,21 @@ function RunTimeline({ segments, domain, t0, now, totalMs, records, waits, curre
           onPointerMove={(e) => probe(e.clientX, e.currentTarget)}
           onPointerLeave={() => setHover(null)}
           onClick={() => hover?.rec && onPick(hover.rec)}
-          className={cn('relative h-4 overflow-hidden rounded-md bg-bg-2', hover?.rec && 'cursor-pointer')}
+          // Taller than the visible track so the hover target is easy to hit.
+          className={cn('flex h-4 items-center', hover?.rec && 'cursor-pointer')}
         >
-          {segments.map((g, i) => (
-            <span
-              key={`${i}-${g.left.toFixed(2)}`}
-              data-seg={g.state}
-              className={cn('pointer-events-none absolute inset-y-0.5 rounded-[1px]', TIMELINE_STATE_CLASS[g.state])}
-              style={{ left: `${g.left}%`, width: `${g.width}%` }}
-            />
-          ))}
-          {hover && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-fg/60" style={{ left: `${hover.frac * 100}%` }} />}
+          {/* Same height and radius as the progress bar above. */}
+          <div className="relative h-2 w-full overflow-hidden rounded-full bg-bg-2">
+            {segments.map((g, i) => (
+              <span
+                key={`${i}-${g.left.toFixed(2)}`}
+                data-seg={g.state}
+                className={cn('pointer-events-none absolute inset-y-0 rounded-full', TIMELINE_STATE_CLASS[g.state])}
+                style={{ left: `${g.left}%`, width: `${g.width}%` }}
+              />
+            ))}
+            {hover && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-fg/60" style={{ left: `${hover.frac * 100}%` }} />}
+          </div>
         </div>
         {hover && (
           <div
