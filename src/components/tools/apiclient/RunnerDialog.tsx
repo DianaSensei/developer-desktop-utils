@@ -1517,7 +1517,7 @@ const TIMELINE_STATE_CLASS: Record<TimelineSeg['state'], string> = {
   bad: 'bg-bad',
   live: 'animate-pulse bg-acc',
   // Hatched, faint grey: a pause, not work.
-  wait: 'text-fg opacity-30 [background-image:repeating-linear-gradient(135deg,currentColor_0_1px,transparent_1px_4px)]',
+  wait: 'text-fg opacity-20 [background-image:repeating-linear-gradient(135deg,currentColor_0_1px,transparent_1px_9px)]',
 };
 
 /** The "showing only this request" chip beside the list filters. */
