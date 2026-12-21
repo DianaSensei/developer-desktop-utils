@@ -240,7 +240,9 @@ describe('WorkspaceEditor (browser demo workspace)', () => {
       // Every hit loaded: Previous from the first wraps to the last.
       await act(async () => { fireEvent.keyDown(find, { key: 'Enter', shiftKey: true }); });
       await waitFor(() => expect(position()).toBe('5 / 5 results'));
-    });
+      // Many search round-trips over a 1000-line file: about 5 s under v8
+      // coverage on CI, so the default 5 s limit timed it out now and then.
+    }, 20_000);
 
     it('follows the editor font size (⌘= / ⌘−)', async () => {
       await openViewer('hello\n');

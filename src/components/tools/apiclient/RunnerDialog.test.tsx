@@ -92,6 +92,15 @@ beforeEach(() => {
 
 const clickRun = () => fireEvent.click(screen.getByRole('button', { name: /Run \d+ request/ }));
 
+// Passed / Failed share one tile: "2 / 0".
+const passFail = () => {
+  const [passed, failed] = statValue('Passed / Failed').split('/').map((x) => x.trim());
+  return { passed, failed };
+};
+// Figures in the summary line (Run time, Waiting, Data) sit beside their label.
+const inlineValue = (label: string) =>
+  screen.getByText(label).parentElement?.textContent?.replace(label, '').trim() ?? '';
+
 // The dashboard tile for a label, e.g. Requests / Passed / Failed.
 const statValue = (label: string) => {
   const tile = screen.getByText(label).closest('div');
@@ -109,8 +118,8 @@ describe('RunnerDialog run loop', () => {
     // The throttled flush must actually publish — this is the assertion that
     // fails if records stay stranded in their ref.
     await waitFor(() => expect(statValue('Requests')).toBe('2'));
-    expect(statValue('Passed')).toBe('2');
-    expect(statValue('Failed')).toBe('0');
+    expect(passFail().passed).toBe('2');
+    expect(passFail().failed).toBe('0');
   });
 
   it('tracks the response code of each request', async () => {
@@ -119,7 +128,7 @@ describe('RunnerDialog run loop', () => {
 
     clickRun();
 
-    await waitFor(() => expect(statValue('Failed')).toBe('1'));
+    await waitFor(() => expect(passFail().failed).toBe('1'));
     // Run-wide status breakdown.
     expect(screen.getByRole('button', { name: /^200\s*×1$/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^500\s*×1$/ })).toBeTruthy();
@@ -133,7 +142,7 @@ describe('RunnerDialog run loop', () => {
 
     clickRun();
 
-    await waitFor(() => expect(statValue('Failed')).toBe('1'));
+    await waitFor(() => expect(passFail().failed).toBe('1'));
     expect(screen.getByRole('button', { name: /^error\s*×1$/ })).toBeTruthy();
   });
 
@@ -163,6 +172,74 @@ describe('RunnerDialog run loop', () => {
     const userRow = table.getByText('Get user').closest('tr')!;
     expect(within(userRow).getByRole('button', { name: /^200\s*×1$/ })).toBeTruthy();
     expect(within(userRow).getByRole('button', { name: /^500\s*×1$/ })).toBeTruthy();
+  });
+
+  it('lists every request of an iteration, not just the first one', async () => {
+    // The second request finishes after a results flush has already published
+    // the first, which is when the list used to freeze on one row.
+    const runRequest = vi.fn(async (req: ApiRequest) => {
+      if (req.name === 'Get user') await new Promise((r) => setTimeout(r, 300));
+      return execOk(200);
+    });
+    setup(runRequest);
+    clickRun();
+    await waitFor(() => expect(statValue('Requests')).toBe('2'), { timeout: 3000 });
+    // Both requests of the single iteration are on screen (Login, Get user).
+    expect(screen.getAllByText('Login').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Get user').length).toBeGreaterThan(0);
+  });
+
+  it('draws one timeline block per request, in order of failure state', async () => {
+    let n = 0;
+    setup(vi.fn(async () => execOk(++n === 2 ? 500 : 200, 30)));
+    clickRun();
+    await waitFor(() => expect(statValue('Requests')).toBe('2'));
+
+    const timeline = screen.getByRole('img', { name: /Run timeline: 2 requests/ });
+    const blocks = [...timeline.querySelectorAll('[data-seg]')].map((e) => e.getAttribute('data-seg'));
+    expect(blocks).toEqual(['ok', 'bad']);
+  });
+
+  it('timeline: hover names the request running at that moment, click narrows the list to it', async () => {
+    const runRequest = vi.fn(async () => { await new Promise((r) => setTimeout(r, 150)); return execOk(200, 150); });
+    setup(runRequest);
+    clickRun();
+    await waitFor(() => expect(statValue('Requests')).toBe('2'), { timeout: 3000 });
+
+    const bar = screen.getByRole('img', { name: /Run timeline/ });
+    bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 16, width: 1000, height: 16, x: 0, y: 0, toJSON: () => ({}) });
+    const at = (x: number) => fireEvent(bar, new MouseEvent('pointermove', { clientX: x, bubbles: true }));
+
+    at(250); // first half of the run: Login
+    expect(within(screen.getByRole('tooltip')).getByText(/POST Login/)).toBeTruthy();
+    at(750); // second half: Get user
+    expect(within(screen.getByRole('tooltip')).getByText(/GET Get user/)).toBeTruthy();
+
+    fireEvent.click(bar);
+    const chip = screen.getByRole('button', { name: /Get user · #1/ });
+    expect(screen.queryByText('Login')).toBeNull();
+
+    fireEvent.click(chip);
+    expect(screen.getAllByText('Login').length).toBeGreaterThan(0);
+  });
+
+  it('"All" lists every execution across iterations in order, and filters', async () => {
+    let n = 0;
+    const runRequest = vi.fn(async () => execOk(++n === 3 ? 500 : 200));
+    setup(runRequest);
+    fireEvent.change(screen.getByRole('textbox', { name: /Iterations/i }), { target: { value: '2' } });
+    clickRun();
+    await waitFor(() => expect(statValue('Requests')).toBe('4'));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+
+    // 2 iterations x 2 requests, labelled with their iteration, in run order.
+    const labels = screen.getAllByText(/^#\d+$/);
+    expect(labels.map((l) => l.textContent)).toEqual(['#1', '#1', '#2', '#2']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'failed' }));
+    expect(screen.getAllByText(/^#\d+$/).map((l) => l.textContent)).toEqual(['#2']);
+    expect(screen.getByText('1 of 4')).toBeTruthy();
   });
 
   it('jumps to the iteration a status code came from', async () => {
@@ -209,7 +286,7 @@ describe('RunnerDialog run loop', () => {
     clickRun();
 
     await waitFor(() => expect(statValue('Requests')).toBe('250'), { timeout: 10_000 });
-    expect(statValue('Passed')).toBe('250');
+    expect(passFail().passed).toBe('250');
     expect(runRequest).toHaveBeenCalledTimes(250);
     expect(screen.getByRole('button', { name: /^200\s*×250$/ })).toBeTruthy();
   });
@@ -224,8 +301,8 @@ describe('RunnerDialog run loop', () => {
     clickRun();
 
     await waitFor(() => expect(statValue('Requests')).toBe('1'));
-    expect(statValue('Passed')).toBe('0');
-    expect(statValue('Failed')).toBe('1');
+    expect(passFail().passed).toBe('0');
+    expect(passFail().failed).toBe('1');
     // Two scripted assertions plus the built-in HTTP check, which passed.
     expect(statValue('Assertions')).toBe('2/3');
     // HTTP itself was fine — that is the point of counting it separately.
@@ -262,6 +339,38 @@ describe('RunnerDialog delay', () => {
     expect(Date.now() - t0).toBeLessThan(400);
   });
 
+  it('shows "waiting" during the pause, not the finished request as still running', async () => {
+    const runRequest = vi.fn(async () => execOk(200));
+    setup(runRequest);
+    setField('runner-delay', '600');
+    clickRun();
+
+    await screen.findByText(/Waiting .* before the next request/);
+    // The first request is done: it appears once (its result row), with no
+    // second "in flight" row for it.
+    expect(runRequest).toHaveBeenCalledTimes(1);
+    // Results publish on a short throttle, so wait for the row (still inside the pause).
+    await waitFor(() => expect(screen.getAllByText('Login')).toHaveLength(1));
+    expect(screen.getByText(/Waiting .* before the next request/)).toBeTruthy();
+
+    // Once the pause is over the second request runs and the pause row goes.
+    await waitFor(() => expect(runRequest).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByText(/Waiting .* before/)).toBeNull());
+  });
+
+  it('reports the time spent waiting as its own stat', async () => {
+    setup(vi.fn(async () => execOk(200)));
+    setField('runner-delay', '150');
+    clickRun();
+    await waitFor(() => expect(inlineValue('Waiting')).not.toBe(''), { timeout: 3000 });
+    await waitFor(() => expect(statValue('Requests')).toBe('2'), { timeout: 3000 });
+    // 1 pause of 150 ms between the two requests: shown as ms, not folded into a request.
+    const waited = inlineValue('Waiting');
+    // Shown in ms or s depending on how long a slow CI box took; never below the 150 ms asked for.
+    const ms = waited.endsWith(' ms') ? parseFloat(waited) : parseFloat(waited) * 1000;
+    expect(ms).toBeGreaterThanOrEqual(140);
+  });
+
   it('Stop interrupts a long delay immediately', async () => {
     const runRequest = vi.fn(async () => execOk(200));
     setup(runRequest);
@@ -285,7 +394,7 @@ describe('RunnerDialog built-in HTTP 2xx check', () => {
     clickRun();
 
     await waitFor(() => expect(statValue('Requests')).toBe('1'));
-    expect(statValue('Failed')).toBe('1');
+    expect(passFail().failed).toBe('1');
     // Counted like any assertion, so the run reports it rather than just
     // colouring the status code.
     expect(statValue('Assertions')).toBe('0/1');
@@ -299,7 +408,7 @@ describe('RunnerDialog built-in HTTP 2xx check', () => {
     clickRun();
 
     await waitFor(() => expect(statValue('Requests')).toBe('1'));
-    expect(statValue('Failed')).toBe('1');
+    expect(passFail().failed).toBe('1');
     expect(statValue('Assertions')).toBe('0/1');
   });
 
@@ -321,7 +430,7 @@ describe('RunnerDialog built-in HTTP 2xx check', () => {
     clickRun();
 
     await waitFor(() => expect(statValue('Requests')).toBe('1'));
-    expect(statValue('Passed')).toBe('1');
+    expect(passFail().passed).toBe('1');
     expect(statValue('Assertions')).toBe('1/1');
   });
 
@@ -333,7 +442,7 @@ describe('RunnerDialog built-in HTTP 2xx check', () => {
     clickRun();
 
     await waitFor(() => expect(statValue('Requests')).toBe('1'));
-    expect(statValue('Passed')).toBe('1');
+    expect(passFail().passed).toBe('1');
     expect(statValue('Assertions')).toBe('0/0');
     // The HTTP tile still reports the truth regardless of the option.
     expect(statValue('HTTP 2xx')).toContain('0/1');
