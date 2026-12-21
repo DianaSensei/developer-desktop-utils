@@ -86,6 +86,50 @@ describe('looksLikeCmdFormat', () => {
   });
 });
 
+describe('parseCurl — Windows cmd format', () => {
+  // Shape of Chrome/Edge "Copy as cURL (cmd)", including the `More?` prompts a
+  // terminal copy leaves behind and a body with caret-escaped quotes.
+  const cmd = [
+    'curl --url ^"https://api.example.com/v2/merchants/1/approve?language=vi^" ^',
+    'More?   -H ^"Accept: application/json, text/plain, */*^" ^',
+    'More?   -H ^"Authorization: Bearer a.b.c^" ^',
+    'More?   -b ^"accessToken=abc.def^" ^',
+    'More?   -H ^"Origin: https://api.example.com^" ^',
+    'More?   -H ^"sec-ch-ua: ^\\^"Chromium^\\^";v=^\\^"158^\\^"^" ^',
+    'More?   -H ^"User-Agent: Mozilla/5.0 ^(Windows NT 10.0; Win64; x64^) Chrome/158^" ^',
+    'More?   --data-raw ^"^{^\\^"type^\\^":^\\^"LOCK^\\^",^\\^"messages^\\^":^[^\\^"a b^%^\\^"^],^\\^"n^\\^":50^}^"',
+  ].join('\n');
+
+  it('flags the format from a caret-escaped quote or a More? prompt alone', () => {
+    expect(looksLikeCmdFormat('curl ^"https://a.test^"')).toBe(true);
+    expect(looksLikeCmdFormat('More?   -H x')).toBe(true);
+  });
+
+  it('parses url, headers and cookie', () => {
+    const req = parseCurl(cmd);
+    expect(req.url).toBe('https://api.example.com/v2/merchants/1/approve?language=vi');
+    const h = Object.fromEntries(req.headers.map((x) => [x.key, x.value]));
+    expect(h['Accept']).toBe('application/json, text/plain, */*');
+    expect(h['Authorization']).toBe('Bearer a.b.c');
+    expect(h['Cookie']).toBe('accessToken=abc.def');
+    expect(h['Origin']).toBe('https://api.example.com');
+    expect(h['sec-ch-ua']).toBe('"Chromium";v="158"');
+    expect(h['User-Agent']).toBe('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/158');
+  });
+
+  it('unescapes the JSON body', () => {
+    const req = parseCurl(cmd);
+    expect(req.method).toBe('POST');
+    expect(JSON.parse(req.body.raw)).toEqual({ type: 'LOCK', messages: ['a b%'], n: 50 });
+  });
+
+  it('keeps backslashes in Windows paths and reads doubled quotes', () => {
+    const req = parseCurl('curl ^"https://a.test^" ^\n  -H ^"X-Path: C:\\temp\\f^" ^\n  --data-raw "{""a"":1}"');
+    expect(req.headers.find((h) => h.key === 'X-Path')?.value).toBe('C:\\temp\\f');
+    expect(req.body.raw).toBe('{"a":1}');
+  });
+});
+
 describe('hasSessionCredentials', () => {
   it('flags a Cookie header', () => {
     const req = parseCurl("curl 'https://api.example.com/x' -H 'Cookie: session=abc'");

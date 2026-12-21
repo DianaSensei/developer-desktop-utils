@@ -102,12 +102,13 @@ export const DICTIONARY = {
   },
   'settings.monoFont.ibmPlexMono': { vi: 'IBM Plex Mono (mặc định)', en: 'IBM Plex Mono (default)' },
   'settings.monoFont.firaCode': { vi: 'Fira Code (có ligature)', en: 'Fira Code (with ligatures)' },
+  'settings.monoFont.jetbrainsMono': { vi: 'JetBrains Mono (chữ cao, dễ đọc)', en: 'JetBrains Mono (tall, easy to read)' },
   'settings.monoFont.previewLabel': { vi: 'Xem trước', en: 'Preview' },
 
   // ── Sidebar: status, tooltips, buttons ─────────────────────────────────
   'shell.sidebar.navLabel': { vi: 'Danh sách tool', en: 'Tools' },
   'shell.sidebar.connected': { vi: 'Đang kết nối', en: 'Connected' },
-  'shell.sidebar.connectedLabel': { vi: '{{label}} — đang kết nối', en: '{{label}} — connected' },
+  'shell.sidebar.connectedLabel': { vi: '{{label}} — đang hoạt động', en: '{{label}} — active' },
   'shell.sidebar.disabledLabel': { vi: '{{label}} — đã tắt', en: '{{label}} — turned off' },
   'shell.sidebar.enable': { vi: 'Bật', en: 'Enable' },
   'shell.sidebar.moreAvailable': { vi: 'Còn {{count}} tool nữa', en: '{{count}} more tools available' },
@@ -115,6 +116,7 @@ export const DICTIONARY = {
   'shell.sidebar.turnOnHint': { vi: 'Bật thêm tool từ trang Cài đặt.', en: 'Turn on more tools from the Settings page.' },
   'shell.sidebar.closeMenu': { vi: 'Đóng menu', en: 'Close menu' },
   'shell.sidebar.searchToolsTitle': { vi: 'Tìm tool', en: 'Search tools' },
+  'shell.sidebar.paletteHint': { vi: 'Mở bảng lệnh: tìm và mở tool, workspace từ bất kỳ đâu', en: 'Open the command palette: find and open tools and workspaces from anywhere' },
   'shell.sidebar.clearSearch': { vi: 'Xóa tìm kiếm', en: 'Clear search' },
   'shell.sidebar.expand': { vi: 'Mở rộng sidebar', en: 'Expand sidebar' },
   'shell.sidebar.collapse': { vi: 'Thu gọn sidebar', en: 'Collapse sidebar' },
@@ -137,7 +139,7 @@ export const DICTIONARY = {
   // ── Theme options (sidebar and mobile toggle) ──────────────────────────
   'shell.theme.light': { vi: 'Chế độ sáng', en: 'Light mode' },
   'shell.theme.dark': { vi: 'Chế độ tối', en: 'Dark mode' },
-  'shell.theme.system': { vi: 'Theo hệ thống', en: 'Match system' },
+  'shell.theme.system': { vi: 'Giao diện theo hệ thống', en: 'System theme' },
 
   // ── Custom titlebar (macOS overlay, Windows/Linux chrome) ──────────────
   'shell.titlebar.openMenu': { vi: 'Mở menu', en: 'Open menu' },
@@ -173,6 +175,16 @@ export const DICTIONARY = {
   'shell.workspace.save': { vi: 'Lưu', en: 'Save' },
   'shell.workspace.cancel': { vi: 'Huỷ', en: 'Cancel' },
   'palette.section.workspaces': { vi: 'Workspace', en: 'Workspaces' },
+  'palette.section.recent': { vi: 'Gần đây', en: 'Recent' },
+  'shell.titlebar.whatsNew': { vi: 'Có gì mới', en: "What's new" },
+  'shell.titlebar.whatsNewTitle': { vi: '{{label}} vừa có tính năng mới — xem hướng dẫn', en: '{{label}} has new features — open the guide' },
+  'shell.split.openToSide': { vi: 'Mở bên cạnh', en: 'Open to the side' },
+  'shell.split.toggle': { vi: 'Chia đôi màn hình', en: 'Split view' },
+  'shell.split.close': { vi: 'Bỏ chia đôi', en: 'Close split view' },
+  'shell.split.closePane': { vi: 'Đóng {{label}} ở khung này', en: 'Close {{label}} in this pane' },
+  'shell.split.swap': { vi: 'Đổi chỗ hai khung', en: 'Swap panes' },
+  'shell.split.resize': { vi: 'Kéo để đổi độ rộng hai khung', en: 'Drag to resize the panes' },
+  'palette.section.allTools': { vi: 'Tất cả tool', en: 'All tools' },
   'palette.workspace.switch': { vi: 'Chuyển sang', en: 'Switch to' },
   'palette.workspace.empty': { vi: 'Chưa có tab nào', en: 'No tabs yet' },
 
@@ -237,6 +249,7 @@ export const DICTIONARY = {
 
   // ── Settings — Shortcuts ─────────────────────────────────────────────────
   'settings.section.shortcuts': { vi: 'Phím tắt', en: 'Keyboard Shortcuts' },
+  'settings.section.backup': { vi: 'Sao lưu & khôi phục', en: 'Backup & restore' },
   'settings.shortcuts.description': {
     vi: 'Các phím tắt hoạt động ở mọi nơi trong app, cộng với phím tắt riêng của từng tool.',
     en: 'Shortcuts that work anywhere in the app, plus ones specific to each tool.',
@@ -376,6 +389,19 @@ export const DICTIONARY = {
   'settings.extensions.installed.checkUpdate': { vi: 'Kiểm bản mới', en: 'Check for update' },
   'settings.extensions.installed.update': { vi: 'Cập nhật', en: 'Update' },
   'settings.extensions.installed.upToDate': { vi: 'Đã là bản mới nhất', en: 'Up to date' },
+  'settings.extensions.installed.state.running': { vi: 'Đang chạy', en: 'Running' },
+  'settings.extensions.installed.state.pending': {
+    vi: 'Chưa nạp: tiện ích chỉ được nạp khi app khởi động. Khởi động lại app để dùng (trên macOS đóng cửa sổ chỉ ẩn app — dùng Cmd+Q hoặc nút bên phải).',
+    en: 'Not loaded yet: extensions load when the app starts. Restart the app to use it (on macOS closing the window only hides the app — use Cmd+Q or the button on the right).',
+  },
+  'settings.extensions.installed.state.stale': {
+    vi: 'Đang chạy bản {{running}}; khởi động lại app để dùng bản {{version}}.',
+    en: 'Running {{running}}; restart the app to use {{version}}.',
+  },
+  'settings.extensions.installed.state.rejected': {
+    vi: 'App không nạp được tiện ích này: {{reason}}',
+    en: 'The app could not load this extension: {{reason}}',
+  },
   'settings.extensions.installed.updateAvailable': {
     vi: 'Có bản {{version}} mới hơn',
     en: 'Version {{version}} available',

@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { useState, useEffect, useRef, useCallback, useLayoutEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { storageGet, storageSet, getThemePreference, setThemePreference, type ThemePreference } from '@/lib/persistentStore';
 import {
@@ -14,8 +14,8 @@ import {
   ChevronDown,
   Search,
   Plus,
-  Loader2,
   HelpCircle,
+  Sparkles,
   Star,
   Minus,
   Square,
@@ -28,22 +28,28 @@ import { useThemeSync, triggerThemeTransition } from '@/hooks/useThemeSync';
 import { TOOL_DEF_MAP, DEFAULT_TOOL_ORDER } from '@/lib/toolDefs';
 import { allTools, toolPath } from '@/lib/toolRegistry';
 import { buildNavEntries, countFavoriteEntries, type NavEntry } from '@/lib/toolGroups';
-import { toolMatchesQuery } from '@/lib/toolSearch';
+import { searchTools, toolMatchesQuery } from '@/lib/toolSearch';
 import { useLiveConnections } from '@/lib/liveConnections';
+import { useNavBadges } from '@/lib/navBadges';
 import { initDeepLinkHandling } from '@/lib/deepLink';
-import { CommandPalette } from '@/components/CommandPalette';
+import { CommandPalette, requestCommandPalette } from '@/components/CommandPalette';
 import { WorkspaceBar, useWorkspaceBarVisible } from '@/components/WorkspaceBar';
 import { ToolIdentity, GroupTabs, useActiveGroupTabs } from '@/components/ToolIdentity';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { McpBackgroundBridge } from '@/components/McpBackgroundBridge';
+import { SelfUpdateHost } from '@/components/SelfUpdateHost';
 import { McpManageBridge } from '@/components/McpManageBridge';
 import { McpUtilityBridge } from '@/components/McpUtilityBridge';
 import { ApiClientRuntimeProvider } from '@/components/tools/apiclient/mcpRuntimeContext';
 import { MockServerRuntimeProvider } from '@/components/tools/mockserver/mcpRuntimeContext';
-import { ExperimentalGate } from '@/components/ExperimentalGate';
+import { TaskReminders } from '@/components/tools/clockify/reminders';
+import { GlobalToolShortcuts } from '@/components/GlobalToolShortcuts';
+import { SplitToggle, ToolHost, type HostedTool } from '@/components/ToolHost';
+import { SplitViewProvider } from '@/contexts/SplitViewContext';
 import { ExperimentalDot, ExperimentalMark } from '@/components/ExperimentalBadge';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { Keycap } from '@/components/ui/keycap';
 import { FeatureProvider, useFeatures } from '@/contexts/FeatureContext';
 import { LocaleProvider, useLocale } from '@/contexts/LocaleContext';
 import type { TranslationKey } from '@/lib/i18n';
@@ -53,10 +59,11 @@ import { AppConfigProvider } from '@/contexts/AppConfigContext';
 import { MeetingsProvider } from '@/lib/meetings';
 import { UpdateDialog } from '@/components/UpdateDialog';
 import { ToolGuideModal } from '@/components/ToolGuideModal';
+import { ToolDataMenu } from '@/components/ToolDataMenu';
+import { ConfigNotice } from '@/components/ConfigNotice';
 import { OnboardingProvider, useOnboarding } from '@/contexts/OnboardingContext';
 import { OnboardingFlow } from '@/components/onboarding/OnboardingFlow';
 import { useToolGuideTracking } from '@/hooks/useToolGuideTracking';
-import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AppLogo } from '@/components/AppLogo';
 import { isTauri, IS_MAC } from '@/lib/platform';
 
@@ -142,14 +149,6 @@ function applySavedOrder<T extends { featureId: string }>(tools: T[], savedOrder
 
 // Shown briefly while a tool's code-split chunk loads. Fills the content area so
 // the header/sidebar stay put — no layout shift.
-function ToolLoading() {
-  return (
-    <div className="flex h-full w-full items-center justify-center">
-      <Loader2 className="h-5 w-5 animate-spin text-fg-mute/60" />
-    </div>
-  );
-}
-
 // Scrollable nav list with an overflow fade indicator. Extracted into its own
 // component so hooks (useRef, useState, useLayoutEffect) follow React rules —
 // calling hooks inside an IIFE inside another component's render is invalid.
@@ -193,6 +192,7 @@ function NavScrollArea({
   const navRef = useRef<HTMLElement>(null);
   const [hasMore, setHasMore] = useState(false);
   const liveIds = useLiveConnections();
+  const badges = useNavBadges();
 
   // Section labels ("Favorites" / "All tools") only make sense when favourites
   // are pinned to the top of the full, unfiltered, expanded list.
@@ -230,6 +230,7 @@ function NavScrollArea({
             const path = memberPaths[0];
             const isActive = memberPaths.includes(location.pathname);
             const isLive = entry.tools.some((t) => liveIds.includes(t.id));
+            const badge = entry.tools.map((t) => badges[t.id]).find(Boolean);
             const isExperimental = entry.tools.some((t) => t.experimental);
             const fav = entry.tools.some((t) => isFavorite(t.id));
             // A group's description lists its tools.
@@ -278,6 +279,12 @@ function NavScrollArea({
                       {isExperimental && isCollapsed && (
                         <ExperimentalDot title={t('shell.experimental.badge')} />
                       )}
+                      {badge && isCollapsed && !isLive && (
+                        <span
+                          className={cn('absolute -top-1 -right-1 h-2 w-2 rounded-full ring-2 ring-[hsl(var(--chrome-c))]', badge.tone === 'bad' ? 'bg-bad' : 'bg-info')}
+                          title={badge.label}
+                        />
+                      )}
                     </span>
                     {/* The label stays mounted and fades with the sidebar's 300ms
                         width animation. `min-w-0` lets a long label truncate while the
@@ -297,6 +304,18 @@ function NavScrollArea({
                         </span>
                       )}
                       {isExperimental && !isCollapsed && <ExperimentalMark className="ml-1.5" />}
+                      {badge && !isCollapsed && (
+                        <span
+                          title={badge.label}
+                          aria-label={badge.label}
+                          className={cn(
+                            'ml-1.5 inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums leading-none',
+                            badge.tone === 'bad' ? 'bg-bad/10 text-bad' : 'bg-info/10 text-info',
+                          )}
+                        >
+                          {badge.count}
+                        </span>
+                      )}
                     </span>
                     {/* Favorite toggle, hidden when collapsed. On a group it acts on
                         the whole group: unfavoriting removes every member, favoriting
@@ -379,7 +398,7 @@ function NavScrollArea({
               to={settingsTool.path}
               onClick={onClose}
               className={cn(
-                'mt-1.5 flex w-full items-center justify-center gap-1 text-fg-mute/50 hover:text-fg-mute transition-colors',
+                'mt-1.5 flex w-full items-center justify-center gap-1 text-fg-mute hover:text-fg transition-colors',
                 isCollapsed ? 'py-1.5' : 'px-2.5 py-1.5 text-[11px]'
               )}
             >
@@ -488,8 +507,7 @@ function Sidebar({
   // has to guess into. So a query produces one entry per matching tool, and the
   // renderer below stays single-path: everything is a NavEntry either way.
   const navEntries: NavEntry[] = query.trim()
-    ? allNavTools
-        .filter((t) => toolMatchesQuery(t, query))
+    ? searchTools(allNavTools, query)
         .map((t) => {
           const def = TOOL_DEF_MAP.get(t.featureId)!;
           return { key: def.id, label: def.label, icon: def.icon, isGroup: false, tools: [def] };
@@ -576,9 +594,38 @@ function Sidebar({
                 ref={searchRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter opens the top result; Esc clears, then leaves the box.
+                  if (e.key === 'Enter' && query.trim()) {
+                    e.preventDefault();
+                    const first = navEntries[0]?.tools[0];
+                    if (first) {
+                      navigate(toolPath(first.id));
+                      setQuery('');
+                      onClose();
+                    } else if (disabledMatches[0]) {
+                      handleEnableTool(disabledMatches[0]);
+                    }
+                  } else if (e.key === 'Escape') {
+                    if (query) setQuery('');
+                    else e.currentTarget.blur();
+                  }
+                }}
                 placeholder={t('shell.search.placeholder')}
-                className="h-ctl pl-7 pr-7 text-xs"
+                aria-label={t('shell.sidebar.searchToolsTitle')}
+                className={cn('h-ctl pl-7 text-xs', query ? 'pr-7' : 'pr-16')}
               />
+              {!query && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => requestCommandPalette()}
+                  title={t('shell.sidebar.paletteHint')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xs focus-visible:outline-hidden"
+                >
+                  <Keycap mod>K</Keycap>
+                </button>
+              )}
               {query && (
                 <button
                   onClick={() => setQuery('')}
@@ -759,34 +806,30 @@ function AppContent() {
   };
 
   const enabledTools = allTools.filter((tool) => isFeatureEnabled(tool.featureId));
-  const SettingsComponent = allTools.find((t) => t.featureId === 'settings')!.component;
   // Where unmatched URLs go (see <Route path="*">): the first enabled tool
   // in the user's sidebar order.
   const fallbackPath =
     applySavedOrder(enabledTools, toolOrder).find((t) => t.featureId !== 'settings')?.path
     ?? '/settings';
   const activeTool = allTools.find((tool) => tool.path === location.pathname) ?? allTools[0];
-  const isFullHeight = !!(activeTool as typeof allTools[0] & { fullHeight?: boolean }).fullHeight;
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideIsWhatsNew, setGuideIsWhatsNew] = useState(false);
   const { shouldAutoShow, markSeen } = useToolGuideTracking();
   const { show: onboardingShowing } = useOnboarding();
 
-  // Auto-open the guide once per tool version bump (or on a brand-new
-  // install, once per tool's first-ever visit) — see useToolGuideTracking.
-  // Deferred while the global onboarding dialog is up so the two don't stack.
+  // A tool whose guide changed since the user last read it gets a "What's
+  // new" pill on its (?) button instead of a modal that pops up in the middle
+  // of work. Opening the guide (pill or ?) marks it read.
+  const [newsFor, setNewsFor] = useState<string | null>(null);
   useEffect(() => {
-    if (onboardingShowing) return;
-    if (shouldAutoShow(activeTool.featureId)) {
-      setGuideIsWhatsNew(true);
-      setGuideOpen(true);
-    }
-    // Re-run only when the active tool or the onboarding dialog's visibility changes.
+    if (onboardingShowing || guideOpen) return;
+    setNewsFor(shouldAutoShow(activeTool.featureId) ? activeTool.featureId : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTool.featureId, onboardingShowing]);
+  }, [activeTool.featureId, onboardingShowing, guideOpen]);
+  const hasNews = newsFor === activeTool.featureId;
 
   const openGuideManually = () => {
-    setGuideIsWhatsNew(false);
+    setGuideIsWhatsNew(hasNews);
     setGuideOpen(true);
   };
 
@@ -798,30 +841,23 @@ function AppContent() {
     }
   };
 
-  const routes = (
-    <ErrorBoundary resetKey={location.pathname} toolId={activeTool.featureId} toolLabel={activeTool.label}>
-      <Suspense fallback={<ToolLoading />}>
-        <Routes>
-          {enabledTools.map((tool) => (
-            <Route
-              key={tool.path}
-              path={tool.path}
-              element={tool.experimental ? (
-                <ExperimentalGate label={tool.label}><tool.component /></ExperimentalGate>
-              ) : (
-                <tool.component />
-              )}
-            />
-          ))}
-          <Route path="/settings" element={<SettingsComponent />} />
-          {/* No match: go to the first enabled tool instead of a blank page
-              (e.g. '/' belongs to a tool the user disabled). `replace` keeps
-              the bad URL out of history. */}
-          <Route path="*" element={<Navigate to={fallbackPath} replace />} />
-        </Routes>
-      </Suspense>
-    </ErrorBoundary>
+  // Tools (kept alive across tab switches, one or two on screen) are
+  // rendered by ToolHost; the router only handles the redirects.
+  const hostedTools = [
+    ...enabledTools.filter((tool) => tool.featureId !== 'settings'),
+    allTools.find((tl) => tl.featureId === 'settings')!,
+  ] as HostedTool[];
+  const redirects = (
+    <Routes>
+      {/* JWT Debugger is now a tab of Encode·Hash·Encrypt; keep old links working. */}
+      <Route path="/jwt" element={<Navigate to="/base64?tab=jwt" replace />} />
+      {/* No match: go to the first enabled tool instead of a blank page
+          (e.g. '/' belongs to a tool the user disabled). `replace` keeps
+          the bad URL out of history. */}
+      <Route path="*" element={<Navigate to={fallbackPath} replace />} />
+    </Routes>
   );
+  const routes = <ToolHost tools={hostedTools} fallback={redirects} />;
 
   // Logo plus the active tool's identity/tabs, shared by both custom
   // titlebars (macOS overlay and Windows/Linux).
@@ -844,17 +880,36 @@ function AppContent() {
     </div>
   );
 
-  const titlebarHelpAction = (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="h-6 w-6 text-fg-mute/70 hover:text-fg"
+  const newsPill = (compact: boolean) => hasNews && (
+    <button
+      type="button"
       onClick={openGuideManually}
-      title={t('shell.titlebar.howToUse', { label: activeTool.label })}
-      aria-label={t('shell.titlebar.howToUse', { label: activeTool.label })}
+      title={t('shell.titlebar.whatsNewTitle', { label: activeTool.label })}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-full bg-acc-tint px-2 font-medium text-acc-ink transition-colors hover:bg-acc-tint-2 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
+        compact ? 'h-5 text-[11px]' : 'h-6 text-xs',
+      )}
     >
-      <HelpCircle className="h-3.5 w-3.5" />
-    </Button>
+      <Sparkles className={compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} />
+      {t('shell.titlebar.whatsNew')}
+    </button>
+  );
+
+  const titlebarHelpAction = (
+    <>
+      {newsPill(true)}
+      <ToolDataMenu toolId={activeTool.featureId} label={activeTool.label} compact />
+      <Button
+        variant="ghost"
+        size="icon"
+        className="h-6 w-6 text-fg-mute/70 hover:text-fg"
+        onClick={openGuideManually}
+        title={t('shell.titlebar.howToUse', { label: activeTool.label })}
+        aria-label={t('shell.titlebar.howToUse', { label: activeTool.label })}
+      >
+        <HelpCircle className="h-3.5 w-3.5" />
+      </Button>
+    </>
   );
 
   return (
@@ -886,6 +941,7 @@ function AppContent() {
           <div className="flex shrink-0 items-center gap-1">
             {/* Slot for tool-specific header actions (filled via ToolHeaderActions portal) */}
             <div id="tool-header-actions" className="flex items-center gap-0.5" />
+            <SplitToggle compact />
             {titlebarHelpAction}
           </div>
         </div>
@@ -902,6 +958,7 @@ function AppContent() {
           {/* No right padding: Close must touch the window edge, as on Windows. */}
           <div className="flex h-full shrink-0 items-center gap-0.5">
             <div id="tool-header-actions" className="flex items-center gap-0.5" />
+            <SplitToggle compact />
             {titlebarHelpAction}
             <span className="mx-1 h-4 w-px shrink-0 bg-line" />
             {/* Window buttons deliberately ignore app tokens and <Button>
@@ -956,8 +1013,10 @@ function AppContent() {
         {!showMergedTitlebar && (
         <div className="z-30 header-chrome shrink-0">
           {/* py-2 gives a 50px row that lines up with the sidebar header. */}
-          <div className="flex items-center justify-between px-4 py-2 sm:px-5">
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between gap-2 px-4 py-2 sm:px-5">
+            {/* min-w-0 + flex-1: lets the tab strip shrink and scroll instead
+                of pushing the active tab, "+" and the help button off-screen. */}
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Button variant="ghost" size="icon" className="md:hidden h-ctl w-ctl" onClick={() => setSidebarOpen(true)} title={t('shell.titlebar.openMenu')} aria-label={t('shell.titlebar.openMenu')}>
                 <Menu className="h-4 w-4" />
               </Button>
@@ -969,9 +1028,12 @@ function AppContent() {
                 fallback={<ToolIdentity size="header" />}
               />
             </div>
-            <div className="flex min-w-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {/* Slot for tool-specific header actions (filled via ToolHeaderActions portal) */}
               <div id="tool-header-actions" className="flex items-center gap-1" />
+              <SplitToggle />
+              {newsPill(false)}
+              <ToolDataMenu toolId={activeTool.featureId} label={activeTool.label} />
               <Button
                 variant="ghost"
                 size="icon"
@@ -1004,26 +1066,11 @@ function AppContent() {
         </div>
         )}
         <GroupTabsStrip />
-        {isFullHeight ? (
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {/* key on pathname re-triggers the entrance animation on each tool switch */}
-            <div key={location.pathname} className="h-full motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-base motion-safe:ease-out-soft">
-              {routes}
-            </div>
-          </div>
-        ) : (
-          <div className="flex-1 min-h-0 overflow-y-auto">
-            <div
-              key={location.pathname}
-              className="mx-auto w-full max-w-6xl p-3 sm:p-4 lg:p-5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-slow motion-safe:ease-out-soft"
-            >
-              {routes}
-            </div>
-          </div>
-        )}
+        <div className="flex-1 min-h-0 overflow-hidden">{routes}</div>
       </main>
       </div>
 
+      <ConfigNotice />
       <ToolGuideModal
         toolId={activeTool.featureId}
         label={activeTool.label}
@@ -1049,13 +1096,18 @@ function App() {
                     <MockServerRuntimeProvider>
                       <Router>
                         <WorkspaceProvider>
+                         <SplitViewProvider>
                           <AppContent />
                           <UpdateDialog />
                           <OnboardingFlow />
                           <CommandPalette />
                           <McpBackgroundBridge />
+                          <SelfUpdateHost />
                           <McpManageBridge />
                           <McpUtilityBridge />
+                          <TaskReminders />
+                          <GlobalToolShortcuts />
+                         </SplitViewProvider>
                         </WorkspaceProvider>
                       </Router>
                     </MockServerRuntimeProvider>

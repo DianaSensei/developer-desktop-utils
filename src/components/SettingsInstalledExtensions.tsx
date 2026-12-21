@@ -11,6 +11,7 @@ import {
   checkForServiceUpdate,
   checkForUpdate,
   findCoupledRecord,
+  installedLoadState,
   listInstalledArtifacts,
   recordKey,
   uninstallArtifact,
@@ -49,13 +50,18 @@ export function SettingsInstalledExtensions() {
   const [rowBusy, setRowBusy] = useState<Record<string, boolean>>({});
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const [rowUpdateVersion, setRowUpdateVersion] = useState<Record<string, string | 'up-to-date' | undefined>>({});
+  /** Where each row's newer build is published (market catalog URL, not the old install URL). */
+  const [rowUpdateUrls, setRowUpdateUrls] = useState<Record<string, string[]>>({});
   const [pendingServiceAction, setPendingServiceAction] = useState<Record<string, PendingServiceAction | undefined>>(
     {},
   );
   const [needsRestart, setNeedsRestart] = useState(false);
   const [updateTarget, setUpdateTarget] = useState<InstalledArtifactRecord | null>(null);
   // Stable per target so the dialog does not refetch on unrelated renders.
-  const updateUrls = useMemo(() => (updateTarget ? [updateTarget.sourceUrl] : []), [updateTarget]);
+  const updateUrls = useMemo(
+    () => (updateTarget ? (rowUpdateUrls[recordKey(updateTarget)] ?? [updateTarget.sourceUrl]) : []),
+    [updateTarget, rowUpdateUrls],
+  );
 
   const refresh = useCallback(async () => {
     if (!isTauri) return;
@@ -71,6 +77,11 @@ export function SettingsInstalledExtensions() {
     setRowUpdateVersion((prev) => {
       const next = { ...prev };
       for (const u of autoUpdates) next[u.key] = u.remoteVersion;
+      return next;
+    });
+    setRowUpdateUrls((prev) => {
+      const next = { ...prev };
+      for (const u of autoUpdates) next[u.key] = u.updateUrls;
       return next;
     });
   }, [autoUpdates]);
@@ -146,9 +157,10 @@ export function SettingsInstalledExtensions() {
     setRowBusy((prev) => ({ ...prev, [key]: true }));
     setRowError((prev) => ({ ...prev, [key]: '' }));
     try {
-      const { available, remote } =
-        record.kind === 'plugin' ? await checkForUpdate(record) : await checkForServiceUpdate(record);
+      const result = record.kind === 'plugin' ? await checkForUpdate(record) : { ...(await checkForServiceUpdate(record)), updateUrls: [record.sourceUrl] };
+      const { available, remote, updateUrls: urls } = result;
       setRowUpdateVersion((prev) => ({ ...prev, [key]: available && remote ? remote.version : 'up-to-date' }));
+      if (available) setRowUpdateUrls((prev) => ({ ...prev, [key]: urls }));
     } catch (e) {
       setRowError((prev) => ({ ...prev, [key]: String(e instanceof Error ? e.message : e) }));
     } finally {
@@ -187,6 +199,7 @@ export function SettingsInstalledExtensions() {
             const updateVersion = rowUpdateVersion[key];
             const pending = pendingServiceAction[key];
             const coupled = findCoupledRecord(record, installed);
+            const load = record.kind === 'plugin' ? installedLoadState(record.manifest.id, record.manifest.version, record.marketId) : null;
             return (
               <div key={key} className="flex flex-col gap-2 px-4 py-3">
                 <div className="flex items-start gap-3">
@@ -212,6 +225,29 @@ export function SettingsInstalledExtensions() {
                       )}
                     </p>
                     <p className="truncate font-mono text-[11px] text-fg-mute/70">{record.sourceUrl}</p>
+                    {load?.state === 'running' && (
+                      <p className="text-[11px] text-ok" data-load-state="running">{t('settings.extensions.installed.state.running')}</p>
+                    )}
+                    {load?.state === 'rejected' && (
+                      <p className="text-[11px] text-bad" data-load-state="rejected">
+                        {t('settings.extensions.installed.state.rejected', { reason: load.reason })}
+                      </p>
+                    )}
+                    {(load?.state === 'pending' || load?.state === 'stale') && (
+                      <div className="flex items-center gap-2" data-load-state={load.state}>
+                        <p className="flex-1 text-[11px] text-warn">
+                          {load.state === 'pending'
+                            ? t('settings.extensions.installed.state.pending')
+                            : t('settings.extensions.installed.state.stale', {
+                                running: load.runningVersion,
+                                version: record.kind === 'plugin' ? record.manifest.version : '',
+                              })}
+                        </p>
+                        <Button size="sm" variant="outline" onClick={() => void handleRestart()}>
+                          {t('settings.extensions.restart.now')}
+                        </Button>
+                      </div>
+                    )}
                     {rowError[key] && <p className="text-[11px] text-bad">{rowError[key]}</p>}
                     {updateVersion === 'up-to-date' && (
                       <p className="text-[11px] text-fg-mute">{t('settings.extensions.installed.upToDate')}</p>

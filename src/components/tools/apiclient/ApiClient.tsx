@@ -8,8 +8,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePluginConfig, usePluginMcpBridgeActive, usePluginSdkFor, usePluginState } from '@/platform';
-import { Plus, Search, Send } from 'lucide-react';
+import { PanelLeft, Plus, Search, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useElementWidth } from '@/hooks/useElementWidth';
 import { Button } from '@/components/ui/button';
 import type { InlineCodeFieldHandle } from '@/design-system';
 import { RequestQuickOpen } from './RequestQuickOpen';
@@ -23,16 +24,18 @@ import { HistoryView } from './HistoryView';
 import { SplitPane } from '@/components/ui/split-pane';
 import { EnvironmentEditor } from './EnvironmentEditor';
 import { VaultManager } from './VaultManager';
-import { GenerateCodeDialog } from './GenerateCodeDialog';
+import { GenerateCodeDialog, type CodeSecrets } from './GenerateCodeDialog';
 import { RunnerDialog } from './RunnerDialog';
 import { CookieManager } from './CookieManager';
-import { executeRequest, errToString } from './engine';
+import { executeRequest, errToString, prepareRequest } from './engine';
+import { sensitiveValuesFor } from './useApiRunner';
 import { useMcpBridge } from './mcpBridge';
 import { useApiClientRuntime } from './mcpRuntimeContext';
 import { isScriptSandboxDegraded, stopScriptSandbox, subscribeSandboxStatus } from './scriptHost';
 import type { ApiRequest, ApiResponse, LogEntry, TestResult, VarMap } from './types';
 import { buildResolvedVars } from './vars';
 import { t } from './i18n';
+import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 
 export type SplitDirection = 'horizontal' | 'vertical';
 
@@ -45,6 +48,9 @@ interface RunState {
   tests: TestResult[];
   logs: LogEntry[];
 }
+/** Narrower than this, the collections sidebar becomes a drawer. */
+const NARROW_PX = 720;
+
 const EMPTY_RUN: RunState = { response: null, error: null, sending: false, tests: [], logs: [] };
 
 export function ApiClient() {
@@ -80,6 +86,13 @@ export function ApiClient() {
   const [splitH, setSplitH] = usePluginState(sdk, 'apiclient:split:horizontal', 50, { legacyKey: 'devtool:apiclient:split:horizontal' });
   const [splitV, setSplitV] = usePluginState(sdk, 'apiclient:split:vertical', 50, { legacyKey: 'devtool:apiclient:split:vertical' });
   const [sidebarWidth, setSidebarWidth] = usePluginState(sdk, 'apiclient:sidebarWidth', 288, { legacyKey: 'devtool:apiclient:sidebarWidth' });
+  // Below this the collections sidebar turns into a drawer (see the layout).
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const bodyWidth = useElementWidth(bodyRef);
+  const narrow = bodyWidth > 0 && bodyWidth < NARROW_PX;
+  const [navOpen, setNavOpen] = useState(false);
+  const activeIdForDrawer = store.activeRequestId;
+  useEffect(() => { setNavOpen(false); }, [activeIdForDrawer]);
   const [resizing, setResizing] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   // Bumped by RequestTabs' "reveal in sidebar" button. The sidebar already
@@ -192,6 +205,35 @@ export function ApiClient() {
   // when the per-tool MCP toggle (Settings → MCP) is off for API Client.
   useMcpBridge(store, runRequest, mcpBridgeActive);
 
+  // The inputs the active request is prepared from (engine.ts's
+  // prepareRequest: inherited auth, pre-request scripts, merged variables).
+  // Send hands them to executeRequest, which prepares and then transmits;
+  // Generate Code prepares from the very same ones and then builds a snippet —
+  // so both see one request.
+  const activeInputs = useCallback(() => ({
+    collectionEnv: store.activeCollectionEnv,
+    globalEnv: store.activeGlobalEnv,
+    inherited: store.inheritedScripts,
+    vault: store.vaultVars,
+    collectionVars: store.activeCollectionVars,
+  }), [store.activeCollectionEnv, store.activeGlobalEnv, store.inheritedScripts, store.vaultVars, store.activeCollectionVars]);
+
+  // The jar both attach at the transport step. Kept out of `activeInputs`:
+  // preparing doesn't read it, so a cookie captured mid-dialog must not
+  // re-run the pre-request scripts.
+  const cookieJar = useMemo(
+    () => (store.cookiesEnabled ? store.cookies : []),
+    [store.cookiesEnabled, store.cookies],
+  );
+
+  const prepareActive = useMemo(() => {
+    if (!activeRequest) return null;
+    return (signal: AbortSignal) => {
+      const i = activeInputs();
+      return prepareRequest(activeRequest, i.collectionEnv, i.globalEnv, signal, i.inherited, {}, scriptTimeoutRef.current, i.vault, i.collectionVars);
+    };
+  }, [activeRequest, activeInputs]);
+
   const send = useCallback(async () => {
     if (!activeRequest) return;
     const id = activeRequest.id;
@@ -205,9 +247,9 @@ export function ApiClient() {
 
     patchRun(id, { sending: true, error: null });
     try {
-      const jar = store.cookiesEnabled ? store.cookies : [];
-      const result = await executeRequest(activeRequest, store.activeCollectionEnv, store.activeGlobalEnv, controller.signal, store.inheritedScripts, jar, {}, scriptTimeoutRef.current, store.vaultVars, store.activeCollectionVars);
-      persistResult(activeRequest, store.activeCollectionEnv, store.activeGlobalEnv, result);
+      const i = activeInputs();
+      const result = await executeRequest(activeRequest, i.collectionEnv, i.globalEnv, controller.signal, i.inherited, cookieJar, {}, scriptTimeoutRef.current, i.vault, i.collectionVars);
+      persistResult(activeRequest, i.collectionEnv, i.globalEnv, result);
       if (!isCurrent()) return;
       patchRun(id, {
         response: result.response,
@@ -227,7 +269,7 @@ export function ApiClient() {
       if (isCurrent()) patchRun(id, { sending: false });
       if (abortRefs.current.get(id) === controller) abortRefs.current.delete(id);
     }
-  }, [activeRequest, store, patchRun, persistResult]);
+  }, [activeRequest, activeInputs, cookieJar, patchRun, persistResult]);
 
   const cancel = useCallback(() => {
     if (activeRequest) abortRefs.current.get(activeRequest.id)?.abort();
@@ -275,9 +317,11 @@ export function ApiClient() {
   // ⌘K is the app-wide tool palette (CommandPalette.tsx) and stays untouched.
   // Every one is a no-op while a dialog is open — sending the request behind
   // the Environments dialog because ⌘Enter fell through was a real footgun.
+  const activeRef = useToolActiveRef();
   useEffect(() => {
     const dialogOpen = () => !!document.querySelector('[role="dialog"]');
     const onKey = (e: KeyboardEvent) => {
+      if (!activeRef.current) return;
       const s = storeRef.current;
       const req = activeRequestRef.current;
       const key = e.key.toLowerCase();
@@ -369,16 +413,18 @@ export function ApiClient() {
     if (store.activeCollectionEnv) for (const v of store.activeCollectionEnv.variables) if (v.enabled && v.key) map[v.key] = v.secret ? '••••••••' : v.value;
   };
 
-  // Merged variable map (collection var + envs) for code generation.
-  // Secret-flagged environment variables are masked here too — a generated
-  // snippet is exactly the kind of thing that gets pasted into a chat or a
-  // doc, so it must not carry the real value any more than the Vault's
-  // entries do.
-  const codeVars = useCallback((): VarMap => {
-    const vars: VarMap = { ...store.activeCollectionVars };
-    foldEnvs(vars);
-    return vars;
-  }, [store.activeCollectionEnv, store.activeGlobalEnv, store.activeCollectionVars]);
+  // Secrets Generate Code masks unless the user asks for a runnable command —
+  // a generated snippet is exactly the kind of thing that gets pasted into a
+  // chat or a doc, so it must not carry a Vault or secret-flagged value by
+  // default.
+  const codeSecrets = useMemo((): CodeSecrets => {
+    const secretEnvKeys = [...(store.activeGlobalEnv?.variables ?? []), ...(store.activeCollectionEnv?.variables ?? [])]
+      .filter((v) => v.enabled && v.key && v.secret).map((v) => v.key);
+    return {
+      keys: [...Object.keys(store.vaultVars), ...secretEnvKeys],
+      values: sensitiveValuesFor(store.vaultVars, store.activeCollectionEnv, store.activeGlobalEnv),
+    };
+  }, [store.activeCollectionEnv, store.activeGlobalEnv, store.vaultVars]);
 
   // Known variables (name → current value) for {{ }} highlighting, autocomplete,
   // and hover-value tooltips in inputs.
@@ -411,25 +457,47 @@ export function ApiClient() {
     // tells the app's workspace shortcuts (WorkspaceContext) to stand aside.
     <div
       className="flex h-full min-h-0 flex-col overflow-hidden"
-      data-claims-shortcuts={store.openRequests.length > 0 ? 'mod-digit' : undefined}
+      data-claims-shortcuts={activeRef.current && store.openRequests.length > 0 ? 'mod-digit' : undefined}
     >
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="shrink-0 overflow-hidden" style={{ width: sidebarWidth }}>
+      <div ref={bodyRef} className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* Narrow (small window or split pane): the collections become a
+            drawer over the work surface, opened from the toolbar button. */}
+        {narrow && navOpen && (
+          <div className="absolute inset-0 z-20 bg-black/20" onClick={() => setNavOpen(false)} aria-hidden />
+        )}
+        <div
+          className={cn(
+            'shrink-0 overflow-hidden',
+            narrow && 'absolute inset-y-0 left-0 z-30 bg-chrome shadow-lift',
+            narrow && !navOpen && 'hidden',
+          )}
+          style={{ width: narrow ? Math.min(sidebarWidth, Math.round(bodyWidth * 0.85)) : sidebarWidth }}
+        >
           <Sidebar store={store} searchInputRef={searchInputRef} onRun={handleRun} revealTick={revealTick} />
         </div>
-        <div
-          onPointerDown={startSidebarResize}
-          className={cn(
-            'group relative w-px shrink-0 cursor-col-resize bg-line transition-colors hover:bg-acc/40',
-            resizing && 'bg-acc/60',
-          )}
-        >
-          {/* wider invisible hit area for easier grabbing */}
-          <span className="absolute -inset-x-1 inset-y-0" />
-        </div>
+        {!narrow && (
+          <div
+            onPointerDown={startSidebarResize}
+            className={cn(
+              'group relative w-px shrink-0 cursor-col-resize bg-line transition-colors hover:bg-acc/40',
+              resizing && 'bg-acc/60',
+            )}
+          >
+            {/* wider invisible hit area for easier grabbing */}
+            <span className="absolute -inset-x-1 inset-y-0" />
+          </div>
+        )}
 
         {/* The work surface, brighter than the `--chrome` nav column. */}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
+          {narrow && (
+            <div className="flex shrink-0 items-center border-b border-line bg-chrome px-1.5 py-1">
+              <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={() => setNavOpen(true)} aria-expanded={navOpen}>
+                <PanelLeft className="h-3.5 w-3.5" />
+                {t('side.collections')}
+              </Button>
+            </div>
+          )}
           <RequestTabs
             store={store}
             runs={runs}
@@ -501,7 +569,7 @@ export function ApiClient() {
                 <p className="text-sm font-medium text-fg/70">{t('shell.noRequestOpen')}</p>
                 <p className="mt-1 text-xs">{t('shell.selectOrCreate')}</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button size="sm" onClick={newRequest} sc="B" scMod className="h-ctl gap-1.5">
                   <Plus className="h-3.5 w-3.5" /> {t('shell.newRequest')}
                 </Button>
@@ -534,9 +602,9 @@ export function ApiClient() {
       <GenerateCodeDialog
         open={codeOpen}
         onClose={() => setCodeOpen(false)}
-        request={activeRequest}
-        vars={codeOpen ? codeVars() : {}}
-        inheritedHeaders={activeRequest ? store.getInherited(activeRequest.id).headers : []}
+        prepare={prepareActive}
+        secrets={codeSecrets}
+        cookieJar={cookieJar}
       />
       {runTarget && (
         <RunnerDialog

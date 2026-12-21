@@ -617,3 +617,190 @@
   `impl Deserialize` thủ công qua `serde_json::Value` trung gian, không phải cố ép bằng attribute
   — và luôn seed test bằng bytes do CHÍNH code cũ tạo ra, không phải JSON viết tay theo trí nhớ
   về hình dạng của nó.
+
+## [2026-11-02] editor_fs.rs — `create_dir_all` đi xuyên symlink có sẵn, tạo thư mục bên ngoài workspace trước khi kịp kiểm tra
+- Nguyên nhân: lệnh tạo file lồng nhau (`a/b/c.txt`, như VS Code) ban đầu ghép đường dẫn từ
+  các component đã validate (không `..`, không `/`), gọi `std::fs::create_dir_all(parent)`
+  rồi MỚI canonicalize `parent` để kiểm tra nằm trong root. Nếu `a` đã tồn tại sẵn là một
+  symlink trỏ ra ngoài root, `create_dir_all` đi theo nó và tạo `b` ở bên ngoài — kiểm tra
+  sau đó có trả `denied` thì thư mục ngoài root cũng đã bị tạo rồi. Validate từng component
+  là chưa đủ: component sạch vẫn có thể là một symlink có sẵn trên đĩa.
+- Số lần thử: 1/5 (bắt được khi tự review trước khi chạy test; thêm test
+  `linkdir/sub/new.txt` khẳng định không có thư mục nào được tạo xuyên qua link).
+- Kết quả: Đã fix
+- Cách fix: tạo từng cấp một. Với mỗi component trung gian: nếu đã tồn tại thì canonicalize
+  và kiểm tra containment (và phải là thư mục) TRƯỚC khi đi tiếp; nếu chưa có thì
+  `create_dir` đúng một cấp. Lá (file/thư mục mới) tạo bằng `create_new`/`create_dir` để
+  không ghi đè.
+- Bài học chung: với mọi ranh giới "chỉ được đụng bên trong thư mục X", kiểm tra phải đứng
+  TRƯỚC mọi side effect, ở từng bước mà hệ điều hành có thể đi theo symlink. Các hàm tiện ích
+  "làm cả chuỗi" (`create_dir_all`, `remove_dir_all` trên đường dẫn đã resolve, `copy` đệ
+  quy) gộp nhiều bước resolve lại thành một — không có chỗ chen kiểm tra vào giữa. Kiểm tra
+  sau khi gọi chỉ phát hiện, không ngăn được.
+
+## [2026-11-02] tooling — thêm plugin mới làm đỏ 3 test đếm + 1 test trùng tên khác hoa/thường
+- Nguyên nhân: (1) `src/fileNameCase.test.ts` cấm hai module chỉ khác hoa/thường —
+  `editor/QuickOpen.tsx` (component) cạnh `editor/quickOpen.ts` (ranking) vỡ trên macOS/Windows
+  vốn không phân biệt hoa thường. (2) Ngoài `registry.test.ts` (bảng pin), số plugin còn bị
+  khoá cứng ở `platform/registry.installer.test.ts` (`expect(before).toBe(N)`) và số mục
+  sidebar ở `lib/toolGroups.test.ts` (`toHaveLength(N)`).
+- Số lần thử: 1/5
+- Kết quả: Đã fix (đổi `quickOpen.ts` → `fileRanking.ts`; tăng hai con số; thêm plugin vào bốn
+  bảng pin của `registry.test.ts`).
+- Ghi chú môi trường: `cargo check` toàn crate trên Linux cần `libwebkit2gtk-4.1-dev`
+  `libgtk-3-dev` `librsvg2-dev` `libsoup-3.0-dev`, một thư mục `dist/` tồn tại (macro
+  `generate_context!` kiểm `frontendDist`), và placeholder
+  `src-tauri/binaries/devtool-svc-echo-<triple>` (build.rs chỉ tự tạo placeholder cho
+  `devtool-mcp-server`). Code Rust thuần (không kiểu Tauri) như `editor_fs.rs` có thể test
+  nhanh bằng một crate tạm `#[path = ".../editor_fs.rs"] mod editor_fs;`.
+- Bài học chung: thêm plugin = chạy TOÀN BỘ `npx vitest run`, không chỉ test của plugin —
+  repo có nhiều test "đếm/pin" cố ý đỏ khi tập plugin đổi. Và đặt tên file component khác hẳn
+  tên module logic cùng thư mục (`QuickOpen.tsx` + `fileRanking.ts`), đừng chỉ khác chữ hoa.
+
+## [2026-11-02] guard tests — `motion.test.tsx` không thấy file mới cho tới khi commit; focus vào editor đang `hidden` bị nuốt
+- Nguyên nhân: (1) test "mọi `ring-[3px]` đi kèm `ring-focus`" lấy danh sách file bằng
+  `git ls-files`, nên file **chưa được `git add`** bị bỏ qua hoàn toàn: lần đầu chạy toàn bộ
+  suite (file còn untracked) xanh, sau khi commit mới đỏ vì `Explorer.tsx` có một
+  `ring-2 ring-focus` (đếm 1 width vs 2 color). (2) ⌘N lần đầu (chưa có tab nào) gọi
+  `view.focus()` ngay khi tạo tab — lúc đó container của CodeMirror vẫn đang `hidden`
+  (`display: none`) vì React chưa render lại, focus vào phần tử ẩn không có tác dụng, chữ gõ
+  ngay sau đó rơi mất. Chỉ lộ ra qua ảnh chụp Playwright (tab đầu không có chữ), test jsdom
+  không bắt được.
+- Số lần thử: 1/5 mỗi lỗi
+- Kết quả: Đã fix (`ring-[3px] ring-focus` cho ô nhập tên; `store.focusEditor()` focus trong
+  `requestAnimationFrame`).
+- Bài học chung: (1) chạy lại toàn bộ `npx vitest run` SAU `git add -A` — guard dựa trên
+  `git ls-files` âm thầm bỏ qua file mới. (2) Bất cứ thao tác DOM nào (focus, scroll, đo kích
+  thước) ngay sau một thay đổi state làm phần tử từ ẩn thành hiện phải chờ tới sau lần render
+  (rAF / effect), không làm đồng bộ trong handler. Kiểm tra luồng bàn phím thật bằng trình
+  duyệt thật, không chỉ jsdom.
+
+## [2026-11-03] Text Editor — đường kẻ thụt lề (`@replit/codemirror-indentation-markers`) có trong DOM nhưng không hiện
+- Nguyên nhân: package vẽ marker bằng `.cm-indent-markers::before` với `z-index: -1`. `.cm-line`
+  chỉ `position: relative` (không tạo stacking context), nên pseudo-element rơi xuống stacking
+  context gần nhất phía trên — ở tận khung app — và bị nền `bg-bg` của pane editor (nằm giữa)
+  vẽ đè lên. Computed style hoàn toàn đúng (gradient, màu, kích thước), chỉ là bị che.
+  Thêm nữa, truyền `var(--…)` làm màu cho package cũng hỏng âm thầm: nó nối màu vào chuỗi
+  gradient và có màu mặc định riêng cho light (`#F0F1F2`, gần như trùng nền sáng của app).
+- Số lần thử: 2/5 (lần 1 chỉ đổi màu, vẫn không thấy; lần 2 soi `getComputedStyle(el, '::before')`
+  + chụp phóng to mới thấy là bị che).
+- Kết quả: Đã fix — `EditorView.baseTheme({ '.cm-content': { isolation: 'isolate' } })` tạo
+  stacking context trong suốt ngay trên các dòng; màu dùng giá trị literal của VS Code
+  (`#d3d3d3`/`#939393` light, `#404040`/`#707070` dark).
+- Bài học chung: phần tử `z-index` âm chỉ hiện nếu không có nền nào nằm giữa nó và stacking
+  context của nó — khi nhúng extension CodeMirror (hay bất kỳ widget nào) dùng `z-index: -1`
+  vào layout có nhiều lớp nền, luôn tạo `isolation: isolate` ở container gần nhất. Khi "style
+  đúng mà không thấy", kiểm tra stacking context và chụp ảnh phóng to trước khi đổi màu/kích
+  thước. (Cùng phiên: `tsc` của `npm run build` kiểm cả file `*.test.ts` — vitest chạy xanh
+  không có nghĩa build xanh; plugin XML của Prettier mặc định không re-indent gì vì
+  `xmlWhitespaceSensitivity: 'strict'`.)
+
+## [2026-11-03] tests — `@codemirror/merge` trong jsdom ném `textRange(...).getClientRects is not a function`
+- Nguyên nhân: `MergeView` (dùng cho xem diff snapshot của Local History) đo hình học của
+  `Range` ngay khi dựng; jsdom không cài `Range.prototype.getClientRects` /
+  `getBoundingClientRect`. Lỗi bắn từ callback đo của CodeMirror nên hiện thành log lỗi chứ
+  không làm test đỏ ngay — dễ bị bỏ qua cho tới khi nó biến thành "unhandled error".
+- Số lần thử: 1/5
+- Kết quả: Đã fix trong `WorkspaceEditor.test.tsx` bằng stub hai hàm đó (cùng chỗ stub
+  `scrollIntoView`).
+- Bài học chung: component nào dựng editor CodeMirror phức tạp (merge view, tooltip, panel) trong
+  test jsdom thì cần stub geometry của cả `Element` lẫn `Range`; đọc kỹ stderr của vitest kể cả
+  khi số test xanh. (Cùng phiên: `codecMcpBridge.decryptError.test.ts` đỏ một lần khi chạy cả
+  suite rồi xanh 5/5 khi chạy riêng và xanh ở lần chạy suite kế tiếp — test có sẵn, phụ thuộc
+  ciphertext ngẫu nhiên của crypto-js, không liên quan thay đổi editor.)
+
+## [2026-11-03] CI — SonarCloud quality gate đỏ vì "Reliability D / Security C on New Code" dù không có bug thật nghiêm trọng
+- Nguyên nhân: quality gate của repo đòi rating **A** cho Reliability và Security trên code mới,
+  và với rating theo impact của SonarCloud, A nghĩa là **không có issue nào** thuộc loại đó, ở bất
+  kỳ mức độ nào. Một `Math.random()` làm fallback tạo id (không phải bí mật) đủ để Security
+  xuống C; các issue "reliability" nhẹ như hàm `async` không có `await` (S7503), `sort()` không
+  hàm so sánh (S2871 — mức HIGH, kéo xuống D), regex có thể backtrack (S8786), phần tử có
+  `onClick` mà không có phím tương ứng (S1082/S6848) cộng lại thành D. Issue maintainability
+  (độ phức tạp, props readonly…) không nằm trong gate.
+- Số lần thử: 1/5 (lấy danh sách bằng API công khai
+  `https://sonarcloud.io/api/issues/search?componentKeys=DianaSensei_developer-desktop-utils&pullRequest=<n>&impactSoftwareQualities=RELIABILITY,SECURITY`, sửa hết 43 issue, gate xanh ở lần quét kế tiếp).
+- Kết quả: Đã fix (xem commit "fix SonarCloud reliability and security findings").
+- Bài học chung: trước khi mở PR lớn trong repo này, coi các mẫu sau là lỗi luôn: `Math.random`
+  ở bất cứ đâu dính tới id/khoá (dùng `crypto`), `async` không `await` (trả `Promise` tường minh),
+  `sort()` không comparator, regex có lượng từ lồng/chồng lấn hay `\s` dưới cờ `/m` (giới hạn độ
+  dài, tách mẫu, hoặc quét tay), phần tử không phải nút mà nhận click (thêm role + tabIndex + phím).
+  Lọc API theo `impactSoftwareQualities` để chỉ thấy đúng những gì làm gate đỏ.
+
+## [2026-11-03] CI — PR xanh hết check vẫn "blocked": CodeQL thiếu một cấu hình vì job theo ngôn ngữ bị skip trên PR
+- Nguyên nhân: `codeql.yml` chỉ chạy từng ngôn ngữ (`actions` / `javascript-typescript` / `rust`)
+  khi PR có sửa file của ngôn ngữ đó. Code scanning so PR với **mọi cấu hình (category) đang có
+  trên main** — main luôn có đủ 3 vì push lên main chạy hết. PR không sửa `.github/` thiếu
+  `/language:actions` → check "CodeQL" ra **neutral** ("1 configuration not found") → luật
+  code scanning trong ruleset không đánh giá được → PR `mergeable_state: blocked`, auto-merge
+  không bao giờ chạy; #204, #207, #208 đều phải merge tay bằng quyền owner.
+- Số lần thử: 1/5 (đối chiếu check run CodeQL neutral giống hệt nhau ở #204/#207/#208).
+- Kết quả: Đã fix — bỏ job `changes` và các `if:` lọc theo ngôn ngữ; cả 3 job phân tích chạy
+  trên mọi PR (vẫn giữ `paths-ignore` cho docs).
+- Bài học chung: khi code scanning là luật bắt buộc để merge, **đừng tối ưu bằng cách bỏ bớt
+  ngôn ngữ trên PR** — tập cấu hình của PR phải bằng tập trên nhánh đích. Một check "neutral"
+  của CodeQL trên PR là dấu hiệu sẽ bị chặn merge, không phải "bỏ qua được". (Còn để ý: PR chỉ
+  sửa tài liệu không kích hoạt workflow vì `paths-ignore`; nếu một PR như vậy cũng bị chặn thì
+  cần chạy CodeQL cả khi chỉ đổi docs.)
+
+## [2026-11-03] Time Tracker — nhắc việc chạy toàn app nhưng không được ghi task sau lưng tab đang mở
+- Nguyên nhân (thiết kế, bắt trước khi thành bug): `TaskReminders` mount ở `App.tsx` để nhắc
+  việc kêu dù đang ở tool nào, nên đọc task thẳng từ storage. Nút "Xong" trên thẻ nhắc nếu ghi
+  storage trực tiếp sẽ bị `ClockifyProvider` (nếu đang mount) ghi đè ở lần sửa kế tiếp:
+  `usePersistentState` giữ bản trong bộ nhớ và không đồng bộ giữa các instance.
+- Cách làm: `clockify/taskBus.ts` — provider đăng ký handler khi mount; runtime gọi
+  `completeTaskInSuite(id)`, chỉ tự ghi storage khi không có suite nào mount. Provider phát
+  `emitTasksChanged()` sau mỗi lần ghi để runtime đọc lại ngay (không chờ poll 30s). "Mở" từ
+  thẻ nhắc đi qua `requestOpen()` + `peekPendingOpen()` (đọc trong render không tiêu thụ, effect
+  mới `take`) vì StrictMode gọi initializer của `useState` hai lần.
+- Đồng thời: board Tasks dùng pointer events chứ không HTML5 drag (xem mục 2026-09-13 —
+  Tauri nuốt mọi drag HTML5 trong webview). Bản đầu viết bằng `draggable`/`onDrop`, test jsdom
+  xanh, sẽ hỏng trên app thật; sửa trước khi commit nhờ đọc log này.
+- Bài học chung: state bền mà hai nơi cùng giữ (một tool + một runtime nền) phải có đúng MỘT
+  người ghi; nơi còn lại chỉ đọc và nhờ người ghi qua một kênh nhỏ.
+
+## [2026-11-03] Shell — thanh tab workspace không cuộn, tab đang mở + nút "+" bị đẩy ra ngoài màn hình
+- Nguyên nhân: header web (`App.tsx`, nhánh `!showMergedTitlebar`) bọc `WorkspaceBar` trong
+  `div.flex.items-center` KHÔNG có `min-w-0`. Flex item mặc định `min-width: auto` nên không co
+  nhỏ hơn nội dung: danh sách tab (`overflow-x-auto`) rộng bằng toàn bộ tab (1442px trong cửa
+  sổ 1400px), không bao giờ cuộn, logic "cuộn tab đang mở vào tầm nhìn", fade hai mép và menu
+  "tất cả tab" không bao giờ kích hoạt; tổ tiên `overflow-hidden` cắt mất tab cuối, nút "+" và
+  nút trợ giúp. jsdom không layout nên test không thể bắt.
+- Cách fix: nhóm trái `min-w-0 flex-1`, nhóm phải `shrink-0`. Kiểm bằng Playwright: mở 11 tool,
+  đo `clientWidth` của tablist và từng tổ tiên.
+- Bài học chung: một `overflow-x-auto` chỉ cuộn khi MỌI tổ tiên flex giữa nó và phần tử có độ rộng
+  xác định đều có `min-w-0` (hoặc `overflow` khác `visible`). Khi thanh cuộn ngang "không chạy",
+  đi ngược cây đo `clientWidth` để tìm mắt xích đầu tiên rộng hơn cha.
+- Cùng đợt: tab workspace vẫn kéo-thả bằng HTML5 `draggable` (không chạy trong Tauri, xem
+  2026-09-13) → chuyển sang pointer events như Explorer/board Tasks.
+
+## [2026-11-03] Shell — giữ tool sống qua tab (ToolHost): bẫy listener toàn cục và URL của tool nền
+- Bối cảnh: trước đây mỗi lần điều hướng là unmount tool (ExperimentalGate và vài tool còn dựa
+  vào điều đó). Chuyển sang giữ mount các tab đang mở (ẩn bằng `hidden`) để làm việc song song.
+- Bẫy 1 — listener `window` của tool nền vẫn chạy: ⌘S của Text Editor đang ẩn sẽ lưu file khi
+  người dùng ở JSON; ⌘V quick-paste của mọi tool ẩn đều nhận paste. Fix: `ToolActivityContext`
+  + `useToolActiveRef()`; hook dùng chung (`useQuickPaste`, `useInputHistory`, `useImagePaste`,
+  `ToolHeaderActions`) tự kiểm; 6 tool có listener riêng thêm guard. `data-claims-shortcuts` của
+  API Client (đánh dấu bằng DOM) cũng chỉ bật khi active, nếu không ⌘1–9 chết ở mọi tool khác.
+- Bẫy 2 — `useSearchParams` của tool nền đọc URL của tool đang ở trước. Fix: mỗi tool render qua
+  `<Routes location={vịTríCuốiCủaNó}>`; về lại tool bằng đường dẫn trơn (sidebar) thì khôi phục
+  query cũ (`/base64` → `/base64?tab=jwt`).
+- Bẫy 3 — React không "dời" được một cây con giữa hai khung split mà không remount. Fix: mọi tool
+  là anh em trong MỘT hàng flex; vào khung trái/phải/ẩn chỉ đổi `order`/`flex-basis`/`hidden`.
+- Bài học chung: khi đổi một giả định vòng đời ("điều hướng = unmount"), grep mọi
+  `window.addEventListener`, `document.querySelector` và `useSearchParams` — đó là nơi code ngầm
+  dựa vào giả định cũ.
+
+## [2026-11-04] Responsive — breakpoint viewport sai khi tool nằm trong khung split view
+- Bối cảnh: yêu cầu "app và mọi tool phải responsive". Audit tự động (Playwright: mọi tool ×
+  1280/1024/800×600/640/390, đo phần tử vượt mép khung tool mà không nằm trong vùng cuộn ngang)
+  tìm ra: tab Encode·Hash·Encrypt tràn ở ≤1024, nút/thanh công cụ tràn ở 390, và nhiều tool hai
+  cột/sidebar cố định bị bóp méo (không tràn nên audit tràn không bắt — phải xem ảnh).
+- Bẫy: tool dùng `sm:/md:/lg:` (viewport). Từ khi có split view, một tool chỉ được nửa cửa sổ
+  nhưng breakpoint vẫn tính theo cửa sổ → bố cục "rộng" trong khung hẹp. Fix: `@container` trên
+  wrapper tool (ToolHost) + đổi 37 chỗ sang container variant (`sm→@lg`, `md→@2xl`, `lg→@4xl`,
+  `xl→@6xl`, trừ hao sidebar). Ngoại lệ: dialog/popover portal ra `body` không có container cha —
+  container variant ở đó KHÔNG BAO GIỜ khớp, nên giữ breakpoint viewport (PipelineTemplateBar).
+- Gốc rễ chung hơn: `SplitPane` tự xếp dọc khi hẹp, `Segmented` tự cuộn ngang, `SettingRow` tự xuống
+  dòng — sửa ở component dùng chung bao được nhiều tool một lúc hơn là vá từng tool.
+- Bài học: audit "tràn" chỉ bắt được một nửa; layout bị bóp (cột 120px chữ xuống từng từ) phải
+  nhìn ảnh. Ghép ảnh thành contact sheet (PIL) để duyệt 20+ tool một lượt.
