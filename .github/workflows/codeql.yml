@@ -65,9 +65,20 @@ jobs:
           build-mode: none
 
       - name: Perform CodeQL Analysis
+        id: analyze
         uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           category: '/language:actions'
+
+      - name: Print results (temporary)
+        if: always()
+        env:
+          SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          for f in "$SARIF_DIR"/*.sarif; do
+            echo "== $f"
+            jq -r '.runs[] | . as $r | .results[] | [ .ruleId, (.level // "warning"), (.locations[0].physicalLocation.artifactLocation.uri // "-"), ((.locations[0].physicalLocation.region.startLine // 0)|tostring), (.message.text | gsub("\n"; " ") | .[0:300]) ] | @tsv' "$f"
+          done
 
   analyze-js:
     name: Analyze (javascript-typescript)
@@ -86,9 +97,20 @@ jobs:
           build-mode: none
 
       - name: Perform CodeQL Analysis
+        id: analyze
         uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           category: '/language:javascript-typescript'
+
+      - name: Print results (temporary)
+        if: always()
+        env:
+          SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          for f in "$SARIF_DIR"/*.sarif; do
+            echo "== $f"
+            jq -r '.runs[] | . as $r | .results[] | [ .ruleId, (.level // "warning"), (.locations[0].physicalLocation.artifactLocation.uri // "-"), ((.locations[0].physicalLocation.region.startLine // 0)|tostring), (.message.text | gsub("\n"; " ") | .[0:300]) ] | @tsv' "$f"
+          done
 
   analyze-rust:
     name: Analyze (rust)
@@ -118,6 +140,17 @@ jobs:
           build-mode: none
 
       - name: Perform CodeQL Analysis
+        id: analyze
         uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           category: '/language:rust'
+
+      - name: Print results (temporary)
+        if: always()
+        env:
+          SARIF_DIR: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          for f in "$SARIF_DIR"/*.sarif; do
+            echo "== $f"
+            jq -r '.runs[] | . as $r | .results[] | [ .ruleId, (.level // "warning"), (.locations[0].physicalLocation.artifactLocation.uri // "-"), ((.locations[0].physicalLocation.region.startLine // 0)|tostring), (.message.text | gsub("\n"; " ") | .[0:300]) ] | @tsv' "$f"
+          done
