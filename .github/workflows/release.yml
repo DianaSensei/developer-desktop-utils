@@ -23,6 +23,12 @@ on:
         description: 'Release tag to create (e.g. v0.9.0)'
         required: true
         type: string
+      macos-runner:
+        description: 'macOS build runner: default = repo variable MACOS_RUNNER (hosted if unset)'
+        required: false
+        type: choice
+        default: default
+        options: [default, self-hosted, hosted]
 
 # Least privilege at the top level: only `publish` needs write scopes, and
 # only once `build`'s full matrix has already succeeded.
@@ -99,6 +105,14 @@ jobs:
           - platform: macos-latest      # ARM runner — native aarch64 build
             args: '--target aarch64-apple-darwin'
             rust-target: aarch64-apple-darwin
+            # 'self-hosted' targets a self-hosted macOS ARM64 runner (labels are
+            # ANDed, so it must carry all three); anything else uses GitHub's
+            # hosted runner. Picked by hand because `runs-on` has no fallback and
+            # a job with no live runner queues until cancelled (v1.10.1). Source:
+            # the dispatch input, else repo variable MACOS_RUNNER, else hosted.
+            # `platform` stays 'macos-latest' so cache keys and the
+            # bundle-macos-latest artifact name don't change.
+            runs-on: ${{ (inputs.macos-runner != 'default' && inputs.macos-runner || vars.MACOS_RUNNER) == 'self-hosted' && '["self-hosted","macOS","ARM64"]' || '["macos-latest"]' }}
           # windows-latest again: this job used to be pinned to windows-2022
           # because Server 2025 broke WiX v3's light.exe for the msi target. msi
           # is dropped now (see tauri.conf.json's bundle.targets — WiX v3 is
@@ -111,7 +125,7 @@ jobs:
             args: ''
             rust-target: ''
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runs-on && fromJSON(matrix.runs-on) || matrix.platform }}
     # Bundling + signing on three platforms. No release/tag work here — that's
     # all in `publish`, so this job needs no elevated permissions.
     timeout-minutes: 90
@@ -162,6 +176,35 @@ jobs:
           key: ${{ runner.os }}-tauri-bundler-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-tauri-bundler-
+
+      # AppImage bundling downloads three tools from GitHub release assets into
+      # ~/.cache/tauri on every run (tauri-bundler's linuxdeploy.rs). Those
+      # downloads intermittently time out; when the appimage plugin's does,
+      # tauri falls back to an older built-in plugin that then fails with
+      # "failed to run linuxdeploy" — v1.8.0's first two Linux builds died
+      # exactly like that. Fetch them first, with retries, under the names
+      # tauri looks for (it skips a download when the file exists; a wrong
+      # name would only mean tauri downloads it itself, as before).
+      - name: Pre-fetch AppImage bundler tools (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="${XDG_CACHE_HOME:-$HOME/.cache}/tauri"
+          mkdir -p "$dir"
+          fetch() {
+            local url="$1" name="$2"
+            local target="$dir/$name"
+            [ -s "$target" ] && { echo "have $name"; return; }
+            curl -fsSL --retry 6 --retry-delay 10 --retry-all-errors \
+              --connect-timeout 20 --max-time 300 -o "$target.part" "$url"
+            mv "$target.part" "$target"
+            chmod +x "$target"
+            echo "fetched $name ($(stat -c %s "$target") bytes)"
+          }
+          fetch https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64 AppRun-x86_64
+          fetch https://github.com/tauri-apps/binary-releases/releases/download/linuxdeploy-07333c6/linuxdeploy-x86_64.AppImage linuxdeploy-x86_64.AppImage
+          fetch https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage linuxdeploy-plugin-appimage.AppImage
 
       # Plain `tauri build` CLI, not tauri-action: tauri-action bundles
       # build+release+updater-manifest into one step, which is exactly the
@@ -305,6 +348,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Re-running this job after a later step failed would otherwise add a
+          # second draft with the same name (drafts have no git tag yet, so
+          # `gh release create` does not see the first one), and the steps
+          # below would upload to whichever `gh` finds. Remove leftover DRAFTS
+          # for this tag first; a published release is never touched (if one
+          # exists, `gh release create` below fails on the existing tag).
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"${RELEASE_TAG}\") | .id" |
+            while read -r id; do
+              echo "Removing leftover draft release ${id} for ${RELEASE_TAG}"
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+            done
           gh release create "${RELEASE_TAG}" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "DevTool ${RELEASE_TAG}" \
@@ -363,7 +418,44 @@ jobs:
           cat "$sums"
           gh release upload "${RELEASE_TAG}" "$sums" --clobber --repo "${GITHUB_REPOSITORY}"
 
-      - name: Generate SBOM
+      # The action downloads syft from GitHub release assets on every run, and
+      # those downloads intermittently time out (HTTP 504 — v1.8.0's release
+      # failed here twice in a row). Up to three attempts with a pause in
+      # between; only the last one can fail the job, so the "no release
+      # without an SBOM" guarantee below still holds.
+      - name: Generate SBOM (attempt 1)
+        id: sbom1
+        continue-on-error: true
+        uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
+        with:
+          path: .
+          format: spdx-json
+          output-file: devtool-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Wait before retrying the SBOM
+        if: steps.sbom1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Generate SBOM (attempt 2)
+        id: sbom2
+        if: steps.sbom1.outcome == 'failure'
+        continue-on-error: true
+        uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
+        with:
+          path: .
+          format: spdx-json
+          output-file: devtool-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Wait before the last SBOM attempt
+        if: steps.sbom2.outcome == 'failure'
+        run: sleep 90
+
+      - name: Generate SBOM (attempt 3)
+        if: steps.sbom2.outcome == 'failure'
         uses: anchore/sbom-action@3ad7283483fc7af8ff2b4ea19663c2d5ca935e26 # v0.24.2
         with:
           path: .
@@ -376,11 +468,16 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${RELEASE_TAG}" devtool-sbom.spdx.json --clobber --repo "${GITHUB_REPOSITORY}"
+        run: |
+          set -euo pipefail
+          # Whichever attempt succeeded wrote it; fail loudly if none did.
+          test -s devtool-sbom.spdx.json
+          gh release upload "${RELEASE_TAG}" devtool-sbom.spdx.json --clobber --repo "${GITHUB_REPOSITORY}"
 
       # The point of no return: every step above succeeded (a failure in any
-      # of them would have stopped this job before reaching here — no
-      # continue-on-error anywhere in this job), so this is the first and
+      # of them would have stopped this job before reaching here — the only
+      # continue-on-error steps are the first two SBOM attempts, and the third
+      # has none, so the SBOM still cannot be skipped), so this is the first and
       # only point where the release actually becomes visible to the in-app
       # updater. If this workflow run stops before this step for any reason,
       # what's left behind is a draft — not a broken published release.

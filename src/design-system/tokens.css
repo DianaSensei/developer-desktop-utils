@@ -29,6 +29,62 @@
     --sql-type: hsl(270 55% 45%);
     --js-property: hsl(32 90% 33%);
     --js-method: hsl(270 60% 52%);
+    /* Text Editor syntax palette: VS Code's Light+ / Dark+ themes, so files
+       look the way they do in VS Code. Used only by the Text Editor tool
+       (code-theme.ts `vscodeHighlight`); the small editors keep --sql-*. */
+    --vsc-comment: #008000;
+    --vsc-keyword: #0000ff;
+    --vsc-control: #af00db;
+    --vsc-string: #a31515;
+    --vsc-regexp: #811f3f;
+    --vsc-escape: #ee0000;
+    --vsc-number: #098658;
+    --vsc-function: #795e26;
+    --vsc-type: #267f99;
+    --vsc-variable: #001080;
+    --vsc-constant: #0070c1;
+    --vsc-tag: #800000;
+    --vsc-attribute: #e50000;
+    --vsc-punct-mute: #800000;
+    --vsc-heading: #800000;
+    --vsc-link: #0451a5;
+    --vsc-invalid: #cd3131;
+    --vsc-inserted: #098658;
+    --vsc-deleted: #a31515;
+    /* Bracket pair colorization (editorBracketHighlight.foreground1–3). */
+    --vsc-bracket-1: #0431fa;
+    --vsc-bracket-2: #319331;
+    --vsc-bracket-3: #7b3814;
+    /* Text Editor "IntelliJ" theme: JetBrains' New UI Light / Dark editor
+       schemes. Fewer, calmer hues than VS Code's: grey comments that recede,
+       plain identifiers, keywords in one warm color, function names italic. */
+    --ij-fg: #080808;
+    --ij-comment: #8c8c8c;
+    --ij-doc-comment: #8c8c8c;
+    --ij-keyword: #0033b3;
+    --ij-string: #067d17;
+    --ij-escape: #0037a6;
+    --ij-number: #1750eb;
+    --ij-function: #00627a;
+    --ij-property: #871094;
+    --ij-type: #000000;
+    --ij-annotation: #9e880d;
+    --ij-tag: #0033b3;
+    --ij-attribute: #174ad4;
+    --ij-link: #006dcc;
+    --ij-invalid: #f50000;
+    --ij-inserted: #067d17;
+    --ij-deleted: #c7222d;
+    --ij-hint-fg: #6c707e;
+    --ij-hint-bg: #ebecf0;
+    /* Find (⌘F) matches in every editor (code-find.ts): every match an
+       amber wash with a hairline, the current one a solid amber block with
+       a strong outline — readable over syntax colors and distinct from the
+       blue selection. */
+    --find-match-bg: hsl(32 100% 55% / 0.30);
+    --find-match-edge: hsl(30 90% 45% / 0.55);
+    --find-current-bg: hsl(42 100% 62%);
+    --find-current-edge: hsl(28 95% 38%);
     /* JSON tree view (JsonFormatter): strings, numbers and booleans reuse the
        SQL hues; only keys and null get their own. */
     --json-key: hsl(202 88% 35%);
@@ -69,6 +125,51 @@
     --sql-type: hsl(270 60% 72%);
     --js-property: hsl(32 90% 66%);
     --js-method: hsl(270 65% 75%);
+    --vsc-comment: #6a9955;
+    --vsc-keyword: #569cd6;
+    --vsc-control: #c586c0;
+    --vsc-string: #ce9178;
+    --vsc-regexp: #d16969;
+    --vsc-escape: #d7ba7d;
+    --vsc-number: #b5cea8;
+    --vsc-function: #dcdcaa;
+    --vsc-type: #4ec9b0;
+    --vsc-variable: #9cdcfe;
+    --vsc-constant: #4fc1ff;
+    --vsc-tag: #569cd6;
+    --vsc-attribute: #9cdcfe;
+    --vsc-punct-mute: #808080;
+    --vsc-heading: #569cd6;
+    --vsc-link: #4ec9b0;
+    --vsc-invalid: #f44747;
+    --vsc-inserted: #b5cea8;
+    --vsc-deleted: #ce9178;
+    --vsc-bracket-1: #ffd700;
+    --vsc-bracket-2: #da70d6;
+    --vsc-bracket-3: #179fff;
+    --ij-fg: #bcbec4;
+    --ij-comment: #7a7e85;
+    --ij-doc-comment: #5f826b;
+    --ij-keyword: #cf8e6d;
+    --ij-string: #6aab73;
+    --ij-escape: #cf8e6d;
+    --ij-number: #2aacb8;
+    --ij-function: #56a8f5;
+    --ij-property: #c77dbb;
+    --ij-type: #bcbec4;
+    --ij-annotation: #b3ae60;
+    --ij-tag: #d5b778;
+    --ij-attribute: #bababa;
+    --ij-link: #548af7;
+    --ij-invalid: #f75464;
+    --ij-inserted: #6aab73;
+    --ij-deleted: #f75464;
+    --ij-hint-fg: #8c8f96;
+    --ij-hint-bg: #2b2d30;
+    --find-match-bg: hsl(24 92% 50% / 0.33);
+    --find-match-edge: hsl(28 95% 58% / 0.55);
+    --find-current-bg: hsl(39 96% 32%);
+    --find-current-edge: hsl(44 100% 64%);
     --json-key: hsl(202 85% 68%);
     --json-null: hsl(350 75% 72%);
 

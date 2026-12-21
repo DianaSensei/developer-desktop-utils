@@ -12,8 +12,8 @@ const ANSI_C_ESCAPES: Record<string, string> = {
 
 // Shell-aware tokenizer: respects single/double quotes and backslash escapes,
 // and folds `\<newline>` line continuations.
-function tokenize(cmd: string): string[] {
-  const s = cmd.replace(/\\\r?\n/g, ' ');
+function tokenize(cmd: string, winCmd = false): string[] {
+  const s = winCmd ? cmd : cmd.replace(/\\\r?\n/g, ' ');
   const out: string[] = [];
   let cur = '';
   let quote: '"' | "'" | null = null;
@@ -21,10 +21,18 @@ function tokenize(cmd: string): string[] {
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quote) {
-      if (ch === quote) quote = null;
+      if (winCmd && quote === '"') {
+        // cmd.exe / MSVCRT rules: only `\"` escapes a quote, `""` is a literal
+        // quote, any other backslash is a plain character (Windows paths).
+        if (ch === '\\' && s[i + 1] === '"') cur += s[++i];
+        else if (ch === '"' && s[i + 1] === '"') cur += s[++i];
+        else if (ch === '"') quote = null;
+        else cur += ch;
+      } else if (ch === quote) quote = null;
       else if (quote === '"' && ch === '\\' && i + 1 < s.length) cur += s[++i];
       else cur += ch;
-    } else if (ch === '$' && s[i + 1] === "'") {
+    } else if (winCmd && ch === '\\') { cur += ch; started = true; }
+    else if (ch === '$' && s[i + 1] === "'") {
       // ANSI-C quoting, $'…'. Chrome and Edge DevTools switch "Copy as cURL
       // (bash)" into this form the moment the body contains a newline — so a
       // pretty-printed JSON payload arrives this way rather than in ordinary
@@ -77,7 +85,45 @@ const looksLikeUrl = (t: string): boolean => /^[a-z][a-z0-9+.-]*:\/\//i.test(t);
 // as garbage to it. A cmd-style paste is reliably identifiable by a `^` right
 // before a line break, which bash has no reason to ever produce there.
 export function looksLikeCmdFormat(input: string): boolean {
-  return /\^[ \t]*\r?\n/.test(input);
+  // `^` before a line break, a caret-escaped quote (`^"`), or the `More?`
+  // prompt cmd.exe prints for each continued line when a paste is copied from
+  // a terminal.
+  return /\^[ \t]*\r?\n/.test(input) || /\^"/.test(input) || /^More\?/m.test(input);
+}
+
+// Rewrites a Windows cmd.exe command (Chrome/Edge "Copy as cURL (cmd)") into
+// text `tokenize(…, true)` reads: `^` is cmd's escape character, so `^X` is
+// just X; `^` + newline is a line continuation outside quotes and a literal
+// newline inside them; `^\^"` is an escaped quote inside a quoted argument.
+export function cmdToPosix(input: string): string {
+  const s = input.replace(/^More\?[ \t]?/gm, '');
+  let out = '';
+  let inQuote = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"') { inQuote = !inQuote; out += ch; continue; }
+    if (ch !== '^') { out += ch; continue; }
+    const next = s[i + 1];
+    if (next === undefined) break;
+    if (next === '\r' || next === '\n') {
+      i += next === '\r' && s[i + 2] === '\n' ? 2 : 1;
+      // Chrome follows an in-body newline with a second raw newline; swallow it.
+      if (s[i + 1] === '\n') i++;
+      else if (s[i + 1] === '\r' && s[i + 2] === '\n') i += 2;
+      out += inQuote ? '\n' : ' ';
+    } else if (next === '\\' && s[i + 2] === '^' && s[i + 3] === '"') {
+      out += '\\"';
+      i += 3;
+    } else if (next === '"') {
+      inQuote = !inQuote;
+      out += '"';
+      i++;
+    } else {
+      out += next;
+      i++;
+    }
+  }
+  return out;
 }
 
 // Whether the parsed request carries a credential that's a snapshot of the
@@ -129,7 +175,8 @@ function splitAttached(tokens: string[]): string[] {
 }
 
 export function parseCurl(input: string): ApiRequest {
-  let tokens = tokenize(input.trim());
+  const winCmd = looksLikeCmdFormat(input);
+  let tokens = tokenize((winCmd ? cmdToPosix(input) : input).trim(), winCmd);
   if (tokens[0] === 'curl') tokens = tokens.slice(1);
   tokens = splitAttached(tokens);
 

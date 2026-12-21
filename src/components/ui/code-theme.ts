@@ -11,9 +11,10 @@
 import { EditorView } from '@codemirror/view';
 import { Compartment, Prec, type Extension } from '@codemirror/state';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { tags } from '@lezer/highlight';
+import { tags, tags as t } from '@lezer/highlight';
 import { useEffect, useRef } from 'react';
 import { useIsDark } from '@/hooks/useIsDark';
+import { findWidget } from './code-find';
 
 /** Code surfaces use the kit's `--mono` token, like `font-mono`. */
 export const CODE_FONT = 'var(--mono)';
@@ -83,6 +84,8 @@ export interface CodeThemeOptions {
   activeLine?: boolean;
   /** `false` drops the flex sizing, for a single-line field. Default true. */
   fill?: boolean;
+  /** Font stack. Default `var(--mono)` (the app's Code font setting). */
+  fontFamily?: string;
 }
 
 /**
@@ -99,6 +102,7 @@ export function resolveCodeThemeOptions(opts: CodeThemeOptions = {}) {
     gutter: opts.gutter ?? 'panel',
     activeLine: opts.activeLine ?? true,
     fill: opts.fill ?? true,
+    fontFamily: opts.fontFamily ?? CODE_FONT,
   } as const;
 }
 
@@ -108,9 +112,9 @@ export function resolveCodeThemeOptions(opts: CodeThemeOptions = {}) {
  * intentionally doesn't restate.
  */
 export function codeTheme(dark: boolean, opts: CodeThemeOptions = {}): Extension {
-  const { fontSize, paddingY, paddingX, gutter, activeLine, fill } = resolveCodeThemeOptions(opts);
+  const { fontSize, paddingY, paddingX, gutter, activeLine, fill, fontFamily } = resolveCodeThemeOptions(opts);
 
-  return EditorView.theme(
+  return [findWidget, EditorView.theme(
     {
       '&': {
         // flex:1 rather than height:100% — percentage heights don't resolve
@@ -118,7 +122,7 @@ export function codeTheme(dark: boolean, opts: CodeThemeOptions = {}): Extension
         // and content stack vertically instead of sitting side by side.
         ...(fill ? { flex: '1 1 0', minHeight: '0' } : {}),
         fontSize,
-        fontFamily: CODE_FONT,
+        fontFamily,
         backgroundColor: 'transparent',
         // Explicit line height (CodeMirror sets none, so it varied with the
         // fallback font); close to the app's `leading-relaxed`.
@@ -192,8 +196,6 @@ export function codeTheme(dark: boolean, opts: CodeThemeOptions = {}): Extension
         backgroundColor: 'hsl(var(--acc-c) / 0.2)',
       },
       '.cm-selectionMatch': { backgroundColor: 'hsl(var(--acc-c) / 0.12)' },
-      '.cm-searchMatch': { backgroundColor: 'hsl(var(--acc-c) / 0.18)' },
-      '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'hsl(var(--acc-c) / 0.32)' },
       '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
         backgroundColor: 'hsl(var(--acc-c) / 0.15)',
         outline: '1px solid hsl(var(--acc-c) / 0.35)',
@@ -211,7 +213,7 @@ export function codeTheme(dark: boolean, opts: CodeThemeOptions = {}): Extension
       '.cm-tooltip-autocomplete > ul > li': {
         // Same font size as the editor.
         padding: '4px 10px',
-        fontFamily: CODE_FONT,
+        fontFamily,
         fontSize,
         color: 'hsl(var(--fg-c))',
       },
@@ -222,7 +224,7 @@ export function codeTheme(dark: boolean, opts: CodeThemeOptions = {}): Extension
       '.cm-completionLabel': { color: 'inherit' },
       '.cm-completionDetail': { color: 'hsl(var(--fg-mute-c))' },
 
-      // Search / goto-line panel.
+      // Go-to-line and other bottom panels (Find has its own widget: code-find.ts).
       '.cm-panels': { backgroundColor: 'hsl(var(--card-c))', color: 'hsl(var(--fg-c))' },
       '.cm-panels.cm-panels-top': { borderBottom: '1px solid hsl(var(--line-c))' },
       '.cm-panels.cm-panels-bottom': { borderTop: '1px solid hsl(var(--line-c))' },
@@ -240,7 +242,88 @@ export function codeTheme(dark: boolean, opts: CodeThemeOptions = {}): Extension
       },
     },
     { dark },
-  );
+  )];
+}
+
+/**
+ * VS Code Light+ / Dark+ token colors for the Text Editor tool, where files
+ * should look the way they do in VS Code. Covers every tag the bundled
+ * grammars (@codemirror/language-data) emit — declarations vs control flow,
+ * types, functions, properties, constants, markup, tags/attributes, diff.
+ * Colors come from the `--vsc-*` tokens (tokens.css), so light/dark switch in
+ * CSS. Unstyled tags (operators, punctuation) inherit the editor foreground,
+ * as in VS Code.
+ */
+export const vscodeHighlight = HighlightStyle.define([
+  { tag: [t.comment, t.lineComment, t.blockComment, t.docComment, t.quote], color: 'var(--vsc-comment)' },
+  { tag: [t.keyword, t.definitionKeyword, t.modifier, t.operatorKeyword, t.self, t.bool, t.null, t.atom], color: 'var(--vsc-keyword)' },
+  { tag: [t.controlKeyword, t.moduleKeyword], color: 'var(--vsc-control)' },
+  { tag: [t.string, t.special(t.string), t.character, t.docString, t.attributeValue, t.monospace], color: 'var(--vsc-string)' },
+  { tag: t.regexp, color: 'var(--vsc-regexp)' },
+  { tag: t.escape, color: 'var(--vsc-escape)' },
+  { tag: [t.number, t.integer, t.float, t.unit], color: 'var(--vsc-number)' },
+  { tag: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName)), t.macroName], color: 'var(--vsc-function)' },
+  { tag: [t.typeName, t.className, t.namespace, t.definition(t.typeName), t.definition(t.className), t.standard(t.typeName)], color: 'var(--vsc-type)' },
+  { tag: [t.variableName, t.definition(t.variableName), t.propertyName, t.definition(t.propertyName), t.labelName, t.special(t.variableName)], color: 'var(--vsc-variable)' },
+  { tag: [t.constant(t.variableName), t.constant(t.propertyName), t.standard(t.variableName), t.color], color: 'var(--vsc-constant)' },
+  { tag: t.tagName, color: 'var(--vsc-tag)' },
+  { tag: t.angleBracket, color: 'var(--vsc-punct-mute)' },
+  { tag: t.attributeName, color: 'var(--vsc-attribute)' },
+  { tag: [t.meta, t.processingInstruction, t.documentMeta, t.annotation], color: 'var(--vsc-keyword)' },
+  { tag: [t.heading, t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], color: 'var(--vsc-heading)', fontWeight: '700' },
+  { tag: t.list, color: 'var(--vsc-keyword)' },
+  { tag: t.contentSeparator, color: 'var(--vsc-punct-mute)' },
+  { tag: [t.link, t.url], color: 'var(--vsc-link)', textDecoration: 'underline' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strong, fontWeight: '700' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: t.inserted, color: 'var(--vsc-inserted)' },
+  { tag: t.deleted, color: 'var(--vsc-deleted)' },
+  { tag: t.changed, color: 'var(--vsc-constant)' },
+  { tag: t.invalid, color: 'var(--vsc-invalid)' },
+]);
+
+/**
+ * JetBrains' New UI Light / Dark editor schemes (the Text Editor's default
+ * "IntelliJ" theme). Deliberately fewer hues than VS Code: identifiers,
+ * operators, punctuation and type names stay the plain foreground; comments
+ * are grey so they recede; keywords share one warm color. Colors come from the
+ * `--ij-*` tokens (tokens.css). SQL function calls and types are marked by
+ * the editor's SQL assist (they are plain identifiers in the grammar).
+ */
+export const intellijHighlight = HighlightStyle.define([
+  { tag: [t.comment, t.lineComment, t.blockComment, t.quote], color: 'var(--ij-comment)' },
+  { tag: t.docComment, color: 'var(--ij-doc-comment)', fontStyle: 'italic' },
+  {
+    tag: [t.keyword, t.definitionKeyword, t.modifier, t.operatorKeyword, t.controlKeyword, t.moduleKeyword,
+      t.self, t.bool, t.null, t.atom, t.standard(t.typeName)],
+    color: 'var(--ij-keyword)',
+  },
+  { tag: [t.string, t.special(t.string), t.character, t.docString, t.attributeValue, t.regexp, t.monospace], color: 'var(--ij-string)' },
+  { tag: t.escape, color: 'var(--ij-escape)' },
+  { tag: [t.number, t.integer, t.float, t.unit, t.color], color: 'var(--ij-number)' },
+  { tag: [t.function(t.definition(t.variableName)), t.function(t.variableName), t.function(t.propertyName), t.macroName], color: 'var(--ij-function)' },
+  { tag: [t.propertyName, t.definition(t.propertyName)], color: 'var(--ij-property)' },
+  { tag: [t.constant(t.variableName), t.constant(t.propertyName), t.standard(t.variableName)], color: 'var(--ij-property)', fontStyle: 'italic' },
+  { tag: [t.typeName, t.className, t.namespace, t.definition(t.typeName), t.definition(t.className)], color: 'var(--ij-type)' },
+  { tag: [t.tagName, t.angleBracket], color: 'var(--ij-tag)' },
+  { tag: t.attributeName, color: 'var(--ij-attribute)' },
+  { tag: [t.meta, t.processingInstruction, t.documentMeta, t.annotation], color: 'var(--ij-annotation)' },
+  { tag: [t.heading, t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], color: 'var(--ij-keyword)', fontWeight: '700' },
+  { tag: [t.list, t.contentSeparator], color: 'var(--ij-keyword)' },
+  { tag: [t.link, t.url], color: 'var(--ij-link)', textDecoration: 'underline' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strong, fontWeight: '700' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: t.inserted, color: 'var(--ij-inserted)' },
+  { tag: t.deleted, color: 'var(--ij-deleted)' },
+  { tag: t.changed, color: 'var(--ij-function)' },
+  { tag: t.invalid, color: 'var(--ij-invalid)' },
+]);
+
+/** The editor chrome plus the VS Code palette — the Text Editor's pair. */
+export function codeThemeWithVscodeHighlight(dark: boolean, opts?: CodeThemeOptions): Extension {
+  return [codeTheme(dark, opts), syntaxHighlighting(vscodeHighlight)];
 }
 
 /** `codeTheme` + the shared highlight style — the usual pair. */

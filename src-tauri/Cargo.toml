@@ -19,8 +19,13 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-process = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-http = "2"
+# 2.14.1 is the first 2.x on zip 9; earlier ones pull zip 4.x
+# (RUSTSEC-2026-0367 / 0368 / 0369), so don't let a resolve go below it.
+tauri-plugin-updater = "2.14.1"
+# `unsafe-headers`: without it the plugin silently drops Cookie, Origin,
+# Referer, Sec-* ... (the browser "forbidden header" list), so a request
+# copied from DevTools loses its session cookie and gets a 403 from the API.
+tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
 tauri-plugin-store = "2"
 tauri-plugin-window-state = "2"
 # Handles desktop-devtool-app://install links from the plugins page.
@@ -38,6 +43,8 @@ tokio = { version = "1", features = ["full"] }
 uuid = { version = "1", features = ["v4"] }
 chrono = "0.4"
 tauri-plugin-opener = "2.5.4"
+# Native OS notifications for Time Tracker reminders (sdk.notify).
+tauri-plugin-notification = "2"
 local-ip-address = "0.6"
 hostname = "0.4"
 netstat2 = "0.11"
@@ -46,19 +53,28 @@ axum = "0.8"
 # "sync" makes Engine Send + Sync so mockserver.rs can share one instance.
 rhai = { version = "1", features = ["sync"] }
 regex = "1"
+# Newline scanning for the Text Editor's large-file viewer (editor_view.rs);
+# already in the tree through regex.
+memchr = "2"
 base64 = "0.23"
 # MCP SDK, used only by the devtool-mcp-server bin. >=1.4 avoids
 # GHSA-89vp-x53w-74fx (HTTP transport only; this bin uses stdio).
-rmcp = { version = "3.3", features = ["transport-io"] }
+rmcp = { version = "3.9", features = ["transport-io"] }
 # Secret vault key storage (src/secrets_vault.rs). The macOS store must be
 # enabled explicitly, otherwise macOS falls back to the key file.
 keyring = { version = "4", features = ["apple-native-keyring-store"] }
 aes-gcm = "0.11"
 # OS randomness for vault keys and nonces.
 getrandom = { version = "0.4", features = ["std"] }
+# Moves a Claude Code config directory to the OS trash (claude_monitor.rs).
+trash = "5"
 # Artifact downloads (src/artifact_installer.rs), straight to disk. 0.12 is
 # the version tauri-plugin-http already pulls in.
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# The API Client's "Native" and "curl" engines (net_transport.rs) share this
+# crate: http2 (ALPN h2 like curl/browsers), gzip/brotli/deflate (decoded and
+# Accept-Encoding sent, like `curl --compressed`) and the OS certificate store
+# (so a corporate root CA works as it does for curl), on top of bundled roots.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "http2", "gzip", "brotli", "deflate"] }
 
 [dev-dependencies]
 # Streams a body without Content-Length in artifact_installer.rs tests.
@@ -67,6 +83,20 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+
+# The text editor's large-file viewer searches inside regex/memchr. Built
+# unoptimized (the dev default) a 300 MB scan takes 2–7 s instead of ~0.1 s,
+# so `tauri dev` gets these few crates optimized; they rarely recompile.
+[profile.dev.package.regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
 
 # Thin LTO with parallel codegen: much faster release builds for a small
 # size/performance cost.
