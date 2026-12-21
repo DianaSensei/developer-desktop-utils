@@ -1100,9 +1100,9 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
 
             {/* full breakdown of what the run measured */}
             {totalRun > 0 && (
-              <div className="flex shrink-0 items-start gap-3 border-b px-3 py-1.5 text-[11px] text-fg-mute">
-               <div className="flex min-w-0 flex-1 flex-wrap items-center justify-start gap-x-4 gap-y-1 text-left">
-                <span className="flex flex-wrap items-center gap-x-2">
+              <div className="flex shrink-0 items-center gap-3 border-b px-3 py-1.5 text-[11px] text-fg-mute">
+               <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-start gap-x-4 gap-y-1 text-left">
+                <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium text-fg/70">{t('status')}</span>
                   <StatusChips byStatus={stats.byStatus} samples={stats.statusSamples} onJump={jumpToStatus} />
                 </span>
@@ -1325,11 +1325,11 @@ function StatusChips({ byStatus, samples, onJump }: Readonly<{
             disabled={!jumpable}
             onClick={() => onJump?.(code, list)}
             title={jumpTitle(code, list)}
-            className={cn('-mx-0.5 rounded px-0.5 font-mono transition-colors',
+            className={cn('-mx-0.5 inline-flex items-baseline gap-1 rounded px-0.5 font-mono transition-colors',
               jumpable ? 'hover:bg-acc' : 'cursor-default')}
           >
             <span className={code === 'error' ? 'text-bad' : statusColor(Number(code))}>{code}</span>
-            <span className="text-fg-mute"> ×{count.toLocaleString()}</span>
+            <span className="text-fg-mute">×{count.toLocaleString()}</span>
           </button>
         );
       })}
