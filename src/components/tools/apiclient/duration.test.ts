@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatRate } from './duration';
+import { formatDuration, formatRate, runPace } from './duration';
 
 describe('formatDuration', () => {
   it.each([
@@ -52,5 +52,23 @@ describe('formatRate', () => {
   });
   it('states a slow run as the time one iteration takes', () => {
     expect(formatRate(2, 9_000, perIter, perSec)).toBe('4.50 s/iter'.replace(' s/iter', ' s') + '/iter');
+  });
+});
+
+describe('runPace', () => {
+  it('measures over whole cycles, not the half-done one', () => {
+    // 1 s per iteration; 3 cycles done at t=3 s, now t=3.5 s of 10.
+    const p = runPace(3, 3000, 3500, 10)!;
+    expect(p.perIterMs).toBe(1000);
+    expect(p.etaMs).toBe(6500); // 7 left * 1 s, minus the 0.5 s already into the current one
+  });
+
+  it('never goes negative when the current iteration overruns the pace', () => {
+    expect(runPace(1, 1000, 9000, 2)!.etaMs).toBe(0);
+  });
+
+  it('has no pace before one cycle has completed', () => {
+    expect(runPace(0, 0, 800, 10)).toBeNull();
+    expect(runPace(2, 0, 800, 10)).toBeNull();
   });
 });

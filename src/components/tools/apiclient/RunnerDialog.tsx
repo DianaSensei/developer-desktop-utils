@@ -53,7 +53,7 @@ import {
 } from './runnerStats';
 import { type RunReportHead, csvChunks, failureEntries, jsonReportChunks } from './runnerExport';
 import type { ApiRequest, Environment, HttpMethod, VarMap } from './types';
-import { formatDuration, formatRate } from './duration';
+import { formatDuration, formatRate, runPace } from './duration';
 import { t } from './i18n';
 
 interface Props {
@@ -157,6 +157,9 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   const iterStatsRef = useRef<Map<number, { ok: number; total: number }>>(new Map());
   const accRef = useRef<RunStatsAcc>(newAcc());
   const ranItersRef = useRef(0);
+  // Whole iteration cycles done when the current iteration started, and the
+  // run time at that moment. Feeds Rate / ETA (see runPace).
+  const paceRef = useRef<{ cycles: number; ms: number } | null>(null);
   // Status code → which of its sampled iterations the next click lands on.
   const statusCursorRef = useRef<Map<string, number>>(new Map());
   const [stats, setStats] = useState<RunStats>(() => toStats(newAcc()));
@@ -171,6 +174,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   const [resultView, setResultView] = useState<'sequence' | 'requests'>('sequence');
   const [viewIter, setViewIter] = useState(0);
   const [ranIters, setRanIters] = useState(0);
+  const [pace, setPace] = useState<{ cycles: number; ms: number } | null>(null);
   const [running, setRunning] = useState(false);
   const [filter, setFilter] = useState<ResultFilter>('all');
   const [elapsed, setElapsed] = useState(0);
@@ -193,6 +197,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     if (flushTimerRef.current) { clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
     setStats(toStats(accRef.current));
     setRanIters(ranItersRef.current);
+    setPace(paceRef.current);
     setTick((t) => t + 1);
   };
   const scheduleFlush = () => {
@@ -207,11 +212,11 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     // tick and, worse, keep the timer alive past the reset.
     if (flushTimerRef.current) { clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
     recordsRef.current = []; byIterRef.current = new Map(); iterStatsRef.current = new Map();
-    accRef.current = newAcc(); ranItersRef.current = 0;
+    accRef.current = newAcc(); ranItersRef.current = 0; paceRef.current = null;
     statusCursorRef.current = new Map();
     setStats(toStats(accRef.current)); setTick(0);
     setDetailKey(null); setCurrent(null); setResultView('sequence');
-    setViewIter(0); setRanIters(0); setElapsed(0); setFilter('all'); setCappedIters(new Set());
+    setViewIter(0); setRanIters(0); setPace(null); setElapsed(0); setFilter('all'); setCappedIters(new Set());
   };
 
   // Clicking a status code jumps to an iteration that produced it, cycling
@@ -395,6 +400,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
       for (let i = 0; i < iters; i++) {
         if (cancelledRef.current) break;
         startedIters = i + 1;
+        if (i > 0 && startedAtRef.current) paceRef.current = { cycles: i, ms: Date.now() - startedAtRef.current };
         // Follow the running iteration in the rail until the user picks one.
         if (followIterRef.current) setViewIter(i);
         const dataVars = dataRows ? dataRows[i] : undefined;
@@ -995,13 +1001,17 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                   {ranIters.toLocaleString()}/{iters.toLocaleString()}
                 </span>
                 {/* Not before a second has passed: one early iteration says nothing about the pace. */}
-                {running && ranIters > 0 && elapsed >= 1000 && (
-                  <span className="tabular-nums">
-                    <span className="font-medium text-fg/70">{t('runner.rate')}</span>{' '}
-                    {formatRate(ranIters, elapsed, (n) => t('runner.perIter', { n }), (n) => t('runner.perSec', { n }))}
-                    {ranIters < iters && t('runner.left', { t: formatDuration((iters - ranIters) * (elapsed / ranIters)) })}
-                  </span>
-                )}
+                {running && pace && elapsed >= 1000 && (() => {
+                  const p = runPace(pace.cycles, pace.ms, elapsed, iters);
+                  if (!p) return null;
+                  return (
+                    <span className="tabular-nums">
+                      <span className="font-medium text-fg/70">{t('runner.rate')}</span>{' '}
+                      {formatRate(1, p.perIterMs, (n) => t('runner.perIter', { n }), (n) => t('runner.perSec', { n }))}
+                      {t('runner.left', { t: formatDuration(p.etaMs) })}
+                    </span>
+                  );
+                })()}
                 <Segmented
                   value={resultView}
                   onValueChange={setResultView}

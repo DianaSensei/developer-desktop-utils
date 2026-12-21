@@ -6,6 +6,10 @@ the app.
 
 ## Unreleased
 
+### API Client: Runner speed and time left are more accurate
+
+- **Rate and "~ left" no longer drift by up to one iteration.** They are now measured over whole iterations (delay included) instead of counting the half-finished one, so a steady 1 s/iter run reads 1.0 s/iter rather than 1.2 s/iter.
+
 ### API Client: Runner delay now throttles every run
 
 - **The Delay setting also applies between iterations.** Before, it only paused between requests inside one iteration, so a single request looped many times was never slowed down. In a Parallel run, delay applies between iterations only.
