@@ -1587,13 +1587,14 @@ function RunTimeline({ segments, domain, t0, now, totalMs, records, waits, curre
           // Taller than the visible track so the hover target is easy to hit.
           className={cn('flex h-4 items-center', hover?.rec && 'cursor-pointer')}
         >
-          {/* Same height and radius as the progress bar above. */}
+          {/* Same height and radius as the progress bar above. Blocks are square so
+              neighbours join up cleanly; the track's overflow clip rounds the two ends. */}
           <div className="relative h-2 w-full overflow-hidden rounded-full bg-bg-2">
             {segments.map((g, i) => (
               <span
                 key={`${i}-${g.left.toFixed(2)}`}
                 data-seg={g.state}
-                className={cn('pointer-events-none absolute inset-y-0 rounded-full', TIMELINE_STATE_CLASS[g.state])}
+                className={cn('pointer-events-none absolute inset-y-0', TIMELINE_STATE_CLASS[g.state])}
                 style={{ left: `${g.left}%`, width: `${g.width}%` }}
               />
             ))}
