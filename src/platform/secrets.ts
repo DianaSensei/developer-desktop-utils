@@ -13,16 +13,19 @@ import { storageGet, storageRemove } from '@/lib/persistentStore';
  *   enforced only by sdk.ts: any webview code can call `secret_vault_*`
  *   directly. Without a keychain the key file lives in app data, which the
  *   webview's fs scope can read.
- * - On the web (`npm run dev`): `sessionStorage`, not `localStorage`, because
- *   the web build mirrors `localStorage` into the shared cache. Secrets last
- *   for the session only; the web build is for development.
+ * - On the web (`npm run dev`): an in-memory map. Not `localStorage`, which
+ *   the web build mirrors into the shared cache, and not `sessionStorage`,
+ *   which still writes the values in clear text where any script on the
+ *   origin can read them (CodeQL js/clear-text-storage-of-sensitive-data).
+ *   Secrets last until the page reloads; the web build is for development.
  *
  * Without a keychain the vault key falls back to a 0600 file; `vaultStatus()`
  * reports which mode is active so Settings can show it.
  */
 
 const LEGACY_STORE_FILE = 'secrets.json';
-const WEB_PREFIX = 'devtool-secret:';
+/** Web-build fallback vault; lives only as long as the page. */
+const webVault = new Map<string, string>();
 
 /** Where the key comes from; see `KeyMode` in secrets_vault.rs. */
 export type VaultKeyMode = 'keychain' | 'file';
@@ -47,14 +50,14 @@ export function vaultKey(pluginId: string, key: string): string {
 
 export async function secretGet(pluginId: string, key: string): Promise<string | null> {
   const k = vaultKey(pluginId, key);
-  if (!isTauri) return sessionStorage.getItem(WEB_PREFIX + k);
+  if (!isTauri) return webVault.get(k) ?? null;
   return (await call<string | null>('secret_vault_get', { key: k })) ?? null;
 }
 
 export async function secretSet(pluginId: string, key: string, value: string): Promise<void> {
   const k = vaultKey(pluginId, key);
   if (!isTauri) {
-    sessionStorage.setItem(WEB_PREFIX + k, value);
+    webVault.set(k, value);
     return;
   }
   await call<void>('secret_vault_set', { key: k, value });
@@ -63,7 +66,7 @@ export async function secretSet(pluginId: string, key: string, value: string): P
 export async function secretDelete(pluginId: string, key: string): Promise<void> {
   const k = vaultKey(pluginId, key);
   if (!isTauri) {
-    sessionStorage.removeItem(WEB_PREFIX + k);
+    webVault.delete(k);
     return;
   }
   await call<void>('secret_vault_delete', { key: k });
@@ -74,9 +77,7 @@ export async function secretKeys(pluginId: string): Promise<string[]> {
   const prefix = `${pluginId}/`;
   const all = isTauri
     ? await call<string[]>('secret_vault_keys')
-    : Object.keys(sessionStorage)
-        .filter((k) => k.startsWith(WEB_PREFIX))
-        .map((k) => k.slice(WEB_PREFIX.length));
+    : [...webVault.keys()];
   return all
     .filter((k) => k.startsWith(prefix))
     .map((k) => k.slice(prefix.length))
@@ -100,9 +101,7 @@ export async function flushSecrets(): Promise<void> {}
  *  `clearPersistentStore()`. */
 export async function clearSecrets(): Promise<void> {
   if (!isTauri) {
-    for (const k of Object.keys(sessionStorage)) {
-      if (k.startsWith(WEB_PREFIX)) sessionStorage.removeItem(k);
-    }
+    webVault.clear();
     return;
   }
   await call<void>('secret_vault_clear');
@@ -138,7 +137,7 @@ const MIGRATIONS: ReadonlyArray<{ from: string; pluginId: string; key: string }>
  * interrupted run resumes next time; no "migrated" flag is needed.
  */
 export async function migrateSecretsFromSharedStore(): Promise<string[]> {
-  // Not on the web: the web vault is sessionStorage, so "moving" would
+  // Not on the web: the web vault lives only in memory, so "moving" would
   // delete persistent data. It stays in place until the desktop app
   // migrates it.
   if (!isTauri) return [];
