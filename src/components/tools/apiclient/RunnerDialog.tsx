@@ -1163,7 +1163,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
             )}
 
             {/* Progress + timeline: one inset block, so neither bar touches the dialog edges. */}
-            <div className="shrink-0 space-y-1.5 border-b px-3 py-2 text-[10px] text-fg-mute">
+            <div className="shrink-0 space-y-1.5 border-b px-3 py-2 text-[11px] text-fg-mute">
               <div className="flex items-center gap-2">
                 <span className="w-16 shrink-0 font-medium uppercase tracking-wide">{t('runner.progress')}</span>
                 <div
@@ -1742,7 +1742,7 @@ function VirtualIterRail({ count, viewIter, onSelect, iterStats, dataRows, perIt
 // wherever the name happens to end.
 function ResultsColumns({ withIteration }: Readonly<{ withIteration?: boolean }>) {
   return (
-    <div className="flex shrink-0 items-center gap-2.5 border-b bg-bg-2/30 px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-fg-mute" aria-hidden="true">
+    <div className="flex shrink-0 items-center gap-2.5 border-b bg-bg-2/30 px-3 py-1 text-[11px] font-medium uppercase tracking-wide text-fg-mute" aria-hidden="true">
       <span className="w-5 shrink-0" />
       {withIteration && <span className="w-14 shrink-0">{t('runner.col.iter')}</span>}
       <span className="w-12 shrink-0">{t('runner.col.method')}</span>

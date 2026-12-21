@@ -474,10 +474,29 @@ export function doEncrypt(algo: CryptoJsAlgo, plaintext: string, key: string): s
   }
 }
 
+// crypto-js's own PKCS#7 unpad reads only the last byte and trims that many,
+// without checking the rest. A wrong key then "succeeds" whenever the garbage
+// happens to end in a small byte and decode as UTF-8 (about 1 in 300 tries),
+// so callers that treat an empty result as a wrong key pass garbage on. This
+// one checks every padding byte and throws on a mismatch; every caller already
+// reports a throw as a wrong key or bad ciphertext. Encryption is unchanged.
+const StrictPkcs7 = {
+  pad: CryptoJS.pad.Pkcs7.pad,
+  unpad(data: CryptoJS.lib.WordArray): void {
+    const byteAt = (i: number) => (data.words[i >>> 2] >>> (24 - (i % 4) * 8)) & 0xff;
+    const n = data.sigBytes > 0 ? byteAt(data.sigBytes - 1) : 0;
+    if (n < 1 || n > 16 || n > data.sigBytes) throw new Error('Bad padding');
+    for (let i = data.sigBytes - n; i < data.sigBytes; i++) {
+      if (byteAt(i) !== n) throw new Error('Bad padding');
+    }
+    data.sigBytes -= n;
+  },
+};
+
 export function doDecrypt(algo: CryptoJsAlgo, ciphertext: string, key: string): string {
   switch (algo) {
     case 'aes-cbc': {
-      const b = CryptoJS.AES.decrypt(ciphertext, key);
+      const b = CryptoJS.AES.decrypt(ciphertext, key, { padding: StrictPkcs7 });
       return b.toString(CryptoJS.enc.Utf8);
     }
     case 'aes-ctr': {
@@ -488,19 +507,19 @@ export function doDecrypt(algo: CryptoJsAlgo, ciphertext: string, key: string): 
       return b.toString(CryptoJS.enc.Utf8);
     }
     case 'aes-ecb': {
-      const b = CryptoJS.AES.decrypt(ciphertext, key, { mode: CryptoJS.mode.ECB });
+      const b = CryptoJS.AES.decrypt(ciphertext, key, { mode: CryptoJS.mode.ECB, padding: StrictPkcs7 });
       return b.toString(CryptoJS.enc.Utf8);
     }
     case 'aes-cfb': {
-      const b = CryptoJS.AES.decrypt(ciphertext, key, { mode: CryptoJS.mode.CFB });
+      const b = CryptoJS.AES.decrypt(ciphertext, key, { mode: CryptoJS.mode.CFB, padding: StrictPkcs7 });
       return b.toString(CryptoJS.enc.Utf8);
     }
     case 'aes-ofb': {
-      const b = CryptoJS.AES.decrypt(ciphertext, key, { mode: CryptoJS.mode.OFB });
+      const b = CryptoJS.AES.decrypt(ciphertext, key, { mode: CryptoJS.mode.OFB, padding: StrictPkcs7 });
       return b.toString(CryptoJS.enc.Utf8);
     }
     case 'tripledes': {
-      const b = CryptoJS.TripleDES.decrypt(ciphertext, key);
+      const b = CryptoJS.TripleDES.decrypt(ciphertext, key, { padding: StrictPkcs7 });
       return b.toString(CryptoJS.enc.Utf8);
     }
     case 'rabbit': {
