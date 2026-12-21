@@ -57,3 +57,15 @@ export function runPace(cycles: number, cycleMs: number, elapsedMs: number, tota
   const etaMs = Math.max(0, (totalIterations - cycles) * perIterMs - Math.max(0, elapsedMs - cycleMs));
   return { perIterMs, etaMs };
 }
+
+/**
+ * A min–max span without repeating the unit: "157–407 ms", "1.20–3.40 s".
+ * When the two ends land in different units (480 ms–1.20 s) both keep theirs.
+ */
+export function formatDurationRange(minMs: number, maxMs: number): string {
+  const a = formatDuration(minMs);
+  const b = formatDuration(maxMs);
+  const unit = (x: string) => x.replace(/^[\d.,]+/, '');
+  const ua = unit(a);
+  return ua && ua === unit(b) && /^[\d.,]+\s/.test(a) ? `${a.slice(0, a.length - ua.length).trimEnd()}–${b}` : `${a}–${b}`;
+}

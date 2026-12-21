@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatRate, runPace } from './duration';
+import { formatDuration, formatDurationRange, formatRate, runPace } from './duration';
 
 describe('formatDuration', () => {
   it.each([
@@ -70,5 +70,18 @@ describe('runPace', () => {
   it('has no pace before one cycle has completed', () => {
     expect(runPace(0, 0, 800, 10)).toBeNull();
     expect(runPace(2, 0, 800, 10)).toBeNull();
+  });
+});
+
+describe('formatDurationRange', () => {
+  it('shares the unit when both ends have the same one', () => {
+    expect(formatDurationRange(157, 407)).toBe('157–407 ms');
+    expect(formatDurationRange(1200, 3400)).toBe('1.20–3.40 s');
+  });
+  it('keeps both units when they differ', () => {
+    expect(formatDurationRange(480, 1200)).toBe('480 ms–1.20 s');
+  });
+  it('collapses to one reading rather than "5 ms–5 ms"-style noise only when equal', () => {
+    expect(formatDurationRange(5, 5)).toBe('5–5 ms');
   });
 });

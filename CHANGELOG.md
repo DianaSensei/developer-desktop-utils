@@ -6,6 +6,14 @@ the app.
 
 ## Unreleased
 
+### API Client: tidier Runner results
+
+- **Layout:** Export / Run again sit in the same row as the stats, the result lists have a Method / Request / Tests / Status / Time header with aligned columns, and Passed and Failed share one tile. Run time, Waiting and Data moved into the summary line.
+- **Response time is one reading:** the average, with the min–max spread beside it (`312 ms (155–435 ms)`); hover for Min / Avg / Max.
+- **Progress bars:** an overall bar with the percentage, plus a bar for the iteration that is running (in the iteration list and above its results).
+- **Fixed:** an iteration with several requests only listed the first one until you switched away and back.
+- **Timeline bar:** the run laid out along its own clock. Each request is a block at the moment and for the length it actually took (green passed, red failed, pulsing blue in flight), so the gaps between blocks are the Delay pauses. Click a block to jump to its iteration; very large runs are folded to a bounded number of blocks.
+
 ### API Client: "All" results in the Runner
 
 - **A new "All" view lists every request the run made, in order, across all iterations.** Each line shows its iteration (`#3`), method, name, tests, status and time. The All / Passed / Failed filter works here too, and it stays fast on runs with 100k iterations. Click a line to open its details.
