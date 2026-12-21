@@ -74,7 +74,7 @@ dùng" cho ba khuôn mẫu di trú đầy đủ.
 ## `sdk.secrets` — quyền `secrets`
 
 Bất đồng bộ, tách hẳn khỏi `sdk.storage` — kho riêng, mã hoá (AES-256-GCM,
-khoá trong keychain OS trên Tauri thật; `sessionStorage` trên bản web).
+khoá trong keychain OS trên Tauri thật; bộ nhớ trong trang trên bản web, mất khi tải lại).
 Dùng cho token, mật khẩu, seed TOTP — bất cứ thứ gì không nên nằm chung mặt
 phẳng khoá với cấu hình thường.
 

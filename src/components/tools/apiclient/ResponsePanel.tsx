@@ -37,6 +37,7 @@ import type { RequestPanelTab } from './RequestPanel';
 import { t as tr } from './i18n';
 import { commandOnly } from './sentCommand';
 import { formatDuration } from './duration';
+import { imageMimeOf, useBase64ImageUrl } from '@/lib/imageBlob';
 
 // Labels scriptPhases.ts attaches to a request's *own* scripts (as opposed to
 // an inherited collection/folder script, which has no single tab of its own
@@ -674,7 +675,7 @@ function ResponseBody({ response, kind, format, preview, text, plain, viewerRef 
       }
       return (
         <div className="min-h-0 flex-1 overflow-auto bg-sunk p-4">
-          <img src={`data:${response.contentType};base64,${b64}`} alt="Response" className="max-w-full" />
+          <Base64ImagePreview base64={b64} contentType={response.contentType} />
         </div>
       );
     }
@@ -786,6 +787,13 @@ function FormatDropdown({ format, onChange, preview, onPreview, kind }: {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Shows a response image from its bytes via a blob: URL, so neither the
+ *  server's Content-Type nor the body is ever written into the src. */
+function Base64ImagePreview({ base64, contentType }: { base64: string; contentType: string }) {
+  const { url } = useBase64ImageUrl(base64, imageMimeOf(contentType) ?? 'application/octet-stream');
+  return url ? <img key={url} src={url} alt="Response" className="max-w-full" /> : null;
 }
 
 // ─── encoders ─────────────────────────────────────────────────────────────────

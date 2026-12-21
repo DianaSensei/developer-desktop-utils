@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Upload, X, AlertCircle, ClipboardPaste } from 'lucide-react';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -6,6 +6,7 @@ import { Segmented } from '@/components/ui/segmented';
 import { DropZone } from '@/components/ui/drop-zone';
 import { useImagePaste } from '@/hooks/useImagePaste';
 import { copyImageToClipboard, readImageFromClipboard } from '@/lib/clipboard';
+import { base64ToBytes, dataUrlToImageBlob, useObjectUrl } from '@/lib/imageBlob';
 import { useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/EncodeHashEncrypt.messages';
@@ -19,22 +20,24 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(1024, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-// Only ever hand the browser a data: URL whose declared MIME type is an
-// image — a pasted `data:text/html,...` (or any other non-image type) must
-// not reach the DOM as an <img src>, even though <img> itself never executes
-// markup/script from its src (unlike innerHTML/srcDoc sinks).
-function normalizeBase64(raw: string): string | null {
+// Decodes pasted input into an image Blob; the <img> then gets a blob: URL
+// made from those bytes, never the pasted text itself. A data: URL must
+// declare an image MIME type (a pasted `data:text/html,...` is rejected);
+// bare base64 gets its type from the magic bytes.
+function decodeToImageBlob(raw: string): Blob | null {
   const s = raw.trim();
-  if (s.startsWith('data:')) return /^data:image\//i.test(s) ? s : null;
-  // Try to detect image type from base64 magic bytes
-  try {
-    const header = atob(s.slice(0, 16));
-    if (header.startsWith('\x89PNG')) return `data:image/png;base64,${s}`;
-    if (header.startsWith('\xFF\xD8')) return `data:image/jpeg;base64,${s}`;
-    if (header.startsWith('GIF')) return `data:image/gif;base64,${s}`;
-    if (header.startsWith('RIFF')) return `data:image/webp;base64,${s}`;
-  } catch { /* */ }
-  return `data:image/png;base64,${s}`;
+  if (s.startsWith('data:')) return dataUrlToImageBlob(s);
+  const bytes = base64ToBytes(s);
+  if (!bytes) return null;
+  return new Blob([bytes as BlobPart], { type: sniffImageMime(bytes) });
+}
+
+function sniffImageMime(b: Uint8Array): string {
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return 'image/webp';
+  return 'image/png';
 }
 
 export function ImageBase64Tool() {
@@ -104,7 +107,8 @@ export function ImageBase64Tool() {
 
   const base64Only = encodeDataUrl ? encodeDataUrl.split(',')[1] : '';
 
-  const decodeSrc = decodeInput.trim() ? normalizeBase64(decodeInput.trim()) : null;
+  const decodeBlob = useMemo(() => (decodeInput.trim() ? decodeToImageBlob(decodeInput) : null), [decodeInput]);
+  const decodeUrl = useObjectUrl(decodeBlob);
 
   return (
     <div className="h-full overflow-y-auto">
@@ -212,20 +216,21 @@ export function ImageBase64Tool() {
             </div>
 
             {/* Rendered image */}
-            {decodeSrc && (
+            {decodeBlob && (
               <div className="relative rounded-lg border bg-bg-2/20 p-3 flex items-center justify-center min-h-[160px]">
-                <img
-                  src={decodeSrc}
+                {decodeUrl && <img
+                  key={decodeUrl}
+                  src={decodeUrl}
                   alt="decoded"
                   className="max-h-64 max-w-full rounded object-contain"
                   onError={() => setDecodeError(true)}
                   onLoad={() => setDecodeError(false)}
-                />
+                />}
                 {!decodeError && (
                   <CopyButton
                     copyAction={async () => {
                       try {
-                        await copyImageToClipboard(decodeSrc);
+                        await copyImageToClipboard(decodeBlob);
                         return true;
                       } catch {
                         return false;
@@ -241,7 +246,7 @@ export function ImageBase64Tool() {
               </div>
             )}
 
-            {(decodeError || (decodeInput.trim() && decodeSrc == null)) && (
+            {(decodeError || (decodeInput.trim() && decodeBlob == null)) && (
               <div className="flex items-center gap-2 rounded-lg border border-bad/20 bg-bad/8 px-3 py-2">
                 <AlertCircle className="h-3.5 w-3.5 text-bad shrink-0" />
                 <p className="text-xs text-bad">{m('renderFailed')}</p>
