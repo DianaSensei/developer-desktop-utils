@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTimeline } from './runTimeline';
+import { buildTimeline, recordAt, waitAt } from './runTimeline';
 import type { RunRecord } from './runnerStats';
 
 const rec = (over: Partial<RunRecord>): RunRecord => ({
@@ -48,5 +48,80 @@ describe('buildTimeline', () => {
     expect(segs.length).toBeLessThanOrEqual(100);
     expect(segs.some((s) => s.state === 'bad')).toBe(true);
     expect(segs.every((s) => s.title === undefined)).toBe(true);
+  });
+
+  it('draws finished Delay pauses as wait segments, under the requests', () => {
+    const segs = buildTimeline(
+      [rec({ at: 1100, ms: 100 }), rec({ at: 1700, ms: 100 })], 1000, 1000,
+      { waits: [{ start: 1100, end: 1600 }] });
+    const wait = segs.find((s) => s.state === 'wait')!;
+    expect(wait.left).toBeCloseTo(10);
+    expect(wait.width).toBeCloseTo(50);
+    // Pauses come first in the list so the request blocks paint on top.
+    expect(segs[0].state).toBe('wait');
+  });
+
+  it('gives an instant failure a wider block than an instant success', () => {
+    const [ok] = buildTimeline([rec({ at: 1500, ms: 0 })], 1000, 1000);
+    const [bad] = buildTimeline([rec({ at: 1500, ms: 0, status: 0, error: 'x' })], 1000, 1000);
+    expect(bad.width).toBeGreaterThan(ok.width);
+  });
+
+  it('keeps pauses when folding, but a request in the same slice wins', () => {
+    // Requests fill the first half of the run; one pause sits in the quiet second half
+    // and another overlaps the requests, where the requests must win.
+    const records = Array.from({ length: 400 }, (_, i) => rec({ at: 1000 + (i + 1) * 10, ms: 5 }));
+    const segs = buildTimeline(records, 1000, 8000, { maxSegments: 100, waits: [{ start: 6000, end: 7500 }, { start: 1000, end: 5000 }] });
+    const waits = segs.filter((s) => s.state === 'wait');
+    expect(waits).toHaveLength(1);
+    expect(waits[0].left).toBeGreaterThan(50);
+  });
+
+  it('stops the in-flight block at "now" so the rest of an estimated run stays empty', () => {
+    // 4 s estimated run, 1 s elapsed: the live request started at 0.5 s.
+    const [live] = buildTimeline([], 1000, 4000, { liveSince: 1500, now: 2000 });
+    expect(live.left).toBeCloseTo(12.5);
+    expect(live.left + live.width).toBeCloseTo(25);
+  });
+
+  it('never draws a request that has not finished', () => {
+    // Only finished records are passed in; nothing is pre-filled for the ones still to come.
+    expect(buildTimeline([], 1000, 4000)).toEqual([]);
+  });
+});
+
+describe('recordAt', () => {
+  const recs = [
+    rec({ key: 'a', at: 1100, ms: 100 }),   // 1000..1100
+    rec({ key: 'b', at: 1700, ms: 200 }),   // 1500..1700
+    rec({ key: 'c', at: 2300, ms: 100 }),   // 2200..2300
+  ];
+
+  it('finds the request running at a moment', () => {
+    expect(recordAt(recs, 1050, 0)?.key).toBe('a');
+    expect(recordAt(recs, 1600, 0)?.key).toBe('b');
+    expect(recordAt(recs, 2250, 0)?.key).toBe('c');
+  });
+
+  it('returns nothing for a gap between requests', () => {
+    expect(recordAt(recs, 1300, 0)).toBeNull();
+    expect(recordAt(recs, 5000, 0)).toBeNull();
+  });
+
+  it('lets a small tolerance catch an instant request', () => {
+    const instant = [rec({ key: 'x', at: 1500, ms: 0 })];
+    expect(recordAt(instant, 1502, 0)).toBeNull();
+    expect(recordAt(instant, 1502, 5)?.key).toBe('x');
+  });
+});
+
+describe('waitAt', () => {
+  const waits = [{ start: 1100, end: 1500 }, { start: 1700, end: 2200 }];
+  it('is true only inside a pause', () => {
+    expect(waitAt(waits, 1300)).toBe(true);
+    expect(waitAt(waits, 2000)).toBe(true);
+    expect(waitAt(waits, 1600)).toBe(false);
+    expect(waitAt(waits, 900)).toBe(false);
+    expect(waitAt(waits, 3000)).toBe(false);
   });
 });

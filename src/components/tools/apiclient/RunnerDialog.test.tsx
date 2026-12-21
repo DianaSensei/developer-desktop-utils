@@ -200,6 +200,29 @@ describe('RunnerDialog run loop', () => {
     expect(blocks).toEqual(['ok', 'bad']);
   });
 
+  it('timeline: hover names the request running at that moment, click narrows the list to it', async () => {
+    const runRequest = vi.fn(async () => { await new Promise((r) => setTimeout(r, 150)); return execOk(200, 150); });
+    setup(runRequest);
+    clickRun();
+    await waitFor(() => expect(statValue('Requests')).toBe('2'), { timeout: 3000 });
+
+    const bar = screen.getByRole('img', { name: /Run timeline/ });
+    bar.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 16, width: 1000, height: 16, x: 0, y: 0, toJSON: () => ({}) });
+    const at = (x: number) => fireEvent(bar, new MouseEvent('pointermove', { clientX: x, bubbles: true }));
+
+    at(250); // first half of the run: Login
+    expect(within(screen.getByRole('tooltip')).getByText(/POST Login/)).toBeTruthy();
+    at(750); // second half: Get user
+    expect(within(screen.getByRole('tooltip')).getByText(/GET Get user/)).toBeTruthy();
+
+    fireEvent.click(bar);
+    const chip = screen.getByRole('button', { name: /Get user · #1/ });
+    expect(screen.queryByText('Login')).toBeNull();
+
+    fireEvent.click(chip);
+    expect(screen.getAllByText('Login').length).toBeGreaterThan(0);
+  });
+
   it('"All" lists every execution across iterations in order, and filters', async () => {
     let n = 0;
     const runRequest = vi.fn(async () => execOk(++n === 3 ? 500 : 200));

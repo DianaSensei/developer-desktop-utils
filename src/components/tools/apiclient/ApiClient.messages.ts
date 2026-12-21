@@ -114,7 +114,11 @@ export default defineMessages({
   'runner.respShort': { vi: 'Avg resp', en: 'Avg resp' },
   'runner.timeline': { vi: 'Timeline', en: 'Timeline' },
   'runner.timelineLabel': { vi: 'Run timeline: {{n}} requests over {{t}}', en: 'Run timeline: {{n}} requests over {{t}}' },
-  'runner.progress': { vi: 'Run progress', en: 'Run progress' },
+  'runner.tlWait': { vi: 'Delay pause', en: 'Delay pause' },
+  'runner.tlRunning': { vi: 'Running', en: 'Running' },
+  'runner.tlClick': { vi: 'Click to show it', en: 'Click to show it' },
+  'runner.clearFocus': { vi: 'Show all requests again', en: 'Show all requests again' },
+  'runner.progress': { vi: 'Progress', en: 'Progress' },
   'runner.byRequest': { vi: 'By request', en: 'By request' },
   // Lower case: the filter button capitalises the first letter via CSS.
   'runner.filter.all': { vi: 'all', en: 'all' },

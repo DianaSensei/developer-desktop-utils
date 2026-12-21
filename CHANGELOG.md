@@ -12,7 +12,7 @@ the app.
 - **Response time is one reading:** the average, with the min–max spread beside it (`312 ms (155–435 ms)`); hover for Min / Avg / Max.
 - **Progress bars:** an overall bar with the percentage, plus a bar for the iteration that is running (in the iteration list and above its results).
 - **Fixed:** an iteration with several requests only listed the first one until you switched away and back.
-- **Timeline bar:** the run laid out along its own clock. Each request is a block at the moment and for the length it actually took (green passed, red failed, pulsing blue in flight), so the gaps between blocks are the Delay pauses. Click a block to jump to its iteration; very large runs are folded to a bounded number of blocks.
+- **Timeline bar:** the run laid out along its own clock. It fills from the left as the run goes; each finished request is a block at the moment and for the length it actually took (green passed, red failed, pulsing blue in flight) and Delay pauses are faint hatched grey. Hover anywhere to see what was running at that moment; click a request to narrow the list below to exactly it (clear it with the chip). Very large runs are folded to a bounded number of blocks.
 
 ### API Client: "All" results in the Runner
 
