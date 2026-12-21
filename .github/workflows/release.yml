@@ -23,6 +23,12 @@ on:
         description: 'Release tag to create (e.g. v0.9.0)'
         required: true
         type: string
+      macos-runner:
+        description: 'macOS build runner: default = repo variable MACOS_RUNNER (hosted if unset)'
+        required: false
+        type: choice
+        default: default
+        options: [default, self-hosted, hosted]
 
 # Least privilege at the top level: only `publish` needs write scopes, and
 # only once `build`'s full matrix has already succeeded.
@@ -99,6 +105,14 @@ jobs:
           - platform: macos-latest      # ARM runner — native aarch64 build
             args: '--target aarch64-apple-darwin'
             rust-target: aarch64-apple-darwin
+            # 'self-hosted' targets a self-hosted macOS ARM64 runner (labels are
+            # ANDed, so it must carry all three); anything else uses GitHub's
+            # hosted runner. Picked by hand because `runs-on` has no fallback and
+            # a job with no live runner queues until cancelled (v1.10.1). Source:
+            # the dispatch input, else repo variable MACOS_RUNNER, else hosted.
+            # `platform` stays 'macos-latest' so cache keys and the
+            # bundle-macos-latest artifact name don't change.
+            runs-on: ${{ (inputs.macos-runner != 'default' && inputs.macos-runner || vars.MACOS_RUNNER) == 'self-hosted' && '["self-hosted","macOS","ARM64"]' || '["macos-latest"]' }}
           # windows-latest again: this job used to be pinned to windows-2022
           # because Server 2025 broke WiX v3's light.exe for the msi target. msi
           # is dropped now (see tauri.conf.json's bundle.targets — WiX v3 is
@@ -111,7 +125,7 @@ jobs:
             args: ''
             rust-target: ''
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runs-on && fromJSON(matrix.runs-on) || matrix.platform }}
     # Bundling + signing on three platforms. No release/tag work here — that's
     # all in `publish`, so this job needs no elevated permissions.
     timeout-minutes: 90
