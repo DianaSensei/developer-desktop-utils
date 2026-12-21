@@ -842,10 +842,10 @@ Builds on: `macos-latest` (Apple Silicon), `windows-latest`, `ubuntu-22.04`.
 - `TAURI_SIGNING_PRIVATE_KEY` — from `npm run tauri signer generate`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 
-**macOS runner**: the `pick-macos-runner` job uses an idle self-hosted runner labelled
-`macOS` + `ARM64` when one is online, otherwise GitHub's `macos-latest`. It needs the
-`RUNNER_ADMIN_TOKEN` secret (fine-grained PAT, "Administration: read" on this repo);
-without it, macOS always uses `macos-latest`.
+**macOS runner**: hosted `macos-latest` by default. To build on a self-hosted macOS runner
+(needs labels `self-hosted`, `macOS`, `ARM64`), set repo variable `MACOS_RUNNER=self-hosted`, or
+pick `self-hosted` in the `macos-runner` input of a manual run. There is no automatic fallback:
+if the runner is offline the job queues until cancelled, so switch back to `hosted` then.
 
 ### Trigger a release
 ```bash
