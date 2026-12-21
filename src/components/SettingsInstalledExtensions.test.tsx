@@ -322,12 +322,17 @@ describe('SettingsInstalledExtensions — plugin + sidecar riêng LIÊN QUAN đ�
 describe('SettingsInstalledExtensions — update goes through the preview', () => {
   it('shows added permissions and hosts, and installs only after Install, with the previewed manifest', async () => {
     const remote = pluginManifestRaw({ version: '1.1.0', permissions: ['secrets', 'http'], hosts: ['*'] });
+    // ExtensionUpdateProvider runs its own update check on mount. Serve the
+    // installed version until that check is done, so it finds nothing and
+    // cannot swap the "Check for update" button for "Update" before the
+    // manual check below (it won that race once dependencies got faster).
+    let served = pluginManifestRaw();
     invokeMock.mockImplementation((command: string) => {
       switch (command) {
         case 'artifact_installer_list':
           return Promise.resolve([installedPluginRaw()]);
         case 'artifact_installer_fetch_manifest':
-          return Promise.resolve(remote);
+          return Promise.resolve(served);
         case 'artifact_installer_install':
           return Promise.resolve(installedPluginRaw({ manifest: remote }));
         default:
@@ -337,6 +342,11 @@ describe('SettingsInstalledExtensions — update goes through the preview', () =
     await renderInTauri();
     await settle();
     await waitFor(() => expect(screen.getByText('Demo')).toBeTruthy());
+    await waitFor(() =>
+      expect(invokeMock.mock.calls.some(([command]) => command === 'artifact_installer_fetch_manifest')).toBe(true),
+    );
+    await settle();
+    served = remote;
 
     fireEvent.click(screen.getByRole('button', { name: /Check for update|Kiểm bản mới/ }));
     const update = await screen.findByRole('button', { name: /^Update$|^Cập nhật$/ });
