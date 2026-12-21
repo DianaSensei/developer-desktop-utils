@@ -174,6 +174,11 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   const [resultView, setResultView] = useState<'sequence' | 'requests'>('sequence');
   const [viewIter, setViewIter] = useState(0);
   const [ranIters, setRanIters] = useState(0);
+  // Time spent in the Delay pause, kept apart from request work: the pause is
+  // neither a request in flight nor part of any request's timing.
+  const [waiting, setWaiting] = useState<{ iter: number; start: number; ms: number; between: 'requests' | 'iterations' } | null>(null);
+  const [waited, setWaited] = useState(0);
+  const waitedRef = useRef(0);
   const [pace, setPace] = useState<{ cycles: number; ms: number } | null>(null);
   const [running, setRunning] = useState(false);
   const [filter, setFilter] = useState<ResultFilter>('all');
@@ -216,7 +221,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     statusCursorRef.current = new Map();
     setStats(toStats(accRef.current)); setTick(0);
     setDetailKey(null); setCurrent(null); setResultView('sequence');
-    setViewIter(0); setRanIters(0); setPace(null); setElapsed(0); setFilter('all'); setCappedIters(new Set());
+    setViewIter(0); setRanIters(0); setPace(null); setWaiting(null); setWaited(0); waitedRef.current = 0; setElapsed(0); setFilter('all'); setCappedIters(new Set());
   };
 
   // Clicking a status code jumps to an iteration that produced it, cycling
@@ -383,6 +388,21 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     return record;
   };
 
+  // The Delay pause. Records its real length (Stop cuts it short) and exposes
+  // it as `waiting` so the UI can say "waiting" instead of showing a request.
+  const pause = async (iter: number, between: 'requests' | 'iterations') => {
+    const start = Date.now();
+    setCurrent(null);
+    setWaiting({ iter, start, ms: delayMs, between });
+    try {
+      await sleep(delayMs, abortRef.current?.signal);
+    } finally {
+      waitedRef.current += Date.now() - start;
+      setWaited(waitedRef.current);
+      setWaiting(null);
+    }
+  };
+
   const run = async () => {
     cancelledRef.current = false;
     abortRef.current?.abort();
@@ -408,19 +428,21 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         if (parallel) {
           // Flow control has no meaning when everything starts at once.
           await Promise.all(plan.map((req, step) => runOne(req, i, step, dataVars, names)));
+          setCurrent(null);
         } else {
           let index: number | null = 0;
           let step = 0;
           while (index !== null && step < MAX_STEPS_PER_ITERATION) {
             if (cancelledRef.current) break;
             const record = await runOne(plan[index], i, step, dataVars, names);
+            setCurrent(null);
             if (!record) break;
             step += 1;
 
             if (stopOnFailure && !isOk(record)) { cancelledRef.current = true; break; }
 
             index = nextStepIndex(index, record.jump, names);
-            if (index !== null && delayMs > 0) await sleep(delayMs, abortRef.current?.signal);
+            if (index !== null && delayMs > 0) await pause(i, 'requests');
           }
           if (step >= MAX_STEPS_PER_ITERATION) capped.add(i);
         }
@@ -434,11 +456,12 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         // The delay also separates iterations (and applies to parallel runs),
         // otherwise a 1-request collection looped N times is never throttled.
         if (delayMs > 0 && i < iters - 1 && !cancelledRef.current) {
-          await sleep(delayMs, abortRef.current?.signal);
+          await pause(i, 'iterations');
         }
       }
     } finally {
       setCurrent(null);
+      setWaiting(null);
       setRunning(false);
       setCappedIters(capped);
       ranItersRef.current = startedIters;
@@ -924,6 +947,13 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
               />
               <RunStat label={t('runner.assertions')} value={`${assertPass}/${assertTotal}`} tone={assertTotal && assertPass < assertTotal ? 'danger' : assertTotal ? 'success' : 'muted'} />
               <RunStat label={t('runner.duration')} value={formatDuration(elapsed)} icon={<Clock className="h-3 w-3" />} />
+              {(waited > 0 || waiting) && (
+                <RunStat
+                  label={t('runner.waited')}
+                  value={formatDuration(waited + (waiting ? Date.now() - waiting.start : 0))}
+                  tone="muted"
+                />
+              )}
               <RunStat label={t('runner.avgTime')} value={stats.total ? formatDuration(stats.avgMs) : '—'} />
               <RunStat label={t('runner.data')} value={formatBytes(stats.totalBytes)} />
               <div className="ml-auto flex items-center gap-2">
@@ -1089,6 +1119,16 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                           <span className="w-5 shrink-0"><Spinner size="sm" className="text-fg-mute" /></span>
                           <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(current.method))}>{current.method}</span>
                           <span className="min-w-0 flex-1 truncate font-medium text-fg-mute">{current.name}</span>
+                        </div>
+                      )}
+                      {running && waiting && waiting.iter === viewIter && (
+                        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-xs text-fg-mute" role="status">
+                          <span className="w-5 shrink-0"><Clock className="h-3.5 w-3.5" /></span>
+                          <span className="min-w-0 flex-1 truncate italic">
+                            {t(waiting.between === 'iterations' ? 'runner.waitingIteration' : 'runner.waitingRequest', {
+                              t: formatDuration(Math.max(0, waiting.start + waiting.ms - Date.now())),
+                            })}
+                          </span>
                         </div>
                       )}
                       {iterRecords.length === 0 && !running && (

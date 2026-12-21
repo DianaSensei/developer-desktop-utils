@@ -262,6 +262,35 @@ describe('RunnerDialog delay', () => {
     expect(Date.now() - t0).toBeLessThan(400);
   });
 
+  it('shows "waiting" during the pause, not the finished request as still running', async () => {
+    const runRequest = vi.fn(async () => execOk(200));
+    setup(runRequest);
+    setField('runner-delay', '600');
+    clickRun();
+
+    await screen.findByText(/Waiting .* before the next request/);
+    // The first request is done: it appears once (its result row), with no
+    // second "in flight" row for it.
+    expect(runRequest).toHaveBeenCalledTimes(1);
+    // Results publish on a short throttle, so wait for the row (still inside the pause).
+    await waitFor(() => expect(screen.getAllByText('Login')).toHaveLength(1));
+    expect(screen.getByText(/Waiting .* before the next request/)).toBeTruthy();
+
+    // Once the pause is over the second request runs and the pause row goes.
+    await waitFor(() => expect(runRequest).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await waitFor(() => expect(screen.queryByText(/Waiting .* before/)).toBeNull());
+  });
+
+  it('reports the time spent waiting as its own stat', async () => {
+    setup(vi.fn(async () => execOk(200)));
+    setField('runner-delay', '150');
+    clickRun();
+    await waitFor(() => expect(statValue('Waiting (delay)')).not.toBe(''), { timeout: 3000 });
+    await waitFor(() => expect(statValue('Requests')).toBe('2'), { timeout: 3000 });
+    // 1 pause of 150 ms between the two requests: shown as ms, not folded into a request.
+    expect(statValue('Waiting (delay)')).toMatch(/^1[5-9]\d ms$|^[2-9]\d\d ms$/);
+  });
+
   it('Stop interrupts a long delay immediately', async () => {
     const runRequest = vi.fn(async () => execOk(200));
     setup(runRequest);

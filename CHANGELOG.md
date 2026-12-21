@@ -6,6 +6,11 @@ the app.
 
 ## Unreleased
 
+### API Client: Runner shows when it is waiting on the Delay
+
+- **The pause between requests is no longer shown as a request still running.** While the Delay counts down, the Runner now shows "Waiting 1.2 s before the next request / iteration" instead of the spinner on the request that already finished.
+- **Time spent waiting has its own "Waiting (delay)" total**, so it can be told apart from the time the requests took.
+
 ### API Client: Runner speed and time left are more accurate
 
 - **Rate and "~ left" no longer drift by up to one iteration.** They are now measured over whole iterations (delay included) instead of counting the half-finished one, so a steady 1 s/iter run reads 1.0 s/iter rather than 1.2 s/iter.
