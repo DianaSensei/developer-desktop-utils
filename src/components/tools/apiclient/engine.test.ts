@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { executeRequest } from './engine';
+import { generateCode } from './codegen';
+import { executeRequest, prepareRequest } from './engine';
+import { withTransportDefaults } from './request';
 import { __setSandboxWorkerFactory } from './scriptHost';
 import { runPhase, type PhaseInput, type PhaseOutput } from './scriptPhases';
 import { newRequest, type ApiRequest, type Environment } from './types';
@@ -258,6 +260,53 @@ describe('executeRequest — request mutation from scripts', () => {
   });
 });
 
+describe('prepareRequest — the step Send and Generate Code share', () => {
+  it('resolves inherited auth and applies pre-request script changes and variables', async () => {
+    const request = req({
+      url: '{{base}}/me',
+      script: { req: "req.setHeader('X-Trace', '{{trace}}'); dt.setEnvVar('trace', 'abc');", res: '' },
+    });
+    request.auth = { ...request.auth, type: 'inherit' };
+    const parentAuth = { ...request.auth, type: 'bearer' as const, token: '{{vault.token}}' };
+    const p = await prepareRequest(
+      request, env({ base: 'https://api.test', trace: 'old' }, 'c1'), null, undefined,
+      { pre: [], post: [], auth: parentAuth, headers: [] }, {}, undefined, { 'vault.token': 's3cret' },
+    );
+    expect(p.errors).toEqual([]);
+    expect(p.request.auth.type).toBe('bearer');
+    expect(p.vars.trace).toBe('abc');
+
+    const code = generateCode(p.request, p.vars, 'Shell', 'curl', true, p.inheritedHeaders);
+    expect(code).toContain("--url 'https://api.test/me'");
+    expect(code).toContain("--header 'X-Trace: abc'");
+    expect(code).toContain("--header 'Authorization: Bearer s3cret'");
+  });
+
+  it('builds the same URL and headers Send transmits', async () => {
+    const spy = stubJson('{}');
+    const request = req({
+      method: 'POST',
+      url: '{{base}}/items',
+      headers: [{ id: 'h1', key: 'X-Id', value: '{{id}}', enabled: true }],
+      script: { req: "dt.setEnvVar('id', '42');", res: '' },
+    });
+    const environment = env({ base: 'https://api.test' }, 'c1');
+    await executeRequest(request, environment, null);
+    const [url, init] = spy.mock.calls[0] as unknown as [string, RequestInit];
+
+    const p = await prepareRequest(request, environment, null);
+    const code = generateCode(p.request, p.vars, 'Shell', 'curl', true, p.inheritedHeaders);
+    expect(code).toContain(`--url '${url}'`);
+    // Origin/User-Agent defaults are transport details (see withTransportDefaults),
+    // not part of the request a snippet should show.
+    const transport = withTransportDefaults({});
+    for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+      if (transport[k] === v) continue;
+      expect(code).toContain(`--header '${k}: ${v}'`);
+    }
+  });
+});
+
 describe('executeRequest — script sandbox', () => {
   // A worker that never answers, to exercise the timeout path end to end.
   class SilentWorker {
@@ -330,5 +379,61 @@ describe('executeRequest — flow control', () => {
     stubJson('{}');
     const r = await executeRequest(req({ tests: 'test("t", () => expect(1).to.equal(1));' }), null, null);
     expect(r.nextRequest).toBeUndefined();
+  });
+});
+
+describe('executeRequest — the command printed to the Console', () => {
+  const commandLogs = (r: Awaited<ReturnType<typeof executeRequest>>) => r.logs.filter((l) => l.kind === 'command');
+
+  it('adds one command entry after the script logs, with the request as it was sent', async () => {
+    stubJson('{}');
+    const request = req({
+      method: 'POST',
+      url: 'https://api.test/items',
+      headers: [{ id: 'h1', key: 'X-Id', value: '{{id}}', enabled: true }],
+      body: { mode: 'json', raw: '{"id":"{{id}}"}', form: [] },
+      script: { req: "dt.setEnvVar('id', '42'); console.log('pre');", res: '' },
+    });
+    const result = await executeRequest(request, env({}, 'c1'), null);
+    expect(result.logs.map((l) => l.kind ?? 'script')).toEqual(['script', 'command']);
+    const [cmd] = commandLogs(result);
+    expect(cmd.level).toBe('info');
+    expect(cmd.text).toContain("-H 'X-Id: 42'");
+    expect(cmd.text).toContain('--data-raw \'{"id":"42"}\'');
+    expect(cmd.text).toContain("--url https://api.test/items");
+  });
+
+  it('is still there when the send fails, so the failing request can be compared', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const result = await executeRequest(req({ url: 'https://api.test/down' }), null, null);
+    expect(result.error).toMatch(/fetch/);
+    expect(commandLogs(result)).toHaveLength(1);
+    expect(commandLogs(result)[0].text).toContain('https://api.test/down');
+  });
+
+  it('masks vault values, as Generate Code and History do', async () => {
+    stubJson('{}');
+    const request = req({
+      url: 'https://api.test/x',
+      headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer {{vault.token}}', enabled: true }],
+    });
+    const result = await executeRequest(request, null, null, undefined, { pre: [], post: [] }, [], {}, undefined, { 'vault.token': 'supersecret-123' });
+    const text = commandLogs(result)[0].text;
+    expect(text).not.toContain('supersecret-123');
+    expect(text).toContain("Authorization: Bearer ••••••••");
+  });
+
+  it('masks a secret-flagged environment variable', async () => {
+    stubJson('{}');
+    const environment = { ...env({}, 'c1'), variables: [{ id: 'v', key: 'key', value: 'abcd-efgh-ijkl', enabled: true, secret: true }] };
+    const request = req({ url: 'https://api.test/x?k={{key}}' });
+    const result = await executeRequest(request, environment, null);
+    expect(commandLogs(result)[0].text).not.toContain('abcd-efgh-ijkl');
+  });
+
+  it('does not add an entry when a pre-request script stops the send', async () => {
+    stubJson('{}');
+    const result = await executeRequest(req({ script: { req: "throw new Error('stop');", res: '' } }), null, null);
+    expect(commandLogs(result)).toHaveLength(0);
   });
 });

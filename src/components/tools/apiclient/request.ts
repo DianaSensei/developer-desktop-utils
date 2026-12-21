@@ -13,6 +13,8 @@ import { newKeyValue } from './types';
 import { substituteVars } from './vars';
 import { buildDigestHeader, parseDigestChallenge } from './digest';
 import { type Cookie, cookieHeader } from './cookies';
+import { curlCommandGroups, sendViaTransport, transportMeta, transportOf, type Transport } from './nativeTransport';
+import { describeSentRequest, type SentBody } from './sentCommand';
 // A plain module used by the store and engine, so it gets the SDK via
 // `getPluginSdk`. `sdk.http.fetch` handles Tauri/web and supports
 // `maxRedirections`/`danger` (see `PluginFetchInit`).
@@ -20,6 +22,13 @@ type NetFetchInit = PluginFetchInit;
 
 function netFetch(input: string, init: NetFetchInit): Promise<Response> {
   return getPluginSdk('api-client').http.fetch(input, init);
+}
+
+// One send, by the engine the request chose. Only the standard engine goes
+// through the webview-shaped fetch; the others run in Rust with exactly the
+// headers given (see nativeTransport.ts).
+function fetchVia(transport: Transport, input: string, init: NetFetchInit): Promise<Response> {
+  return transport === 'standard' ? netFetch(input, init) : sendViaTransport(transport, input, init);
 }
 
 // ─── variable substitution ──────────────────────────────────────────────────
@@ -144,6 +153,24 @@ function buildHeaders(req: ApiRequest, sub: Sub, inheritedHeaders: KeyValue[][] 
   return headers;
 }
 
+// Sent when a request sets no User-Agent of its own. Without it the Tauri HTTP
+// plugin substitutes `tauri-plugin-http/<version>`, which WAFs tend to block.
+export const DEFAULT_USER_AGENT = 'DevTool/1.0';
+
+// What the transport would otherwise decide for us. The Tauri HTTP plugin adds
+// `Origin: tauri://localhost` (the webview's origin) to every request that has
+// none, and servers with CORS/CSRF checks or a WAF answer that with a 403 — a
+// native client such as curl or Postman sends no Origin at all. An empty
+// `Origin` is the plugin's documented way to suppress it (needs the
+// `unsafe-headers` feature); a header the request sets itself is left alone.
+export function withTransportDefaults(headers: Record<string, string>): Record<string, string> {
+  const has = (name: string) => Object.keys(headers).some((k) => k.toLowerCase() === name);
+  const out = { ...headers };
+  if (!has('origin')) out['Origin'] = '';
+  if (!has('user-agent')) out['User-Agent'] = DEFAULT_USER_AGENT;
+  return out;
+}
+
 // Content-type per raw/form body mode. `null` means "don't set" (e.g. multipart,
 // where the browser must add the boundary). 'file' is resolved at call site.
 const BODY_CONTENT_TYPE: Record<string, string | null> = {
@@ -224,8 +251,17 @@ export function clearOAuthTokenCache(): void {
   tokenCache.clear();
 }
 
+const oauthCacheKey = (o: OAuth2Auth, sub: Sub): string =>
+  JSON.stringify([sub(o.tokenUrl).trim(), o.grantType, sub(o.clientId), sub(o.clientSecret), sub(o.scope), sub(o.username)]);
+
+// The still-valid cached token for these grant parameters, without fetching.
+export function cachedOAuthToken(o: OAuth2Auth, sub: Sub): string | null {
+  const hit = tokenCache.get(oauthCacheKey(o, sub));
+  return hit && hit.expiresAt > Date.now() ? hit.token : null;
+}
+
 // Fetch an OAuth2 access token (client-credentials or password grant).
-async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, verifyTls = true): Promise<string> {
+async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, verifyTls = true, transport: Transport = 'standard'): Promise<string> {
   const url = sub(o.tokenUrl).trim();
   if (!url) throw new Error('OAuth2: token URL is required');
 
@@ -233,9 +269,9 @@ async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, ve
   const clientSecret = sub(o.clientSecret);
   const scope = sub(o.scope);
   const username = sub(o.username);
-  const cacheKey = JSON.stringify([url, o.grantType, clientId, clientSecret, scope, username]);
-  const hit = tokenCache.get(cacheKey);
-  if (hit && hit.expiresAt > Date.now()) return hit.token;
+  const cacheKey = oauthCacheKey(o, sub);
+  const hit = cachedOAuthToken(o, sub);
+  if (hit) return hit;
 
   const form = new URLSearchParams();
   form.set('grant_type', o.grantType);
@@ -244,7 +280,7 @@ async function fetchOAuthToken(o: OAuth2Auth, sub: Sub, signal?: AbortSignal, ve
   if (scope) form.set('scope', scope);
   if (o.grantType === 'password') { form.set('username', username); form.set('password', sub(o.password)); }
 
-  const res = await netFetch(url, {
+  const res = await fetchVia(transport, url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: form.toString(),
@@ -296,12 +332,34 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+// What the Console shows for the body: the request's own fields, since a
+// FormData or Blob can no longer be read once it is handed to the engine.
+function sentBody(req: ApiRequest, sub: Sub, body: BodyInit | undefined): SentBody {
+  if (body === undefined) return { kind: 'none' };
+  if (typeof body === 'string') return { kind: 'text', text: body };
+  if (req.body.mode === 'multipart') {
+    return {
+      kind: 'multipart',
+      fields: req.body.form.filter((f) => f.enabled && f.key.trim()).map((f) => {
+        const contentType = f.contentType || undefined;
+        return f.kind === 'file' && f.fileName
+          ? { key: sub(f.key), file: f.fileName, contentType }
+          : { key: sub(f.key), value: sub(f.value), contentType };
+      }),
+    };
+  }
+  return { kind: 'file', name: req.body.fileName ?? 'file' };
+}
+
 export async function sendRequest(
   req: ApiRequest,
   vars: VarMap,
   signal?: AbortSignal,
   cookieJar: Cookie[] = [],
   inheritedHeaders: KeyValue[][] = [],
+  // Called with the command each send is about to run, before it goes out, so
+  // it is available even when the send then fails.
+  onCommand?: (command: string) => void,
 ): Promise<ApiResponse> {
   const sub: Sub = (s) => substituteVars(s, vars);
   const url = buildUrl(req, sub);
@@ -328,10 +386,11 @@ export async function sendRequest(
     detachAbortBridge();
   };
 
+  const transport = transportOf(req.settings);
   const reqHeaders = buildHeaders(req, sub, inheritedHeaders);
   // OAuth2: fetch an access token first, then send the request as Bearer.
   if (req.auth.type === 'oauth2') {
-    reqHeaders['Authorization'] = `Bearer ${await fetchOAuthToken(req.auth.oauth2, sub, timeoutCtl ? timeoutCtl.signal : signal, req.settings?.verifyTls !== false)}`;
+    reqHeaders['Authorization'] = `Bearer ${await fetchOAuthToken(req.auth.oauth2, sub, timeoutCtl ? timeoutCtl.signal : signal, req.settings?.verifyTls !== false, transport)}`;
   }
 
   // Auto-attach jar cookies unless the request sets its own Cookie header.
@@ -342,7 +401,9 @@ export async function sendRequest(
 
   const init: NetFetchInit = {
     method: req.method,
-    headers: reqHeaders,
+    // Only the standard engine has transport-injected headers to override;
+    // the others send precisely what the request lists.
+    headers: transport === 'standard' ? withTransportDefaults(reqHeaders) : reqHeaders,
     signal: timeoutCtl ? timeoutCtl.signal : signal,
     redirect: req.settings?.followRedirects === false ? 'manual' : 'follow',
   };
@@ -355,12 +416,32 @@ export async function sendRequest(
   const body = buildBody(req, sub);
   if (body !== undefined) init.body = body;
 
+  // The Console's copy of what is about to be sent (see sentCommand.ts). Built
+  // before the clock starts, and again for a digest retry, whose headers differ.
+  const report = async (headers: HeadersInit | undefined, b: BodyInit | undefined) => {
+    if (!onCommand) return;
+    const pairs = Object.entries((headers ?? {}) as Record<string, string>);
+    const sent = {
+      engine: transport,
+      method: req.method,
+      url: finalUrl,
+      headers: pairs,
+      body: sentBody(req, sub, b),
+      followRedirects: init.redirect !== 'manual',
+      maxRedirects: init.maxRedirections ?? 5,
+      verifyTls: req.settings?.verifyTls !== false,
+    };
+    const groups = transport === 'curl' ? await curlCommandGroups(finalUrl, { ...init, headers }, sent.body.kind !== 'none') : null;
+    onCommand(describeSentRequest(sent, groups));
+  };
+  await report(init.headers, body);
+
   const start = performance.now();
   let res: Response;
   let bytes: Uint8Array;
   let headersAt: number;
   try {
-    res = await netFetch(finalUrl, init);
+    res = await fetchVia(transport, finalUrl, init);
     // Digest auth: the first send is unauthenticated; on a 401 challenge,
     // compute the Authorization header and resend once.
     if (req.auth.type === 'digest' && res.status === 401) {
@@ -375,10 +456,11 @@ export async function sendRequest(
           uri: u.pathname + u.search,
           challenge,
         });
-        const retryInit: typeof init = { ...init, headers: { ...reqHeaders, Authorization: header } };
+        const retryInit: typeof init = { ...init, headers: transport === 'standard' ? withTransportDefaults({ ...reqHeaders, Authorization: header }) : { ...reqHeaders, Authorization: header } };
         const retryBody = buildBody(req, sub);
         if (retryBody !== undefined) retryInit.body = retryBody;
-        res = await netFetch(finalUrl, retryInit);
+        await report(retryInit.headers, retryBody);
+        res = await fetchVia(transport, finalUrl, retryInit);
       }
     }
     headersAt = performance.now();
@@ -396,11 +478,13 @@ export async function sendRequest(
     clearTimers();
   }
   const doneAt = performance.now();
-  const timeMs = Math.round(doneAt - start);
-  const timings = {
-    ttfbMs: Math.round(headersAt - start),
-    downloadMs: Math.round(doneAt - headersAt),
-  };
+  // One clock per response, so the parts always add up to the total. The
+  // native engines report their own (network time only — not the IPC and
+  // base64 hop back to the UI); the standard engine is timed here.
+  const meta = transportMeta(res);
+  const timeMs = meta ? meta.totalMs : Math.round(doneAt - start);
+  const ttfbMs = Math.min(meta ? meta.ttfbMs : Math.round(headersAt - start), timeMs);
+  const timings = { ttfbMs, downloadMs: timeMs - ttfbMs };
 
   const headers: [string, string][] = [];
   res.headers.forEach((value, key) => headers.push([key, value]));
@@ -433,6 +517,8 @@ export async function sendRequest(
     contentType,
     timeMs,
     timings,
+    engine: transport === 'standard' ? undefined : transport,
+    httpVersion: meta?.httpVersion ?? undefined,
     sizeBytes,
     url: res.url || finalUrl,
     setCookies,
@@ -497,17 +583,36 @@ function resolveBody(req: ApiRequest, sub: Sub): ResolvedBody {
 
 // Resolve a request into the concrete method/url/headers/body used to render a
 // code snippet. `interpolate` toggles {{var}} substitution (Bruno's checkbox).
+//
+// Takes a request from engine.ts's prepareRequest (auth resolved, pre-request
+// scripts applied) — the same input sendRequest gets — and builds it with the
+// same buildUrl/buildHeaders. `context` carries what sendRequest adds at the
+// transport step: jar cookies, and an OAuth2 token if one is cached (fetching
+// one is a network call, which only Send makes).
+export interface ResolveContext {
+  cookieJar?: Cookie[];
+}
+
 export function resolveRequest(
   req: ApiRequest, vars: VarMap, interpolate: boolean, inheritedHeaders: KeyValue[][] = [],
+  context: ResolveContext = {},
 ): ResolvedRequest {
   const sub: Sub = interpolate ? (s) => substituteVars(s, vars) : (s) => s;
   const url = buildUrl(req, sub) || sub(req.url);
   const finalUrl = url && !/^https?:\/\//i.test(url) ? `http://${url}` : url;
 
   const headers: [string, string][] = Object.entries(buildHeaders(req, sub, inheritedHeaders));
+  if (req.auth.type === 'oauth2') {
+    const token = cachedOAuthToken(req.auth.oauth2, sub);
+    if (token) headers.push(['Authorization', `Bearer ${token}`]);
+  }
   if (!headers.some(([k]) => k.toLowerCase() === 'content-type')) {
     const ct = DISPLAY_CONTENT_TYPE[req.body.mode] ?? (req.body.mode === 'file' ? req.body.fileType : null);
     if (ct) headers.push(['Content-Type', ct]);
+  }
+  if (context.cookieJar?.length && finalUrl && !headers.some(([k]) => k.toLowerCase() === 'cookie')) {
+    const cookie = cookieHeader(context.cookieJar, finalUrl);
+    if (cookie) headers.push(['Cookie', cookie]);
   }
   return { method: req.method, url: finalUrl, headers, body: resolveBody(req, sub) };
 }

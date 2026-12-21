@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { authQueryParam, buildUrl, paramsFromUrl, sendRequest, substituteVars, urlWithParams } from './request';
+import { DEFAULT_USER_AGENT, authQueryParam, buildUrl, paramsFromUrl, sendRequest, substituteVars, urlWithParams, withTransportDefaults } from './request';
 import { newAuth, newKeyValue, newRequest, type ApiRequest } from './types';
 
 // A minimal stand-in for the parts of `Response` that sendRequest reads.
@@ -26,6 +26,24 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const req = (over: Partial<ApiRequest> = {}): ApiRequest =>
   newRequest({ url: 'https://api.test/x', ...over });
+
+describe('sendRequest — timings', () => {
+  it('splits the standard engine total into waiting + download with no rounding gap', async () => {
+    stubFetch(fakeResponse(new Uint8Array([1, 2, 3]), { 'content-type': 'text/plain' }));
+    for (let i = 0; i < 20; i++) {
+      const res = await sendRequest(req(), {});
+      expect(res.timings!.ttfbMs + res.timings!.downloadMs).toBe(res.timeMs);
+      expect(res.timings!.ttfbMs).toBeLessThanOrEqual(res.timeMs);
+    }
+  });
+
+  it('does not label a standard-engine response with an engine', async () => {
+    stubFetch(fakeResponse(new Uint8Array(), {}));
+    const res = await sendRequest(req(), {});
+    expect(res.engine).toBeUndefined();
+    expect(res.httpVersion).toBeUndefined();
+  });
+});
 
 describe('sendRequest — response decoding', () => {
   it('decodes text bodies and reports the exact decoded size', async () => {
@@ -289,5 +307,40 @@ describe('buildUrl — path params with a hyphen', () => {
       { id: 'b', key: 'id', value: '7', enabled: true },
     ];
     expect(buildUrl(req, (v: string) => v)).toBe('https://api.test/files/abc/v/7-v2');
+  });
+});
+
+describe('withTransportDefaults', () => {
+  it('suppresses the transport-injected Origin and sets a default User-Agent', () => {
+    expect(withTransportDefaults({ Accept: '*/*' })).toEqual({ Accept: '*/*', Origin: '', 'User-Agent': DEFAULT_USER_AGENT });
+  });
+
+  it("keeps the request's own Origin and User-Agent, whatever their case", () => {
+    const h = { origin: 'https://abc.test', 'user-agent': 'curl/8' };
+    expect(withTransportDefaults(h)).toEqual(h);
+  });
+
+  it('does not mutate its input', () => {
+    const h = { Accept: '*/*' };
+    withTransportDefaults(h);
+    expect(h).toEqual({ Accept: '*/*' });
+  });
+});
+
+describe('sendRequest — transport headers', () => {
+  it('sends an empty Origin and the default User-Agent when the request sets neither', async () => {
+    const spy = stubFetch(fakeResponse(new Uint8Array(), {}));
+    await sendRequest(req(), {});
+    const init = (spy.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.headers).toMatchObject({ Origin: '', 'User-Agent': DEFAULT_USER_AGENT });
+  });
+
+  it('passes a pasted Origin, Cookie and Referer through untouched', async () => {
+    const spy = stubFetch(fakeResponse(new Uint8Array(), {}));
+    await sendRequest(req({
+      headers: [newKeyValue('Origin', 'https://abc.test'), newKeyValue('Cookie', 'a=b'), newKeyValue('Referer', 'https://abc.test/x')],
+    }), {});
+    const init = (spy.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect(init.headers).toMatchObject({ Origin: 'https://abc.test', Cookie: 'a=b', Referer: 'https://abc.test/x' });
   });
 });

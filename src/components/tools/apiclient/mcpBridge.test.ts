@@ -477,6 +477,24 @@ describe('useMcpBridge — Tauri desktop', () => {
     expect(text).not.toContain('sensitiveValues');
   });
 
+  it("run_request leaves the Console's sent-command entry out (it holds resolved headers)", async () => {
+    const store = makeStore();
+    const id = store.collections[0].items[0].id;
+    const runRequest = vi.fn().mockResolvedValue({
+      response: null,
+      tests: [],
+      logs: [
+        { level: 'log', text: 'from a script' },
+        { level: 'info', kind: 'command', text: "curl -H 'Authorization: Bearer live-token-123'" },
+      ],
+      error: null,
+    });
+    const res = await call(store, 'run_request', { requestId: id }, runRequest);
+    const text = JSON.stringify(res.result);
+    expect(text).toContain('from a script');
+    expect(text).not.toContain('live-token-123');
+  });
+
   it('run_request caps an oversized log array and trims oversized individual entries', async () => {
     const store = makeStore();
     const id = store.collections[0].items[0].id;

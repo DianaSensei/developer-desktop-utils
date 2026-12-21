@@ -10,7 +10,11 @@ import {
   type ReactNode,
 } from 'react';
 import { storageGet, storageRemove, storageSet } from '@/lib/persistentStore';
+import { liveConnections } from '@/lib/liveConnections';
 import { dayStart, splitRunningAcrossDays, uid } from './time';
+import { statusPatch, type TaskPriority, type TaskStatus } from './todo';
+import { emitTasksChanged, registerTaskHandlers } from './taskBus';
+import type { JiraLink } from './jira';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -32,6 +36,19 @@ export interface Task {
   linkedIds: string[];
   completed: boolean;
   createdAt: number;
+  // To-do fields (Tasks tab). Optional: tasks saved before it lack them.
+  /** Absent on old tasks: derived from `completed` (see todo.ts statusOf). */
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  /** ms; for a date-only due (`dueHasTime` false) the local midnight of that day. */
+  dueAt?: number | null;
+  dueHasTime?: boolean;
+  /** Absolute reminder time, ms. */
+  remindAt?: number | null;
+  notes?: string;
+  completedAt?: number | null;
+  /** Linked Jira issue (jira.ts); absent for local-only tasks. */
+  jira?: JiraLink;
 }
 
 export interface Tag {
@@ -52,6 +69,8 @@ export interface TimeEntry {
   source: EntrySource;
   /** Subtask name within the task, or null/undefined when tracked on the task directly. */
   subtask?: string | null;
+  /** Id of the Jira worklog this entry was sent as (jira.ts). */
+  jiraWorklogId?: string;
 }
 
 /** A named subtask under a task. Persisted so a task can list subtasks with zero time yet. */
@@ -75,6 +94,10 @@ export interface Settings {
   lunchStart: string;
   lunchEnd: string;
   workEnd: string;
+  /** Also show task/meeting reminders as system notifications. */
+  systemNotifications: boolean;
+  /** Remind this many minutes before a meeting starts; 0 = off. */
+  meetingReminderMinutes: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -88,6 +111,8 @@ export const DEFAULT_SETTINGS: Settings = {
   lunchStart: '12:00',
   lunchEnd: '13:00',
   workEnd: '18:00',
+  systemNotifications: true,
+  meetingReminderMinutes: 10,
 };
 
 export const PROJECT_COLORS = [
@@ -131,9 +156,11 @@ interface ClockifyContextValue {
   deleteProject: (id: string) => void;
 
   // tasks
-  addTask: (name: string, projectId: string | null, parentId?: string | null) => Task;
+  addTask: (name: string, projectId: string | null, parentId?: string | null, extra?: Partial<Task>) => Task;
   updateTask: (id: string, patch: Partial<Task>) => void;
   deleteTask: (id: string) => void;
+  /** Rewrites the whole list at once (Jira sync). */
+  applyTasks: (fn: (prev: Task[]) => Task[]) => void;
 
   // tags
   addTag: (name: string) => Tag;
@@ -266,6 +293,13 @@ export function ClockifyProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id);
   }, [isRunning]);
 
+  // Sidebar/tab "running" dot, on every page. Not cleared on unmount: the
+  // timer keeps running when the user leaves the tool (reminders.tsx sets it
+  // at startup from storage).
+  useEffect(() => {
+    liveConnections.set('task-tracker', isRunning);
+  }, [isRunning]);
+
   // auto-split a running entry across midnights
   useEffect(() => {
     if (!isRunning) return;
@@ -320,8 +354,9 @@ export function ClockifyProvider({ children }: { children: ReactNode }) {
 
   // --- tasks ---
   const addTask = useCallback(
-    (name: string, projectId: string | null, parentId: string | null = null) => {
+    (name: string, projectId: string | null, parentId: string | null = null, extra: Partial<Task> = {}) => {
       const t: Task = {
+        ...extra,
         id: uid(),
         name: name.trim() || 'Untitled',
         projectId,
@@ -355,6 +390,16 @@ export function ClockifyProvider({ children }: { children: ReactNode }) {
     },
     [setTasks, setEntries]
   );
+
+  // The reminder runtime completes tasks through the mounted suite (taskBus.ts)
+  // and re-reads tasks as soon as they change instead of on its next poll.
+  useEffect(
+    () => registerTaskHandlers({ complete: (id) => updateTask(id, statusPatch('done', Date.now())) }),
+    [updateTask]
+  );
+  useEffect(() => {
+    emitTasksChanged();
+  }, [tasks]);
 
   // --- tags ---
   const addTag = useCallback(
@@ -525,7 +570,7 @@ export function ClockifyProvider({ children }: { children: ReactNode }) {
     projectById, taskById, tagById,
     updateSettings,
     addProject, updateProject, deleteProject,
-    addTask, updateTask, deleteTask,
+    addTask, updateTask, deleteTask, applyTasks: setTasks,
     addTag,
     startEntry, stopRunning, addEntry, updateEntry, deleteEntry, setDayTotal,
     renameTask, addSubtask, deleteSubtask,

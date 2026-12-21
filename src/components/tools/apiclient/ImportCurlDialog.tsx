@@ -64,10 +64,10 @@ export function ImportCurlDialog({ store, open, onClose }: { store: ApiStore; op
             />
           </div>
           {cmdFormat && (
-            <Callout tone="warning" size="sm" title={t('curl.cmdTitle')}>
+            <Callout tone="info" size="sm" title={t('curl.cmdTitle')}>
               {t('curl.cmdA')}{' '}
-              <strong className="text-fg">Copy → Copy as cURL (bash)</strong>{t('curl.cmdB')}{' '}
-              <code className="rounded bg-bg-2 px-1">^</code> {t('curl.cmdC')}
+              <code className="rounded bg-bg-2 px-1">^</code>{' '}{t('curl.cmdB')}{' '}
+              <strong className="text-fg">Copy → Copy as cURL (bash)</strong> {t('curl.cmdC')}
             </Callout>
           )}
           {hasCreds && (

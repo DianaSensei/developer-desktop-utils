@@ -17,6 +17,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { IconButton } from '@/components/ui/icon-button';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Callout } from '@/components/ui/callout';
 import { classifyNetworkError } from '@/lib/networkError';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -34,6 +35,8 @@ import { CodeViewer, type CodeViewerHandle } from '@/design-system';
 import type { RequestPanelTab } from './RequestPanel';
 // `tr`, not `t`: this file already has a `t` (response timing).
 import { t as tr } from './i18n';
+import { commandOnly } from './sentCommand';
+import { formatDuration } from './duration';
 
 // Labels scriptPhases.ts attaches to a request's *own* scripts (as opposed to
 // an inherited collection/folder script, which has no single tab of its own
@@ -83,7 +86,7 @@ const FORMAT_META: Record<Format, { label: string; icon: typeof Braces }> = {
   html: { label: 'HTML', icon: Code2 },
   xml: { label: 'XML', icon: FileText },
   javascript: { label: 'JavaScript', icon: FileCode },
-  raw: { label: 'Raw', icon: FileText }, // hiển thị qua tr('res.raw') — nhãn duy nhất cần dịch
+  raw: { label: 'Raw', icon: FileText }, // shown via tr('res.raw')
   hex: { label: 'Hex', icon: Binary },
   base64: { label: 'Base64', icon: Hash },
 };
@@ -330,7 +333,7 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
       className="flex items-center gap-2.5 motion-safe:animate-fade-in-up"
     >
       <span className={cn('font-semibold', statusColor(response.status))}>{response.status} {response.statusText}</span>
-      <span className="font-mono text-fg-mute" title={tr('res.roundTrip')}>{response.timeMs} ms</span>
+      <span className="font-mono tabular-nums text-fg-mute" title={`${tr('res.roundTrip')}: ${response.timeMs} ms`}>{formatDuration(response.timeMs)}</span>
       <span className="font-mono text-fg-mute" title={tr('res.bodySize')}>{formatBytes(response.sizeBytes)}</span>
     </span>
   ) : (
@@ -538,7 +541,9 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
               : (
                 <div className="divide-y font-mono text-xs">
                   {logs.map((l, i) => (
-                    <div key={i} className={cn('break-words px-3 py-1', LOG_COLOR[l.level])}>{l.text}</div>
+                    l.kind === 'command'
+                      ? <CommandEntry key={i} text={l.text} />
+                      : <div key={i} className={cn('break-words px-3 py-1', LOG_COLOR[l.level])}>{l.text}</div>
                   ))}
                 </div>
               )}
@@ -577,6 +582,24 @@ function HeaderRow({ name, value }: { name: string; value: string }) {
       >
         {copied ? <Check className="h-3 w-3 text-ok" /> : <Copy className="h-3 w-3" />}
       </button>
+    </div>
+  );
+}
+
+// The command a send ran (sentCommand.ts): a title row with Copy, then the
+// text with its `#` notes muted. Copy takes the runnable lines only.
+export function CommandEntry({ text }: { text: string }) {
+  return (
+    <div className="px-3 py-2">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="font-sans text-[11px] font-medium text-fg-mute">{tr('res.sentCommand')}</span>
+        <CopyButton value={commandOnly(text)} title={tr('res.copyCommand')} aria-label={tr('res.copyCommand')} />
+      </div>
+      <pre className="whitespace-pre-wrap break-all text-xs leading-relaxed">
+        {text.split('\n').map((line, i) => (
+          <span key={i} className={line.startsWith('# ') ? 'block text-fg-mute' : 'block text-fg'}>{line}</span>
+        ))}
+      </pre>
     </div>
   );
 }
@@ -695,9 +718,12 @@ function Timeline({ response }: { response: ApiResponse }) {
         </div>
       )}
       <div className="space-y-0.5 text-fg-mute">
-        <p>{tr('res.totalTime')} <span className="text-fg">{response.timeMs} ms</span></p>
+        <p>{tr('res.totalTime')} <span className="text-fg">{formatDuration(response.timeMs)}</span></p>
         <p>{tr('res.size')} <span className="text-fg">{formatBytes(response.sizeBytes)}</span></p>
         {response.contentType && <p>Content-Type: <span className="text-fg">{response.contentType}</span></p>}
+        {response.engine && (
+          <p>{tr('res.sentWith')} <span className="text-fg">{response.engine}{response.httpVersion ? ` · HTTP/${response.httpVersion}` : ''}</span></p>
+        )}
         {response.url && <p className="break-all">URL: <span className="text-fg">{response.url}</span></p>}
       </div>
     </div>
@@ -712,7 +738,7 @@ function TimingBar({ label, ms, total, tone }: { label: string; ms: number; tota
       <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-2">
         <span className={cn('block h-full rounded-full', tone)} style={{ width: `${pct}%` }} />
       </span>
-      <span className="w-16 shrink-0 text-right text-fg">{ms} ms</span>
+      <span className="w-16 shrink-0 text-right tabular-nums text-fg">{formatDuration(ms)}</span>
     </div>
   );
 }
