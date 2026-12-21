@@ -171,7 +171,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   // 'sequence' walks one iteration at a time; 'requests' rolls every iteration
   // up per request — the only view that answers "which request returns the
   // 500s" once a run spans more iterations than anyone can page through.
-  const [resultView, setResultView] = useState<'sequence' | 'requests'>('sequence');
+  const [resultView, setResultView] = useState<'sequence' | 'requests' | 'all'>('sequence');
   const [viewIter, setViewIter] = useState(0);
   const [ranIters, setRanIters] = useState(0);
   // Time spent in the Delay pause, kept apart from request work: the pause is
@@ -552,6 +552,39 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     [iterRecords, filter],
   );
   const failedCount = stats.failed;
+  // The "in flight" / "waiting on the Delay" row at the end of a results list.
+  // `iter` limits it to the iteration being viewed; undefined = show for any.
+  const liveRows = (iter?: number) => (
+    <>
+      {running && current && (iter === undefined || current.iter === iter) && (
+        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs">
+          <span className="w-5 shrink-0"><Spinner size="sm" className="text-fg-mute" /></span>
+          <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(current.method))}>{current.method}</span>
+          <span className="min-w-0 flex-1 truncate font-medium text-fg-mute">{current.name}</span>
+        </div>
+      )}
+      {running && waiting && (iter === undefined || waiting.iter === iter) && (
+        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-xs text-fg-mute" role="status">
+          <span className="w-5 shrink-0"><Clock className="h-3.5 w-3.5" /></span>
+          <span className="min-w-0 flex-1 truncate italic">
+            {t(waiting.between === 'iterations' ? 'runner.waitingIteration' : 'runner.waitingRequest', {
+              t: formatDuration(Math.max(0, waiting.start + waiting.ms - Date.now())),
+            })}
+          </span>
+        </div>
+      )}
+    </>
+  );
+
+  // "All" view: every execution of the run in the order it happened. Only
+  // built while that view is open — filtering 100k records on every flush is
+  // wasted work for the other views. `all` reuses the live array (no copy).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allShown = useMemo(() => {
+    if (resultView !== 'all') return EMPTY_RECORDS;
+    const recs = recordsRef.current;
+    return filter === 'all' ? recs : recs.filter((r) => (filter === 'passed' ? isOk(r) : !isOk(r)));
+  }, [resultView, filter, tick]);
   // detailKey is `${iter}:${step}` (see runOne) — look inside just that
   // iteration's bucket instead of scanning the full run.
   const detailRecord = useMemo(() => {
@@ -1048,7 +1081,11 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                   size="sm"
                   aria-label={t('runner.grouping')}
                   className="ml-auto"
-                  options={[{ value: 'sequence', label: t('runner.iterations') }, { value: 'requests', label: t('runner.byRequest') }]}
+                  options={[
+                    { value: 'sequence', label: t('runner.iterations') },
+                    { value: 'requests', label: t('runner.byRequest') },
+                    { value: 'all', label: t('runner.allResults') },
+                  ]}
                 />
               </div>
             )}
@@ -1081,6 +1118,16 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
               <div className={cn('flex min-w-0 flex-1 flex-col', resultView === 'requests' && 'hidden')}>
                 {detailRecord?.detail ? (
                   <RunDetailView entry={detailRecord.detail} onBack={() => setDetailKey(null)} />
+                ) : resultView === 'all' ? (
+                  <AllResultsView
+                    records={allShown}
+                    total={totalRun}
+                    filter={filter}
+                    onFilter={setFilter}
+                    running={running}
+                    onOpen={(r) => r.detail && setDetailKey(r.key)}
+                    live={liveRows()}
+                  />
                 ) : (
                   <>
                     {dataRow && Object.keys(dataRow).length > 0 && (
@@ -1114,23 +1161,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                       {shown.map((r) => (
                         <RecordRow key={r.key} record={r} onOpen={() => r.detail && setDetailKey(r.key)} />
                       ))}
-                      {running && current && current.iter === viewIter && (
-                        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs">
-                          <span className="w-5 shrink-0"><Spinner size="sm" className="text-fg-mute" /></span>
-                          <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(current.method))}>{current.method}</span>
-                          <span className="min-w-0 flex-1 truncate font-medium text-fg-mute">{current.name}</span>
-                        </div>
-                      )}
-                      {running && waiting && waiting.iter === viewIter && (
-                        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-xs text-fg-mute" role="status">
-                          <span className="w-5 shrink-0"><Clock className="h-3.5 w-3.5" /></span>
-                          <span className="min-w-0 flex-1 truncate italic">
-                            {t(waiting.between === 'iterations' ? 'runner.waitingIteration' : 'runner.waitingRequest', {
-                              t: formatDuration(Math.max(0, waiting.start + waiting.ms - Date.now())),
-                            })}
-                          </span>
-                        </div>
-                      )}
+                      {liveRows(viewIter)}
                       {iterRecords.length === 0 && !running && (
                         <p className="px-4 py-6 text-center text-xs text-fg-mute">{t('runner.noneRan')}</p>
                       )}
@@ -1247,6 +1278,111 @@ function ByRequestView({ stats, onJumpToStatus }: Readonly<{
         {t('runner.clickCode')}
       </p>
     </div>
+  );
+}
+
+
+// ─── "All" results (virtualized, chronological across iterations) ────────────
+
+const ALL_ROW_H = 32;
+
+// One line per execution, newest at the bottom. Fixed row height so it can be
+// windowed like the iteration rail: a 100k-iteration run is a 100k-row list.
+function AllResultsView({ records, total, filter, onFilter, running, onOpen, live }: Readonly<{
+  records: RunRecord[];
+  total: number;
+  filter: ResultFilter;
+  onFilter: (f: ResultFilter) => void;
+  running: boolean;
+  onOpen: (r: RunRecord) => void;
+  live: React.ReactNode;
+}>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportH, setViewportH] = useState(0);
+  // Follow the newest row while the run is live, until the user scrolls up.
+  const stickRef = useRef(true);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setViewportH(el.clientHeight);
+    const ro = new ResizeObserver(() => setViewportH(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (el && running && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [records.length, running]);
+
+  const overscan = 8;
+  const start = Math.max(0, Math.floor(scrollTop / ALL_ROW_H) - overscan);
+  const end = Math.min(records.length, start + Math.ceil((viewportH || 1) / ALL_ROW_H) + overscan * 2);
+  const rows = [];
+  for (let i = start; i < end; i++) rows.push(i);
+
+  return (
+    <>
+      <div className="flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
+        {(['all', 'passed', 'failed'] as ResultFilter[]).map((f) => (
+          <button
+            key={f}
+            onClick={() => onFilter(f)}
+            className={cn('rounded px-2 py-0.5 text-[11px] font-medium transition-colors first-letter:uppercase',
+              filter === f ? 'bg-acc text-fg' : 'text-fg-mute hover:text-fg')}
+          >
+            {t(`runner.filter.${f}`)}
+          </button>
+        ))}
+        <span className="ml-auto text-[11px] text-fg-mute">
+          {t('runner.shownOf', { shown: records.length, total })}
+        </span>
+      </div>
+      <div
+        ref={ref}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setScrollTop(el.scrollTop);
+          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < ALL_ROW_H;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <div style={{ height: records.length * ALL_ROW_H, position: 'relative' }}>
+          {rows.map((i) => {
+            const r = records[i];
+            const ok = isOk(r);
+            return (
+              <button
+                key={r.key}
+                disabled={!r.detail}
+                onClick={() => onOpen(r)}
+                style={{ position: 'absolute', top: i * ALL_ROW_H, height: ALL_ROW_H, left: 0, right: 0 }}
+                className={cn('group flex items-center gap-2.5 border-b px-3 text-left text-xs transition-colors',
+                  r.detail ? 'cursor-pointer hover:bg-acc/50' : 'cursor-default')}
+              >
+                <span className="w-5 shrink-0">
+                  {ok ? <Check className="h-3.5 w-3.5 text-ok" /> : <X className="h-3.5 w-3.5 text-bad" />}
+                </span>
+                <span className="w-14 shrink-0 tabular-nums text-fg-mute" title={t('runner.iterationN', { n: r.iter + 1 })}>#{(r.iter + 1).toLocaleString()}</span>
+                <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(r.method))}>{r.method}</span>
+                <span className="min-w-0 flex-1 truncate font-medium" title={r.url}>{r.name}</span>
+                {r.total > 0 && <span className={cn('shrink-0', r.passed === r.total ? 'text-ok' : 'text-bad')}>{r.passed}/{r.total} tests</span>}
+                <span className={cn('w-12 shrink-0 text-right font-semibold', r.error ? 'text-bad' : statusColor(r.status))} title={r.error || undefined}>
+                  {r.error ? 'ERR' : r.status}
+                </span>
+                <span className="w-16 shrink-0 text-right tabular-nums text-fg-mute">{formatDuration(r.ms)}</span>
+              </button>
+            );
+          })}
+        </div>
+        {records.length === 0 && !running && (
+          <p className="px-4 py-6 text-center text-xs text-fg-mute">{t('runner.noneRan')}</p>
+        )}
+        {live}
+      </div>
+    </>
   );
 }
 

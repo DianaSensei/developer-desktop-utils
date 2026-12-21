@@ -6,6 +6,10 @@ the app.
 
 ## Unreleased
 
+### API Client: "All" results in the Runner
+
+- **A new "All" view lists every request the run made, in order, across all iterations.** Each line shows its iteration (`#3`), method, name, tests, status and time. The All / Passed / Failed filter works here too, and it stays fast on runs with 100k iterations. Click a line to open its details.
+
 ### API Client: Runner shows when it is waiting on the Delay
 
 - **The pause between requests is no longer shown as a request still running.** While the Delay counts down, the Runner now shows "Waiting 1.2 s before the next request / iteration" instead of the spinner on the request that already finished.

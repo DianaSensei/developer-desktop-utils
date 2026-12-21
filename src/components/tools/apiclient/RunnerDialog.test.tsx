@@ -165,6 +165,25 @@ describe('RunnerDialog run loop', () => {
     expect(within(userRow).getByRole('button', { name: /^500\s*×1$/ })).toBeTruthy();
   });
 
+  it('"All" lists every execution across iterations in order, and filters', async () => {
+    let n = 0;
+    const runRequest = vi.fn(async () => execOk(++n === 3 ? 500 : 200));
+    setup(runRequest);
+    fireEvent.change(screen.getByRole('textbox', { name: /Iterations/i }), { target: { value: '2' } });
+    clickRun();
+    await waitFor(() => expect(statValue('Requests')).toBe('4'));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+
+    // 2 iterations x 2 requests, labelled with their iteration, in run order.
+    const labels = screen.getAllByText(/^#\d+$/);
+    expect(labels.map((l) => l.textContent)).toEqual(['#1', '#1', '#2', '#2']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'failed' }));
+    expect(screen.getAllByText(/^#\d+$/).map((l) => l.textContent)).toEqual(['#2']);
+    expect(screen.getByText('1 of 4')).toBeTruthy();
+  });
+
   it('jumps to the iteration a status code came from', async () => {
     // Only the second iteration's Get user fails, so the jump has to land on
     // iteration 2 rather than wherever the view happens to be.

@@ -100,6 +100,8 @@ export default defineMessages({
   'runner.rate': { vi: 'Rate', en: 'Rate' },
   'runner.left': { vi: ' · ~{{t}} left', en: ' · ~{{t}} left' },
   'runner.grouping': { vi: 'Results grouping', en: 'Results grouping' },
+  'runner.allResults': { vi: 'All', en: 'All' },
+  'runner.iterationN': { vi: 'Iteration {{n}}', en: 'Iteration {{n}}' },
   'runner.byRequest': { vi: 'By request', en: 'By request' },
   // Lower case: the filter button capitalises the first letter via CSS.
   'runner.filter.all': { vi: 'all', en: 'all' },
