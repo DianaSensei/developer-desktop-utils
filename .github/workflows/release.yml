@@ -81,8 +81,52 @@ jobs:
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+  # macOS prefers a self-hosted runner and falls back to GitHub's hosted one.
+  # Actions has no "try A, else B" for `runs-on`, and a job that waits on a
+  # missing runner just sits queued until it is cancelled (the hosted macOS
+  # queue did exactly that on v1.10.1). So the choice is made up front: ask
+  # the API whether an idle, online self-hosted macOS ARM64 runner exists and
+  # hand `build` the resulting `runs-on` value.
+  #
+  # Listing runners needs a token with repo admin scope — GITHUB_TOKEN can't.
+  # Set it as the RUNNER_ADMIN_TOKEN secret (fine-grained PAT, repository
+  # permission "Administration: read", or a classic PAT with `repo`). Without
+  # it, or when no runner is idle, macOS just uses `macos-latest` as before.
+  pick-macos-runner:
+    name: Pick macOS runner
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      runs-on: ${{ steps.pick.outputs.runs-on }}
+    steps:
+      - id: pick
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          fallback='["macos-latest"]'
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::RUNNER_ADMIN_TOKEN not set; using GitHub-hosted macos-latest"
+            echo "runs-on=$fallback" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Online, not already running a job, and labelled for Apple Silicon.
+          # `|| true`: an API/permission error must never fail the release.
+          idle=$(gh api "repos/$REPO/actions/runners?per_page=100" --paginate \
+            --jq '[.runners[] | select(.status=="online" and .busy==false)
+                   | select([.labels[].name] | (index("macOS") and index("ARM64")))] | length' \
+            2>/dev/null | awk '{n+=$1} END{print n+0}' || true)
+          if [ "${idle:-0}" -gt 0 ] 2>/dev/null; then
+            echo "::notice::$idle idle self-hosted macOS runner(s) online; using self-hosted"
+            echo 'runs-on=["self-hosted","macOS","ARM64"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No idle self-hosted macOS runner (or API unavailable); using macos-latest"
+            echo "runs-on=$fallback" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    needs: test
+    needs: [test, pick-macos-runner]
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +143,10 @@ jobs:
           - platform: macos-latest      # ARM runner — native aarch64 build
             args: '--target aarch64-apple-darwin'
             rust-target: aarch64-apple-darwin
+            # Self-hosted first, hosted fallback — see `pick-macos-runner`.
+            # `platform` stays 'macos-latest' so cache keys and the
+            # bundle-macos-latest artifact name don't change.
+            runs-on: ${{ needs.pick-macos-runner.outputs.runs-on }}
           # windows-latest again: this job used to be pinned to windows-2022
           # because Server 2025 broke WiX v3's light.exe for the msi target. msi
           # is dropped now (see tauri.conf.json's bundle.targets — WiX v3 is
@@ -111,7 +159,7 @@ jobs:
             args: ''
             rust-target: ''
 
-    runs-on: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runs-on && fromJSON(matrix.runs-on) || matrix.platform }}
     # Bundling + signing on three platforms. No release/tag work here — that's
     # all in `publish`, so this job needs no elevated permissions.
     timeout-minutes: 90

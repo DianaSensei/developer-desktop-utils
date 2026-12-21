@@ -842,6 +842,11 @@ Builds on: `macos-latest` (Apple Silicon), `windows-latest`, `ubuntu-22.04`.
 - `TAURI_SIGNING_PRIVATE_KEY` — from `npm run tauri signer generate`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 
+**macOS runner**: the `pick-macos-runner` job uses an idle self-hosted runner labelled
+`macOS` + `ARM64` when one is online, otherwise GitHub's `macos-latest`. It needs the
+`RUNNER_ADMIN_TOKEN` secret (fine-grained PAT, "Administration: read" on this repo);
+without it, macOS always uses `macos-latest`.
+
 ### Trigger a release
 ```bash
 # Update "version" in src-tauri/tauri.conf.json, then:
