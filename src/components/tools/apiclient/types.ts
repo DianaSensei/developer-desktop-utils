@@ -120,6 +120,11 @@ export interface RequestSettings {
   // certificate verification"). Read as `!== false` (see request.ts), so
   // older saved requests keep verifying.
   verifyTls: boolean;
+  // Which engine sends the request: the Tauri HTTP plugin ('standard', the
+  // default), an in-process Rust client ('native'), or the machine's own curl
+  // ('curl'). Read through `transportOf` — requests saved before this setting
+  // existed have none and mean 'standard'.
+  transport?: 'standard' | 'native' | 'curl';
 }
 
 export interface ApiRequest {
@@ -172,6 +177,9 @@ export interface TestResult {
 export interface LogEntry {
   level: 'log' | 'info' | 'warn' | 'error';
   text: string;
+  // 'command': the curl command a send ran (see sentCommand.ts), shown in the
+  // Console with a Copy button. Absent for a script's own console output.
+  kind?: 'command';
 }
 
 export interface Folder {
@@ -215,7 +223,8 @@ export interface Environment {
   collectionId?: string | null;
 }
 
-// Split of the total round-trip, so the Timeline tab can show where time went.
+// Split of the total time, so the Timeline tab can show where it went:
+// ttfbMs + downloadMs always equals the response's timeMs.
 export interface ResponseTimings {
   ttfbMs: number;      // request sent → response headers received
   downloadMs: number;  // headers received → body fully read
@@ -234,6 +243,10 @@ export interface ApiResponse {
   url?: string;            // final URL actually fetched (after redirects)
   setCookies?: string[];   // raw Set-Cookie header values from the response
   timings?: ResponseTimings;
+  // Set when the Native or curl engine sent the request (the standard engine
+  // leaves both unset), with the HTTP version it reports ("1.1", "2").
+  engine?: 'native' | 'curl';
+  httpVersion?: string;
   // Base64 of the raw bytes, kept only for binary payloads (images, octet-stream,
   // pdf, …) where decoding to text would corrupt them. Text responses omit it.
   bodyBase64?: string;
@@ -298,7 +311,7 @@ export const newAssertion = (): Assertion => ({
 });
 
 export const newSettings = (): RequestSettings => ({
-  encodeUrl: true, followRedirects: true, maxRedirects: 5, timeout: 0, tags: [], verifyTls: true,
+  encodeUrl: true, followRedirects: true, maxRedirects: 5, timeout: 0, tags: [], verifyTls: true, transport: 'standard',
 });
 
 export function newRequest(partial: Partial<ApiRequest> = {}): ApiRequest {

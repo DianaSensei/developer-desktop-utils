@@ -238,18 +238,33 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
       'Checksum tab: drag a file in to compute MD5/SHA-1/256/512 with a progress bar, then verify against a known hash.',
       'Password tab: hash a password with bcrypt or Argon2 (id/i/d) and a fresh random salt, or Verify a password against an existing hash (algorithm auto-detected).',
       'Encrypt tab: AES-256 GCM by default — enter a passphrase and encrypt/decrypt. The AES-CBC/CTR/CFB/OFB, 3DES and Rabbit modes below it exist to exchange ciphertext with a crypto-js caller.',
-      'Pipeline tab: chain multiple encode/hash/encrypt stages together.',
+      'Keys tab: generate Ed25519, RSA 2048/3072/4096, EC P-256/384/521 and X25519 key pairs — as PEM (PKCS#8 / SPKI), JWK and a public JWK Set (kid = RFC 7638 thumbprint), OpenSSH (authorized_keys line + private key, SHA256 fingerprint) or WireGuard keys — and HMAC / AES / random secrets as base64, base64url, hex or an oct JWK.',
+      'Pipeline tab: chain steps — Input (text / JSON fields), Encode/Decode (every codec), Hash / HMAC / Encrypt / Decrypt, JWT & JWS (decode, sign, verify), Extract (JSON path, regex, split, and Compose — several labelled fields, each with its own transforms, joined into one string to sign) Transform (case, trim, prepend/append, find & replace with regex) and JSON (format with 2/4 spaces or tab, minify, JSON → escaped string and back, sort keys, JSON ⇄ YAML). Long pipeline? “Collapse to first step and result” folds every later step into one bar. Each step shows its own output; the last is the final result. Save a pipeline as a template to reuse it, or start from an example (Apple Advanced Commerce / App Store notification JWS, payment HMAC).',
+      'JWT tab (formerly the JWT Debugger tool) — Decode: paste a JWT (header.payload.signature) — header and payload show as formatted JSON instantly, with exp / nbf / iat rendered as real times and flagged when expired.',
+      <>Verify: pick the algorithm you <strong className="text-fg">expect</strong>, paste the key (shared secret for <Tok>HS*</Tok>; PEM public key, X.509 certificate, JWK or a whole JWK Set for the rest), and optionally require an issuer / audience.</>,
+      <>Sign: edit the claims, set an expiry like <Tok>1h</Tok> or <Tok>7d</Tok>, paste a private key — or press <strong className="text-fg">Generate pair</strong> to get a fresh one, which also fills the public key for the Verify side.</>,
+      <>Algorithms: <Tok>HS256/384/512</Tok>, <Tok>RS256/384/512</Tok>, <Tok>PS256/384/512</Tok>, <Tok>ES256/384/512</Tok>, <Tok>EdDSA</Tok>, and unsigned <Tok>none</Tok>.</>,
     ],
     know: [
+      'Generated keys are never saved: they exist only while the Keys tab is open. OpenSSH private keys have no passphrase — add one with ssh-keygen -p -f <file>.',
       'Hashes are one-way; most codecs are reversible. Everything runs locally — files and text are never uploaded.',
       'Files are checksummed in chunks (in Rust on desktop, a Web Worker on the web), so the UI stays responsive.',
       'Password hashing uses hash-wasm (WASM bundled inline → offline) and runs on a button since it’s intentionally slow.',
+      'JWT/JWS verify can take the key from the token’s own x5c certificate (Apple’s signed payloads). That checks the signature against that certificate only, not the chain to Apple’s root — a server must still validate the chain.',
+      'Templates never contain keys, and exported template JSON never does either; “Remember keys” keeps them in the encrypted vault next to the template.',
+      'Pipeline keys, passphrases and PEM keys live in the encrypted vault, not in the saved steps. A step whose output is random (AES-GCM) or time-based (JWT iat) holds still until its input or settings change.',
       'AES-256 GCM ciphertext is a self-describing envelope (magic, iteration count, salt, IV, tag), so raising the iteration count later still leaves older messages readable. It is this tool’s own format — crypto-js cannot read it.',
+      'Everything runs on your machine through the OS webview’s own Web Crypto — no key, token or claim is ever sent anywhere.',
+      <>For <Tok>HS*</Tok>, pick how the secret is written down (plain text / base64 / base64url / hex). A secret from <Tok>openssl rand -base64 32</Tok> is <em>bytes</em>, and HMAC-ing its printed characters instead produces a token the real service rejects.</>,
+      'Tokens and keys are held in the OS secret store, not in ordinary app storage.',
     ],
     caveat: [
       'Only AES-256 GCM stretches the passphrase properly (PBKDF2-SHA256, 600k rounds) and detects tampering. Every other mode is crypto-js, which derives its key with a single MD5 and authenticates nothing — interop, not protection. ECB additionally leaks plaintext patterns.',
       'Base64 is ~33% larger than the binary; very large images/files strain memory, and clipboard image copy isn’t supported on every platform.',
       'Higher bcrypt cost / Argon2 memory is slower by design; bcrypt only uses the first 72 bytes of a password.',
+      <>Verify never reads the algorithm off the token’s own <Tok>alg</Tok> header — trusting it is exactly how algorithm-confusion attacks work — so a token whose header disagrees with your choice is rejected as a mismatch.</>,
+      <>Web Crypto only imports PKCS#8 private keys (<Tok>-----BEGIN PRIVATE KEY-----</Tok>). Convert a PKCS#1 or SEC1 key with <Tok>openssl pkcs8 -topk8 -nocrypt</Tok>.</>,
+      <>Ed25519 is missing from some webviews; unavailable algorithms are greyed out in the picker. A token signed with <Tok>none</Tok> carries no signature and proves nothing.</>,
     ],
   }),
 
@@ -280,25 +295,6 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
     ],
   }),
 
-  jwt: makeGuide({
-    use: [
-      'Decode: paste a JWT (header.payload.signature) — header and payload show as formatted JSON instantly, with exp / nbf / iat rendered as real times and flagged when expired.',
-      <>Verify: pick the algorithm you <strong className="text-fg">expect</strong>, paste the key (shared secret for <Tok>HS*</Tok>; PEM public key, X.509 certificate, JWK or a whole JWK Set for the rest), and optionally require an issuer / audience.</>,
-      <>Sign: edit the claims, set an expiry like <Tok>1h</Tok> or <Tok>7d</Tok>, paste a private key — or press <strong className="text-fg">Generate pair</strong> to get a fresh one, which also fills the public key for the Verify side.</>,
-      <>Algorithms: <Tok>HS256/384/512</Tok>, <Tok>RS256/384/512</Tok>, <Tok>PS256/384/512</Tok>, <Tok>ES256/384/512</Tok>, <Tok>EdDSA</Tok>, and unsigned <Tok>none</Tok>.</>,
-    ],
-    know: [
-      'Everything runs on your machine through the OS webview’s own Web Crypto — no key, token or claim is ever sent anywhere.',
-      <>For <Tok>HS*</Tok>, pick how the secret is written down (plain text / base64 / base64url / hex). A secret from <Tok>openssl rand -base64 32</Tok> is <em>bytes</em>, and HMAC-ing its printed characters instead produces a token the real service rejects.</>,
-      'Tokens and keys are held in the OS secret store, not in ordinary app storage.',
-    ],
-    caveat: [
-      <>Verify never reads the algorithm off the token’s own <Tok>alg</Tok> header — trusting it is exactly how algorithm-confusion attacks work — so a token whose header disagrees with your choice is rejected as a mismatch.</>,
-      <>Web Crypto only imports PKCS#8 private keys (<Tok>-----BEGIN PRIVATE KEY-----</Tok>). Convert a PKCS#1 or SEC1 key with <Tok>openssl pkcs8 -topk8 -nocrypt</Tok>.</>,
-      <>Ed25519 is missing from some webviews; unavailable algorithms are greyed out in the picker. A token signed with <Tok>none</Tok> carries no signature and proves nothing.</>,
-    ],
-  }),
-
   regex: makeGuide({
     use: [
       <>Enter a pattern and toggle flags (<Tok>g i m s u y</Tok>); type your test string.</>,
@@ -313,7 +309,8 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
   diff: makeGuide({
     use: [
       'Paste (or type into) the original on the left and the modified version on the right — both panes stay editable.',
-      'Changes highlight inline as you type, with unchanged lines vertically aligned between the two sides so they stay in sync while scrolling.',
+      'The exact characters that differ are filled in red / green as you type — not just the line — with unchanged lines aligned between the two sides so they stay in sync while scrolling.',
+      'Text mode lists every change below the diff with its line:column on both sides (removed → added, whitespace shown as · ⇥ ↵); click a row to select that change in both panes.',
       <>Click the <Tok>⇝</Tok> arrow next to a changed chunk to revert it — copies that chunk from Original into Modified.</>,
       'JSON mode also auto-formats each side (on paste and on blur) and lists logical changes by key/index path below the diff, ignoring formatting and key order.',
     ],
@@ -337,6 +334,36 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
     use: ['Type Markdown on the left; the rendered preview updates live on the right.'],
     know: ['Renders standard CommonMark.'],
     caveat: ['No editor syntax highlighting; no tables/footnotes/strikethrough (basic CommonMark); panes don’t sync-scroll.'],
+  }),
+
+  'text-editor': makeGuide({
+    use: [
+      <><strong className="text-fg">Open Folder…</strong> picks a folder in the system dialog; it shows in the Explorer as a tree. Add more folders the same way — a closed one stays under <strong className="text-fg">Recent</strong>.</>,
+      'Click a file to open it in a tab. Right-click any row for New File / New Folder, Rename, Cut / Paste, Copy Path and Delete; drag a row onto a folder to move it.',
+      <>New File accepts a path — <Tok>src/util/x.ts</Tok> creates the missing folders too. <Key>F2</Key> renames, <Key>Delete</Key> (or <Key>{mod}</Key>+<Key>⌫</Key>) deletes, arrow keys walk the tree.</>,
+      <><Key>{mod}</Key>+<Key>N</Key> opens a new untitled tab — type anything, no folder or file name needed. Its text is kept automatically (also across restarts); <Key>{mod}</Key>+<Key>S</Key> on it asks where to save it as a file.</>,
+      <>Closing an untitled tab never loses it: it goes to <strong className="text-fg">Recently Closed</strong> (the clock icon at the end of the tab strip, or the welcome screen). <Key>{mod}</Key>+<Key>⇧</Key>+<Key>T</Key> reopens the last closed tab.</>,
+      <><strong className="text-fg">Search in files</strong> — <Key>{mod}</Key>+<Key>⇧</Key>+<Key>F</Key> or the magnifier at the left of the Explorer (<Key>{mod}</Key>+<Key>⇧</Key>+<Key>E</Key> goes back). Finds text or a regex in every open folder, with Match Case / Whole Word toggles and <strong className="text-fg">Filter files</strong> (<Tok>*.ts</Tok>, <Tok>src/**/*.sql</Tok>; <Tok>.gitignore</Tok> is respected). Click a line to jump there, ↑/↓ to walk the results; the arrow opens Replace, with Replace All or per file.</>,
+      <><Key>{mod}</Key>+<Key>S</Key> saves, <Key>{mod}</Key>+<Key>⇧</Key>+<Key>S</Key> saves as, <Key>{mod}</Key>+<Key>P</Key> jumps to any file by name, <Key>{mod}</Key>+<Key>W</Key> closes the tab, <Key>Ctrl</Key>+<Key>Tab</Key> cycles tabs, <Key>{mod}</Key>+<Key>F</Key> finds/replaces in the file, <Key>Alt</Key>+<Key>Z</Key> toggles word wrap.</>,
+    ],
+    know: [
+      <><strong className="text-fg">Aa</strong> in the status bar sets how code looks, for every tab: the <strong className="text-fg">IntelliJ</strong> colors (default — calm palette, grey comments, italic function names) or <strong className="text-fg">VS Code</strong> Light+ / Dark+ with bracket pairs colored by depth; the font (JetBrains Mono by default, IBM Plex Mono, Fira Code, or the app’s Code font) and its size — also <Key>{mod}</Key>+<Key>=</Key> / <Key>{mod}</Key>+<Key>−</Key> / <Key>{mod}</Key>+<Key>0</Key>; line height, letter spacing, weight, smoothing (Crisp or Full) and the padding around the text.</>,
+      <>In SQL, <Tok>INSERT INTO t (a, b, c) SELECT …</Tok> and <Tok>… VALUES (…)</Tok> show each value’s column name as a small grey chip in front of it, as IntelliJ does (a value already named like its column gets none). Turn it off in the <strong className="text-fg">Aa</strong> menu.</>,
+      'The language comes from the file name (~150 languages) or, for an untitled tab, from what you type; click the language in the status bar to change it.',
+      <><strong className="text-fg">Format Document</strong> — <Key>⇧</Key>+<Key>Alt</Key>+<Key>F</Key>, the formatter name in the status bar, or right-click a tab: Prettier for JS/TS/JSX, JSON, CSS/SCSS/LESS, HTML, Vue, Markdown, YAML and XML (your project’s <Tok>.prettierrc</Tok> or <Tok>package.json</Tok> “prettier” is used), sql-formatter for SQL dialects, and re-indenting by the grammar for every other language. Turn on <strong className="text-fg">Format on Save</strong> from the same status-bar menu.</>,
+      <><strong className="text-fg">Large files</strong> — up to 200 MB stay editable; above 10 MB highlighting, bracket colors, indent guides, formatting and Local History turn off to keep typing smooth. Bigger files (GB-size logs, CSV exports) open in a <strong className="text-fg">read-only viewer</strong> that reads from disk as you scroll: go to line, search the whole file (text or regex), and <strong className="text-fg">Follow</strong> to tail a growing log. Right-click any file → Open in Viewer to use it for smaller logs too.</>,
+      <><strong className="text-fg">Local History</strong> — the switch in the <strong className="text-fg">Timeline</strong> at the bottom of the Explorer. While on, every save keeps a snapshot of the file (the first save also keeps the version from before it). Click a snapshot to compare it with the current text; restore it into the editor or delete it from there or from the row’s buttons.</>,
+      'Indentation (spaces or tabs, and the size) is detected per file, as VS Code does; change it from “Spaces: N” in the status bar. Line endings (LF/CRLF) and a UTF-8 BOM are kept when you save.',
+      'Unsaved edits survive switching to another tool, and each tab keeps its own undo history. Open folders and tabs come back after a restart.',
+      'When you return to the window, open folders are re-listed and open files are compared with disk: an unchanged tab reloads on its own; one with unsaved edits asks first. Saving over a file another program changed asks before overwriting.',
+      'The app can only reach folders you opened through the dialog, plus single files you picked in Open File… / Save As. Remove a folder from Recent to revoke that access.',
+      'Recently Closed keeps the last 30 closed tabs; Discard (×) or the bin icon removes their text for good.',
+      'Local History keeps the last 50 snapshots per file, follows a file when it is renamed or moved, and stays after the file is deleted — reopen the path to get it back. Turning the switch off stops recording; existing snapshots stay until you delete them.',
+    ],
+    caveat: [
+      'Delete is permanent — files do not go to the Trash.',
+      'Binary files are not opened in the editor. Symlinks that point outside the opened folder are listed but cannot be opened.',
+    ],
   }),
 
   deduplicate: makeGuide({
@@ -385,6 +412,28 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
     ],
   }),
 
+  'claude-manager': makeGuide({
+    use: [
+      'Overview shows every Claude Code session open right now — working, waiting for you, or idle — and what the chosen range has used.',
+      'Sessions lists everything on disk; click one to read the conversation, search titles or what was said, and copy the command that reopens a session in its own folder and account.',
+      'Usage opens with every account side by side: plan limits as a dual-signal icon (5-hour solid bars on top, weekly striped bars below, switchable between used and left), reset times, tokens and cost; turn on the status line or API source with the ⚙ on a row. Below, it charts cost or tokens over time and breaks them down by account, model, project and day; set a daily / monthly budget to be notified at 80% and when it is exceeded, and export the range as CSV or JSON.',
+      'Config shows one account’s settings.json, CLAUDE.md, MCP servers, agents, commands and skills; the first two can be edited or copied to another account.',
+      'Accounts: config directories are found automatically, wherever another tool keeps them; add any other path by typing it or with Browse — a parent folder holding several accounts works too.',
+    ],
+    know: [
+      'A second account is a second config directory: start Claude with CLAUDE_CONFIG_DIR=~/.claude-work and sign in there.',
+      'Subagent usage is counted in the session that started it.',
+    ],
+    caveat: [
+      'Local only: it reads Claude Code’s files and never opens the credentials file; it cannot start, stop or message a session. The only files it writes are settings.json and CLAUDE.md, when you save them (the old version is kept as .devtool-bak).',
+      'Budget alerts fire only while this tool is open in a tab.',
+      'The API plan-usage source reads the account’s sign-in token and calls an unpublished Anthropic endpoint; prefer the status line source.',
+      'Deleting an account moves its whole config directory to the Trash; "stop tracking" only hides it here.',
+      'Cost is an estimate at API list prices — subscription plans are not billed per token, and this is not your remaining plan limit.',
+      'Desktop app only.',
+    ],
+  }),
+
   'lucky-wheel': makeGuide({
     use: [
       'Enter choices (one per line; duplicates raise the odds); optionally toggle “Unique only” and “Remove winner”.',
@@ -425,18 +474,25 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
   'task-tracker': makeGuide({
     use: [
       <>Add a task (with a project), then Start/Stop the timer (<Key>{mod}</Key>+<Key>↵</Key> toggles); edit entry times inline.</>,
+      <><strong className="text-fg">Tasks</strong> tab: type a to-do and press <Key>↵</Key>; click it to set status, priority, project, due date/time, a reminder and notes. List groups by due date; Board lets you drag cards between To do / In progress / Done; ▶ tracks time on the task.</>,
+      <><strong className="text-fg">Connect Jira</strong> (Tasks tab): enter your Jira Cloud site, email and an API token; your open issues come in as tasks. Changing a task's status moves the issue in Jira, and <strong className="text-fg">Log … to Jira</strong> (task editor, or the toolbar for all tasks) sends the time you tracked as worklogs. Paste <code>PAY-123</code> or an issue link into Add a task to bring in one issue.</>,
       'Switch tabs: Timesheet grid (dates × projects), Calendar, and Meeting Notes; manage projects/colors and settings in the side panels.',
       <>In <strong className="text-fg">Meeting Notes</strong>, create a note and fill title, participants, agenda, decisions, and action items; a note with a start time also appears on the Calendar. Use the Markdown tab to copy exportable minutes.</>,
       'Export time entries as JSON or CSV.',
     ],
-    know: ['The timer and all data persist locally; Pomodoro pauses and beeps after the configured interval; meeting notes and time entries share the same calendar.'],
-    caveat: ['Local only (no cloud sync); desktop notifications need permission. Meeting-note Markdown is generated one-way from the form (no markdown-to-form editing).'],
+    know: [
+      'The timer and all data persist locally; Pomodoro pauses and beeps after the configured interval; meeting notes and time entries share the same calendar.',
+      'Task and meeting reminders ring from any tool while the app is open: a card with Done / Snooze / Open, plus a system notification when the window is in the background. Settings → Reminders sets the meeting lead time and sends a test notification.',
+    ],
+    caveat: ['Local only (no cloud sync); reminders need the app running (minimised is fine), and system notifications need OS permission — without it they stay in-app. Meeting-note Markdown is generated one-way from the form (no markdown-to-form editing).'],
   }),
 
   settings: makeGuide({
     use: [
       <><strong className="text-fg">Tools</strong> section: search, enable/disable individual tools, drag rows to reorder the sidebar, and star a tool to pin it near the top.</>,
       <><strong className="text-fg">Configuration</strong> section: tunable numbers (editor limits, generator defaults, Kafka/update timings) — changes save and apply immediately, no restart needed.</>,
+      <><strong className="text-fg">Keyboard Shortcuts</strong> section: give any tool a combo (up to 3 keys, e.g. <Key>{mod}</Key>+<Key>⇧</Key>+<Key>J</Key>) that opens it from anywhere in the app; click Set and press the keys. Reserved combos are refused, and overlaps with a tool's own shortcut are flagged.</>,
+      <><strong className="text-fg">Backup & restore</strong> section: export the whole app or chosen tools to a JSON file and import it back (Replace or Merge) — on this machine or another. Secrets (2FA, tokens, passwords) are never in the file. Each tool's <strong className="text-fg">⋯</strong> menu in the header does the same for that tool alone, plus Reset data; every import or reset can be undone.</>,
       <><strong className="text-fg">Data & Storage</strong> section: see where your local data lives on disk and reveal it in Finder/Explorer.</>,
       <><strong className="text-fg">About</strong> section: current version, auto-update toggle/schedule, and the “Xem lại” button to reopen the welcome tour.</>,
     ],
@@ -450,7 +506,10 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
 // again once, the next time they open that tool. Tools not listed default to
 // version 1 (their guide's initial version).
 export const TOOL_GUIDE_VERSIONS: Record<string, number> = {
-  settings: 1,
+  // 2 — Pipeline JSON steps (minify, to/from string, sort keys, YAML).
+  base64: 2,
+  // 2 — assignable "open a tool" shortcuts.
+  settings: 3,
   // 5 — script review when importing a collection.
   'api-client': 5,
   // 2 — case modes work per line; PascalCase/CONSTANT/kebab/Title + "All cases" view.
@@ -459,4 +518,10 @@ export const TOOL_GUIDE_VERSIONS: Record<string, number> = {
   'cron-generator': 2,
   // 2 — match count + jump, keyboard tree navigation.
   json: 2,
+  // 5 — large files: 200 MB editable, read-only viewer with search and tail -f.
+  'text-editor': 7,
+  // 3 — Jira Cloud: issues as tasks, status push, worklogs.
+  'task-tracker': 3,
+  // 6 — plan limits as a dual-signal icon in Usage → By account; Compare removed.
+  'claude-manager': 6,
 };

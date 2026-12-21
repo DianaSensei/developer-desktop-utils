@@ -17,19 +17,20 @@ This document describes every tool in the app: what computation it performs, wha
 | JSON Formatter | ✓ | — | — | — | Input (localStorage) |
 | Data Converter | ✓ | — | ✓ | — | Input + options (localStorage) |
 | SQL Formatter | ✓ | — | — | — | Input + options (localStorage) |
-| JWT Debugger | — | — | — | — | Input (localStorage) |
 | Regex Tester | — | — | — | — | Input (localStorage) |
 | Diff | — | — | — | — | Input + mode (localStorage) |
 | Markdown Preview | — | — | — | — | Input (localStorage) |
 | Lucky Wheel | — | — | — | — | Choices + options (localStorage) |
 | Array Deduplicator | ✓ | — | — | — | Input (localStorage) |
 | Generator | ✓ | — | ✓ | — | Random + Test Data schema/options (localStorage) |
-| Time Tracker | ✓ | — | — | — | Time entries, projects, tags (localStorage) |
+| Time Tracker | ✓ | — | — | **✓ HTTPS to your Jira Cloud site (`*.atlassian.net`), only when connected** | Time entries, projects, tags, tasks & reminder state (localStorage); Jira API token (encrypted vault); **system notifications** for reminders (asks the OS first) |
 | QR Code | ✓ (image) | ✓ | ✓ | — | Mode (localStorage) |
+| Text Editor | ✓ (path) | **✓ folders / files you open** | **✓ folders you open (create/rename/move/delete), files you Save As** | — | Open folders, tab paths, layout (localStorage); authorised folder/file list, **untitled-tab backups** and **Local History snapshots** when turned on (app data) |
 | Kafka Explorer | ✓ | — | — | **✓ TCP** | Broker configs (app data); produce draft in-memory |
 | RabbitMQ | ✓ | — | — | **✓ HTTP/HTTPS (mgmt API, browse/create) + AMQP 5672/5671 (publish/consume/RPC)** | Connection profiles incl. password & client identity (app data) |
 | Redis | ✓ | — | — | **✓ TCP 6379/6380 (RESP protocol)** | Connection profiles incl. password (app data) |
 | Network Tools | ✓ | — | — | **✓ HTTPS** + local read | In-memory session, cleared on app restart |
+| Claude Manager | ✓ | **✓ Claude Code config directories it finds or you add (transcripts, session registry, account name) — folder names in your home folder while detecting** | **✓ `settings.json` / `CLAUDE.md` of an account when you save them; a usage export where you choose; an account's directory moved to the Trash when you delete it** | — | Tracked directories, budgets, selected tab/range (localStorage); **system notifications** for budget alerts (asks the OS first) |
 | API Client | ✓ | ✓ (import) | ✓ (export) | **✓ HTTP/HTTPS — any URL you send to** | Collections, environments & history (localStorage) |
 | Mock Server | ✓ | — | — | **✓ Local HTTP listener you start (127.0.0.1, or 0.0.0.0 = LAN)** | Stubs + server settings (localStorage); request log in-memory, cleared on restart |
 | 2FA Authenticator | ✓ | ✓ (QR image) | — | — | Accounts **including TOTP/HOTP secrets** (localStorage) |
@@ -92,6 +93,28 @@ Computes **MD5, SHA-1, SHA-256, SHA-512** hashes of typed/pasted text using the 
 
 ---
 
+### Keys (Encode · Hash · Encrypt tab)
+
+Generates key pairs (Ed25519, RSA 2048/3072/4096, EC P-256/384/521, X25519) and symmetric secrets (HMAC 256/384/512, AES-128/256, random 1–1024 bytes) with the webview's Web Crypto. Outputs: PEM (PKCS#8 / SPKI), JWK and a public JWK Set with `kid` = RFC 7638 thumbprint, OpenSSH (`authorized_keys` line, unencrypted `openssh-key-v1` private key, SHA256 fingerprint), WireGuard base64 keys for X25519, and base64 / base64url / hex / oct-JWK for secrets. Logic in `keygen/keygen.ts`. Generated keys are held in component state only and never persisted.
+
+**OS / system impact:** clipboard write only. No data leaves the app.
+
+---
+
+### Pipeline (Encode · Hash · Encrypt tab)
+
+Chains steps, each one feeding its output to the next: text or JSON-field input; encode/decode with every codec of the Encode tab plus Base64 URL and compact hex; hash, HMAC (hex / Base64 / Base64 URL output, key as text, base64 or hex), encrypt/decrypt (the Encrypt tab's algorithms); JWT decode/sign/verify and compact JWS sign/verify (attached or detached payload), on the same `jose` code as the JWT tab; extract by JSON path, regex group or split; **Compose**, which builds one string out of several values — each part read by JSON path or regex from the previous step's output, written out as fixed text, or taken from an earlier step's output, with its own label (`label=value`) and its own chain of keyless transforms (trim, case, prepend/append, replace, encode/decode, hash, extract, JSON minify), then sorted and joined (e.g. the string a payment gateway signs, before an HMAC step); text transforms; and **JSON** steps — Format (2 spaces, 4 spaces, tab, minify), Minify, **JSON → String** (escape as a string literal, `{"a":1}` → `"{\"a\":1}"`, optionally without the quotes and minifying first), **String → JSON** (the reverse, pretty-printing the result when it is JSON), Sort keys (recursively, A→Z or Z→A) and JSON ⇄ YAML (`js-yaml`, loaded on first use). A pipeline of two or more steps can be **collapsed** to its first step and the Final Result; every later step becomes one bar of chips (red if any of them fails) that expands on click, and adding a step expands it again. The choice is remembered (`pipeline:collapsed`). Logic lives in `pipelineEngine.ts`, which reuses `encodeCore.ts`, `lib/aesGcm.ts` and `jwt/jwtCrypto.ts`.
+
+Keys, passphrases and PEM/JWK keys of a step are stored in the encrypted vault by step id, never in the saved steps.
+
+JWT/JWS verify can use the leaf certificate of the token's own `x5c` header as the key (Apple App Store / Advanced Commerce signed payloads). That proves the signature matches that certificate — it does not validate the chain to Apple's root.
+
+**Templates** save the steps and settings for reuse (`pipeline:templates`), with built-in examples (Apple Advanced Commerce JWS → `request`, App Store Server Notification → transaction, payment HMAC). Input data is dropped unless "keep input" is ticked; keys are never in a template or its exported JSON — "remember keys" stores them in the vault under the template id (`pipeline:template-keys`).
+
+**OS / system impact:** clipboard read (quick paste) and write. No data leaves the app.
+
+---
+
 ### Date / Time
 
 Converts Unix timestamps to human-readable dates and vice versa. Formats dates in any IANA timezone using `date-fns`. Computes time differences and boundary values (start/end of day, week, month).
@@ -124,9 +147,9 @@ Formats and beautifies SQL queries — keyword casing, whitespace collapse, and 
 
 ---
 
-### JWT Debugger
+### JWT (Encode · Hash · Encrypt tab)
 
-Decodes a JWT by splitting on `.` and base64-decoding each part. **No signature verification is performed.** No network call is made — this tool cannot tell you if a token is valid or expired (it only shows the claims).
+Formerly the separate JWT Debugger tool; now the **JWT** tab of Encode · Hash · Encrypt (the old `/jwt` route redirects to `/base64?tab=jwt`). Decodes a JWT, verifies its signature (HS\*, RS\*, PS\*, ES\*, EdDSA — with PEM, X.509, JWK or JWK Set keys) and signs new ones, using `jose` over Web Crypto. The token and keys live in the vault under `base64/jwt:*`; entries from the old `jwt` plugin are moved there at startup (`migrateVaultMoves`).
 
 **OS / system impact:** none. Tokens you paste are never transmitted anywhere.
 
@@ -142,7 +165,7 @@ Runs the regex you provide against the test input using the browser's built-in `
 
 ### Diff
 
-Two modes. **Text** compares two blocks word-level and highlights additions/removals using the `diff` npm package. **JSON** parses both sides and computes a structural diff — every difference is listed by key/index path as added, removed, or changed (old → new), ignoring formatting and key order. The JSON diff is a small hand-rolled recursive walk; both modes run entirely in JS.
+Two modes. **Text** compares two blocks with `@codemirror/merge`, character-precise (`DIFF_CONFIG` in `diff/diffChanges.ts` raises the package's 500-step scan limit, which otherwise merges every edit in a long document into one chunk), fills the exact changed characters, and lists every change with its line:column on both sides; clicking a row selects it in both panes. **JSON** parses both sides and computes a structural diff — every difference is listed by key/index path as added, removed, or changed (old → new), ignoring formatting and key order. The JSON diff is a small hand-rolled recursive walk; both modes run entirely in JS.
 
 **OS / system impact:** none.
 
@@ -200,11 +223,15 @@ Two tabs behind one tool: **Random** and **Test Data**.
 
 ### Time Tracker
 
-A time-management suite with four views: time tracker, timesheet, calendar, and meeting notes. All entries, projects, and tags are computed and stored **locally in `localStorage`** — there is no account, sync, or server. Closing and reopening the app preserves your data; clearing browser storage erases it.
+A time-management suite with five views: time tracker, tasks, timesheet, calendar, and meeting notes. All entries, projects, and tags are computed and stored **locally in `localStorage`** — there is no account, sync, or server. Closing and reopening the app preserves your data; clearing browser storage erases it.
 
 The **Meeting Notes** view manages meeting minutes: create, search, edit, and delete notes from a sidebar list. Each note has a title, date, start/end time (with derived duration), participants, agenda/discussion, decisions, and action items, assembled into clean Markdown in real time (action items become task checkboxes); the preview renders with `react-markdown` and copy writes the Markdown to your clipboard. Notes live in a shared `devtool:meetings` record, so a meeting with a time range also shows on the **Calendar** — edits sync both ways. Markdown is generated one-way from the form (no markdown-to-form editing).
 
-**OS / system impact:** clipboard write only. No network, no file access — everything persists in `localStorage` (`devtool:meetings` for notes).
+The **Tasks** view is a local to-do list: tasks have a status (To do / In progress / Done), priority, project, due date (optionally with a time), notes and a reminder (at the due time, 10/30/60 minutes or a day before, or any moment you pick). It has a list grouped by due date (Overdue, Today, Tomorrow, Next 7 days, Later, No date) and a board you drag cards across; ▶ on a task starts the timer against it. Reminders — and a heads-up a configurable number of minutes before each meeting — ring **from any tool while the app is open** (also when minimised): an in-app card with Done / Snooze / Open / Dismiss, the Time Tracker chime, and, when the window is in the background, a **system notification**. A reminder missed while the app was closed still shows on the next start if it is less than 12 hours old.
+
+**Jira (optional):** *Connect Jira* in the Tasks tab takes a Jira Cloud site, your Atlassian email and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens). The token goes into the encrypted vault; site, email and JQL are ordinary settings. Issues matching the JQL (default: assigned to you, not done) come in as tasks with their key, status, priority and due date; a sync runs when the tool opens on data older than 10 minutes, every 15 minutes while it is open, and on **Sync**. Jira owns a linked task's title, status, priority and due date (a due date you set here is kept until Jira sets one); notes, reminders and project stay local. Changing a linked task's status here moves the issue through the matching workflow transition (can be turned off); if the workflow has none, the task shows a warning with Retry. **Log … to Jira** in the task editor sends each tracked time entry as a worklog (rounded to minutes) and remembers it so nothing is logged twice. Deleting a linked task here doesn't touch Jira, and the issue isn't brought back by later syncs. Pasting an issue key (`PAY-123`) or an issue link from your site into *Add a task* links that issue directly — even one outside the JQL, done, or previously deleted here. **Log …** in the toolbar sends the unlogged time of every linked task at once; with *Log time to Jira automatically when I stop a timer* on (off by default), each timer stopped on a linked task after you turn it on is sent as a worklog right away. Only `*.atlassian.net` is reachable (manifest `hosts`); Jira Server/Data Center isn't supported yet. The browser build can't connect (Jira blocks it with CORS).
+
+**OS / system impact:** clipboard write; network only to your Jira Cloud site when connected; **system notifications** (`notification:default`, through `sdk.notify`, permission `notifications`) — the OS asks once, and refusing just keeps reminders in-app (Settings → Reminders has a test button and an off switch). No network, no file access — everything persists in `localStorage` (`devtool:meetings` for notes, `devtool:task-tracker:tasks:items` for tasks, `devtool:task-tracker:reminders:state` for shown/snoozed reminders).
 
 ---
 
@@ -266,6 +293,34 @@ Generates QR codes from text/URLs and decodes QR codes from image files.
 
 **Permissions (Tauri):** `dialog:allow-open`, `dialog:allow-save`, `fs:allow-read-file`, `fs:allow-write-file`, `fs:scope-appdata-recursive`.  
 **OS / system impact:** reads the image file you select; writes a PNG only to the path you explicitly choose. No data leaves the machine.
+
+---
+
+### Text Editor
+
+A VS Code-style editor: open one or more folders, browse them as a tree, edit files in tabs (CodeMirror, syntax highlighting picked from the file name), and create, rename, move or delete files and folders.
+
+#### How it works
+
+1. **Open Folder…** calls the Rust `editor_pick_folder` command, which shows the native folder dialog **from Rust**. The folder you choose becomes a *workspace root* and is remembered in `editor-roots.json` in the app data directory. The webview never tells Rust which folder to authorise — so a script running in the webview cannot grant itself a folder you did not pick.
+2. Every other operation is a Rust `editor_*` command (`list_dir`, `list_files`, `search`, `stat`, `read_file`, `write_file`, `create_file`, `create_dir`, `rename`, `move`, `delete`) implemented in `src-tauri/src/editor_fs.rs`. Each canonicalises the path and refuses anything that is not inside a workspace root, so `..`, alternate spellings and symlinks cannot reach outside it. A symlink inside a root that points elsewhere is listed but cannot be opened, written or created through; deleting it removes the link, not its target.
+3. Saving overwrites the file in place (permissions and owner are kept) and refuses if the file changed on disk since it was read, so the UI can ask before discarding another program's change. Writing never creates a file — creation is a separate, explicit command that fails if the name already exists.
+4. Binary or non-UTF-8 files are not loaded into the editor. Files up to 200 MB are; their text crosses the IPC bridge as raw bytes (`editor_read_file` / `editor_write_file` use `tauri::ipc::Response` / `Request`, not JSON). Above 10 MB, highlighting, bracket colors, indent guides, formatting and Local History are switched off. Files over 200 MB — or any file the user opens that way — open in a **read-only viewer** (`editor_view_*`, `src-tauri/src/editor_view.rs`): a background pass records the byte offset of every 1024th line (a sparse index; nothing is loaded whole), visible lines are read from disk on demand (each capped at 8 KB on screen), search scans the file in Rust (text or regex, 1.5 s budget per call, resumable), and Follow re-scans only appended bytes (restarting if the file was truncated or rotated). The viewer goes through the same path check as reading the file. Quick Open (`⌘/Ctrl+P`) walks each root up to 20 000 files, skipping `.git`, `node_modules`, `target` and similar folders, and never following symlinked folders.
+5. There is no background file watcher: when the window regains focus the tool re-lists the folders that are expanded and compares open files' modification times with disk.
+6. **Single files.** **Open File…** (`editor_pick_file`) and **Save As** (`editor_save_as`) also open their OS dialogs from Rust. The chosen file — only that file — is authorised for read, write and stat (not delete/rename, not its folder), and remembered in the same `editor-roots.json`.
+7. **Untitled tabs (⌘/Ctrl+N).** A tab that is not a file yet. Its text is backed up continuously (debounced while typing) to `editor-backups/<key>.txt` in the app data directory — atomically, owner-only on macOS/Linux — through `editor_backup_*` commands that accept only a key (`[A-Za-z0-9_-]{1,64}`), never a path. Closing an untitled tab with text keeps the backup and lists it under **Recently Closed** (last 30); **Discard** / **Clear List** delete the backup, and backups nothing refers to are removed at startup. Save As turns the tab into a normal file tab and deletes its backup. Treat untitled tabs like any scratch file on disk: if you paste a secret into one, it is stored in that backup file until you discard it.
+
+8. **Local History (off by default).** The switch in the Explorer's **Timeline** turns it on for all files. While on, each save of a file stores a snapshot in `<app_data>/editor-history/<sha256 of the path>/` (`index.json` + one `<id>.txt` per snapshot, written atomically, owner-only on macOS/Linux) through `editor_history_*` commands. Those commands take the file path and re-check it against the opened folders/files first — the same boundary as reading the file — and accept snapshot ids of `[A-Za-z0-9-]` only. The first recorded save also stores the version that was on disk before it; a snapshot identical to the newest one is skipped; at most 50 per file (oldest dropped). History follows a file through rename/move and survives its deletion. Snapshots are plain text, like the files themselves; delete one, or a file's whole history, from the Timeline (always confirmed). Turning the switch off stops recording but does not delete anything.
+9. **Highlighting and formatting run entirely in the WebView.** Grammars (`@codemirror/language-data`) and formatters — Prettier with its parsers, `@prettier/plugin-xml`, `sql-formatter` — are bundled and loaded on first use; no network, no external process. To find a project's Prettier settings the tool reads `.prettierrc`, `.prettierrc.json`, `.prettierrc.yaml/.yml` and `package.json` in the file's folder and its parents, up to the opened workspace folder (only through the same `editor_read_file` boundary). JavaScript config files (`prettier.config.js`) are never executed.
+
+10. **Appearance (status bar "Aa").** Color theme — **IntelliJ** (default: JetBrains' New UI Light/Dark palette, `--ij-*` tokens; grey comments, plain identifiers, italic function names, no bracket rainbow) or **VS Code** (Light+/Dark+, `--vsc-*`, bracket pair colors) — font (bundled JetBrains Mono by default with ligatures off, IBM Plex Mono, Fira Code, or the app's Code font), size 10–24 px (`⌘/Ctrl` `=` `−` `0`), line height, letter spacing, weight (Light/Regular/Medium), smoothing (Crisp = grayscale antialiasing, Full = OS default), padding around the text (Compact/Normal/Roomy; the last line can scroll to the middle), and SQL column hints: in `INSERT INTO t (cols) SELECT …` / `VALUES (…)` each value gets its column name as an inline chip (none when the value already ends in that name). Hints are computed in the WebView from the text (`sqlAssist.ts`), skipped above 2 MB. Saved with the editor's other settings in localStorage.
+
+11. **Search (`⌘/Ctrl+⇧F`).** The activity bar's magnifier (or `⌘⇧F`, seeded with the selection) switches the side bar to Search: text or regex, Match Case / Whole Word (`⌥C` `⌥W` `⌥R`), files to include / exclude (comma-separated globs: `*.ts`, `src/**/*.sql`, `/docs` = only at the root, a folder name = that folder anywhere) and, on by default, skipping what each opened folder's root `.gitignore` lists (negations and nested `.gitignore` files are not read). `editor_search` (`src-tauri/src/editor_search.rs`) walks only the opened folders — every folder the webview names must be one of them — skips `WALK_SKIP_DIRS`, symlinked folders, binary files (NUL in the first 8 KB) and files over 50 MB, matches line by line, and stops at 10 000 matches, 100 000 files or 15 s (the result says so); a newer search cancels an older one. Open tabs with unsaved edits are searched as they are on screen. **Replace All / Replace in file** (always confirmed inline) edits open tabs in place — undoable, left unsaved — and writes other files directly through `editor_write_file` with the usual changed-on-disk check.
+
+**Web (browser) build:** there is no disk access; the tool runs on an in-memory demo folder and says so in a banner.
+
+**Permissions (plugin manifest):** `storage`, `clipboard:write` (Copy Path), `native` restricted to the `editor_` command prefix. No new Tauri capability: the folder/file dialogs are opened by Rust, and the `fs` plugin is not used.
+**OS / system impact:** reads and writes only inside folders you opened. **Delete is permanent** (files do not go to the Trash) and always asks first. Removing a folder from **Recent** revokes the app's access to it. No data leaves the machine.
 
 ---
 
@@ -408,13 +463,66 @@ The **Ports** tab has two layouts (toggle in the toolbar): **Processes** (groupe
 
 **Permissions (Tauri):** `http:default`, scoped in `capabilities/default.json` to exactly the seven hosts above (Cloudflare/Google/Quad9/AdGuard DNS + ipapi.co/ipwho.is/freeipapi.com) — no other URLs are reachable. In the desktop app, HTTP requests are made from Rust via the HTTP plugin (so they aren't blocked by browser CORS/Origin rules); the web build uses the WebView's `fetch` (where some IP services may be unreachable due to CORS). Local network info uses the `local_network_info` Rust command (reads interfaces only, no file access), and the Ports tab uses the `list_listening_ports` Rust command (reads the OS socket table + process list locally, no file or network access).
 
+### Claude Manager
+
+A monitor for Claude Code on this machine: which sessions are open and what they are doing, every past session and what was said in it, token usage with an estimated cost and budgets, several accounts side by side, and each account's settings. It reads Claude Code's own files; the only two it can change are an account's `settings.json` and `CLAUDE.md`, and only when you press Save.
+
+One **account** is one Claude Code config directory — `~/.claude` by default. Account switchers and agent orchestrators keep one directory per account in their own place and point Claude at it with `CLAUDE_CONFIG_DIR`, so the tool does not assume a location:
+
+- **Auto-detect** runs when the tool opens (and on **Rescan**). It recognises a config directory by what is inside it — a `projects` folder together with session transcripts, or with Claude Code's `.claude.json` / `.credentials.json` (checked for existence only, never opened) — and looks in three places: the standard locations (`~/.claude`, `~/.config/claude`); the `CLAUDE_CONFIG_DIR` of running processes, which is how a directory used by another tool is found while that tool has Claude open; and the home folder, four levels deep (at most 20,000 folders; `node_modules`, `.git`, caches and the like are skipped, symlinks are not followed).
+- The first time the tool opens, everything found is tracked. After that, new finds are listed under **Found on this machine** with *Add* / *Ignore*; a directory you stopped tracking is not offered again unless you ask.
+- **Custom path:** type or **Browse…** to any folder. If it is a config directory it is added; if it is a parent folder holding several, the ones inside it (up to three levels) are added.
+
+| What is read | From | Used for |
+|--------------|------|----------|
+| Session transcripts | `<dir>/projects/<project>/<session>.jsonl` and `<session>/subagents/*.jsonl` | Title, folder, branch, timestamps, prompt count, and the token counts the API reported for each response |
+| Live-process registry | `<dir>/sessions/<pid>.json` | Which sessions have a running process and the status it reports (busy / idle / waiting) |
+| Signed-in account | `<dir>/.claude.json`, or `~/.claude.json` for the default directory | E-mail and organization name shown in the Accounts tab — only the `oauthAccount` block is parsed |
+| Process list | The OS, via `sysinfo` | Checking that a registry entry's PID is still alive; during detection, the value of `CLAUDE_CONFIG_DIR` in each process's environment (no other variable is looked at, and nothing else is kept) |
+| Folder names | Your home folder (bounded walk), or a folder you pick | Finding config directories — only folder names and the presence of the files above are examined |
+
+**Conversations.** Scanning returns only a title per session (Claude Code's own title, or the first 140 characters of the first prompt). The text of a conversation is read only when you ask for it: clicking a session opens it (300 entries at a time, each capped at 20,000 characters; tool calls and their output are hidden until you switch them on), and **Sessions → Conversations** searches what you and Claude wrote across the tracked accounts (case-insensitive, literal text, at most 200 matches; tool calls and subagent transcripts are not searched). Nothing read this way is stored by DevTool.
+
+**Usage chart, budgets, export.** The Usage tab charts cost or tokens per day (per week for long ranges). A daily and a monthly **budget** in USD of estimated cost can be set; they cover every account, show as progress bars, and send a **system notification** the first time a budget reaches 80% and the first time it is exceeded in that day / month — only while the tool is open in a tab (it rescans every 30 seconds when it is not the tab in front). **Export** writes the selected range as CSV or JSON to a file you choose, one row per day × account × project × model.
+
+**Config tab.** For one account it shows `settings.json` (with a summary of model, permissions, hooks and env names), `CLAUDE.md`, the MCP servers registered in `.claude.json`, and the agents, commands and skills folders. `settings.json` and `CLAUDE.md` can be edited and saved, or copied to another tracked account. A save is refused if the file changed on disk since it was loaded or if `settings.json` is not a JSON object; the previous version is kept beside the file as `<name>.devtool-bak`, and the new one is written to a temporary file and renamed into place. MCP servers are view-only, because Claude Code rewrites `.claude.json` while it runs; the values of their `env` and `headers` entries are never read into the UI — only the names.
+
+**Accounts that share sessions.** Tools that keep one directory per account often link (or copy) `projects/` between them, so the same transcripts are reachable from each. A session id is unique, so a session an earlier account in the list already shows is not listed or counted again; the later account shows "shares N sessions with …" instead. A transcript does not record which account ran it, so usage of shared sessions cannot be split per account.
+
+To split sessions that several accounts share, the tool records which account ran a session when it sees the session in that account's own process registry, or named as a project's `lastSessionId` in that account's `.claude.json`. The record (session id → account) is kept in localStorage under `devtool:claude-manager:sessionOwners` so it survives restarts. Sessions with no such record are shown as "Shared (unknown)".
+
+**Plan usage (quota).** The "By account" table at the top of the Usage tab lists every tracked account with a dual-signal icon: the 5-hour limit on top as solid bars, the weekly limit below as striped bars, one bar per quarter of the limit (amber from 60%, red from 85%), next to the share and the time to reset; other limits (per model, extra spend) appear as badges. The Used / Left switch makes the bars and numbers count what is left. The ⚙ on each row turns the sources on or off. Both sources are off until you turn them on for an account:
+
+| Source | What it touches | Network |
+|---|---|---|
+| Status line | Writes `devtool-statusline.sh` into the account's folder and points `statusLine` in its `settings.json` at it (previous `settings.json` kept as `.devtool-bak`; the previous status line object saved to `.devtool-statusline-original.json` and restored when turned off). The script saves Claude Code's status line input to `.devtool-statusline.json` in the folder of the account that is running (`$CLAUDE_CONFIG_DIR`, else `~/.claude`), so accounts sharing one settings.json do not overwrite each other's reading — DevTool reads only its `rate_limits` — then runs your previous status line command. | None |
+| API | Reads the account's OAuth token: macOS Keychain item `Claude Code-credentials` (or its `-<hash>` variant for a custom `CLAUDE_CONFIG_DIR`) via `/usr/bin/security`, else `<dir>/.credentials.json`. Never refreshes, stores, logs or returns the token. | **HTTPS GET `https://api.anthropic.com/api/oauth/usage`** with that token, at most every 5 minutes per account while the Usage tab is open, 15 minutes after a rate-limit answer |
+
+The API endpoint is undocumented and may change or refuse; using a personal plan's token from another tool may not fit Anthropic's terms — the confirmation dialog says so. The numbers (no token) from the last API answer are kept in localStorage under `devtool:claude-manager:apiQuota`.
+
+**Removing an account.** Each account row has two actions. *Stop tracking* only removes it from DevTool's list. *Delete account from this computer* moves the account's config directory — sessions, settings, and the sign-in file stored in it — to the OS Trash / Recycle Bin after a confirmation; for the default `~/.claude` it also moves `~/.claude.json`. It is refused while a Claude Code session of that account is running, and for any folder that is not a config directory. Restoring from the Trash brings the account back. On macOS the sign-in lives in the Keychain, which is not touched.
+
+**What it never does:** it does not open `.credentials.json` (or the OS keychain), does not change any Claude Code file other than saving the two above and moving a whole account directory to the Trash when you ask, makes no network request, and cannot start, stop or message a session. The "copy" buttons put a shell command on the clipboard (`claude --resume <id>`, prefixed with `CLAUDE_CONFIG_DIR=…` for a non-default account); you run it yourself.
+
+**What leaves the machine:** nothing.
+
+**Accuracy notes:**
+- **Status** comes from Claude Code's own registry when it exists. A session with no registry entry counts as *working* only while its transcript was written in the last two minutes; otherwise it is *ended*.
+- **Usage** is what each transcript recorded. A response is counted once even though Claude Code writes it as several lines, and once even when a resumed session copies it into a new transcript. Subagent usage is added to the session that started it. Transcripts Claude Code has already deleted (its own retention cleanup) are gone from the totals too.
+- **Cost** is an estimate at Anthropic's API list prices (cache writes and reads priced separately). Subscription plans are not billed per token, so read it as a way to compare sessions and accounts. It is **not** your remaining plan limit — that is only known to Anthropic's servers, and the tool does not ask them. Models with no known price are left out of the cost and called out in the Usage tab.
+- **"Last 5 hours"** is the current clock hour plus the four before it, not Anthropic's exact rolling window.
+
+**Refresh:** rescans every 5 seconds while the tool is the one in front (toggle in the toolbar). A rescan only reads the part of each transcript that was appended since the last one.
+
+**Permissions (Tauri):** `dialog:allow-open` for the **Browse…** folder picker, `dialog:allow-save` + file write for the export, and notifications for budget alerts (the OS asks first). Everything else goes through nine Rust commands — `claude_monitor_scan`, `_detect`, `_remove_account` (`claude_monitor.rs`), `_quota_hook`, `_fetch_quota` (`claude_quota.rs`), `_transcript`, `_search` (`claude_transcript.rs`), `_config`, `_write_config` (`claude_config.rs`). Desktop app only.
+
 ### API Client
 
 A Postman/Bruno-style HTTP request workbench: organize requests into collections and folders, set query params, headers, body (JSON, raw, form-data, x-www-form-urlencoded), and auth (Bearer/Basic), then send and inspect the status, timing, size, headers, and pretty-printed body.
 
 **What leaves the machine:** exactly the HTTP request you build and click **Send** on — to whatever URL you type. Nothing is sent in the background; there is no polling and no telemetry. Variables in the active environment (`{{var}}`) are substituted into the outgoing request locally before it is sent.
 
-**Storage:** collections (which can carry shared **Collection Variables** in addition to per-request settings), environments (including any tokens/passwords you store as variables or auth values), the Vault, and the last 50 sends of history persist locally under `devtool:apiclient:*`. This is local to your machine and not encrypted — treat it like any local config file. Any environment variable can be marked **secret** (the lock icon next to it): its value is masked in the editor, left out of generated code snippets and the {{ }} hover tooltip, and — like the Vault — scrubbed from a history entry's response if a server happens to echo it back. Marking a value secret does not encrypt it at rest; it only keeps it out of places it doesn't need to be shown.
+**Storage:** collections (which can carry shared **Collection Variables** in addition to per-request settings), environments (including any tokens/passwords you store as variables or auth values), the Vault, and the last 50 sends of history persist locally under `devtool:apiclient:*`. This is local to your machine and not encrypted — treat it like any local config file. Any environment variable can be marked **secret** (the lock icon next to it): its value is masked in the editor, left out of generated code snippets (unless you switch on **Include secrets** in Generate Code to get a command that runs as-is — Generate Code builds from the same prepared request as Send: inherited auth, pre-request scripts and merged variables, plus jar cookies and any cached OAuth2 token) and the {{ }} hover tooltip, and — like the Vault — scrubbed from a history entry's response if a server happens to echo it back. Marking a value secret does not encrypt it at rest; it only keeps it out of places it doesn't need to be shown.
 
 **Scripting (Bruno-shaped, own naming):** each request can have a pre-request script, a post-response script, a test script, and declarative assertions. Collections and folders can also carry pre/post scripts that are **inherited** by every request inside them (edit via the collection ⋮ menu → Scripts, or a folder's `</>` action) — pre-request runs collection → folder → request, post-response unwinds in reverse. Scripts are JavaScript with a curated API in scope:
 
@@ -476,6 +584,19 @@ A TOTP / HOTP one-time-password generator — the same codes a phone authenticat
 **Storage — sensitive:** accounts (label, issuer, and the **OTP secret itself**) persist in `localStorage` under `devtool:2fa:accounts`. The secret *is* the second factor, so treat this like any unencrypted local credential store: it's readable by anything running as your user, and the tool surfaces this in its UI. Remove accounts you no longer need.
 
 **Permissions (Tauri):** none beyond the default. Clipboard write copies the current code; QR import uses a file picker (`dialog`/`fs`) only when you choose an image.
+
+---
+
+## Backup & restore (export / import settings)
+
+Settings → **Backup & restore**, or **⋯** in any tool's header for that tool alone.
+
+- **Export** writes a JSON file (`devtool-config-<date>.json`, or `devtool-<tool>-config-<date>.json` for one tool) through the OS Save dialog: each chosen tool's saved data (`devtool:<tool>:*` in the settings store — options, collections, history, tasks…, stored values unchanged) and, optionally, the app settings (`devtool-*`: theme, language, fonts, workspaces and tabs, tool order, favorites, shortcuts).
+- **Never exported:** the encrypted secret vault (2FA seeds, API tokens, passwords, the Jira token), files on disk (Text Editor folders, untitled-tab backups, Local History), per-machine bookkeeping (pending update, last update check). Re-enter secrets after importing on another machine.
+- **Import** reads a file you pick (OS Open dialog), shows what it contains, and writes the parts you choose: **Replace** (a chosen tool ends up with exactly the file's data) or **Merge** (only the file's entries are overwritten). Unknown fields and non-string values are dropped; tool ids are checked; app keys are limited to `devtool-*`. The app then reloads so every tool starts from the imported values. A tool's **⋯ → Import** loads only that tool's part of any export file (Replace).
+- **Undo:** before writing, the current value of every key an import or a tool reset touches is kept as one undo snapshot in the settings store; "Undo" (in the notice after the reload, or in Backup & restore) puts them back. One level only: the next import replaces it.
+- **⋯ → Reset data** clears one tool's saved data (vault secrets kept), with the same undo.
+- Nothing is sent anywhere; the file is plain JSON on disk, so treat it like the data it holds (API collections and history may contain URLs and request bodies).
 
 ---
 

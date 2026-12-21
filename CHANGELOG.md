@@ -6,6 +6,280 @@ the app.
 
 ## Unreleased
 
+### API Client: tidier Runner results
+
+- **Layout:** Export / Run again sit in the same row as the stats, the result lists have a Method / Request / Tests / Status / Time header with aligned columns, and Passed and Failed share one tile. Run time, Waiting and Data moved into the summary line.
+- **Response time is one reading:** the average, with the min–max spread beside it (`312 ms (155–435 ms)`); hover for Min / Avg / Max.
+- **Progress bars:** an overall bar with the percentage, plus a bar for the iteration that is running (in the iteration list and above its results).
+- **Fixed:** an iteration with several requests only listed the first one until you switched away and back.
+- **Timeline bar:** the run laid out along its own clock. It fills from the left as the run goes; each finished request is a block at the moment and for the length it actually took (green passed, red failed, pulsing blue in flight) and Delay pauses are faint hatched grey. Hover anywhere to see what was running at that moment; click a request to narrow the list below to exactly it (clear it with the chip). Very large runs are folded to a bounded number of blocks.
+
+### API Client: "All" results in the Runner
+
+- **A new "All" view lists every request the run made, in order, across all iterations.** Each line shows its iteration (`#3`), method, name, tests, status and time. The All / Passed / Failed filter works here too, and it stays fast on runs with 100k iterations. Click a line to open its details.
+
+### API Client: Runner shows when it is waiting on the Delay
+
+- **The pause between requests is no longer shown as a request still running.** While the Delay counts down, the Runner now shows "Waiting 1.2 s before the next request / iteration" instead of the spinner on the request that already finished.
+- **Time spent waiting has its own "Waiting (delay)" total**, so it can be told apart from the time the requests took.
+
+### API Client: Runner speed and time left are more accurate
+
+- **Rate and "~ left" no longer drift by up to one iteration.** They are now measured over whole iterations (delay included) instead of counting the half-finished one, so a steady 1 s/iter run reads 1.0 s/iter rather than 1.2 s/iter.
+
+### API Client: Runner delay now throttles every run
+
+- **The Delay setting also applies between iterations.** Before, it only paused between requests inside one iteration, so a single request looped many times was never slowed down. In a Parallel run, delay applies between iterations only.
+- **Stop cuts a delay short.** It no longer waits out the full pause.
+
+### API Client: English only
+
+- **All API Client text is now English**, whatever language the app is set to. Times use `.` as the decimal separator (`1.24 s`).
+
+### API Client: clearer times in the Runner, history and response
+
+- **Times are rounded once and read the same everywhere.** `412 ms`, `1.24 s`, `12.3 s`, `2m 05s`, `1h 02m`. No more `412.857142 ms` or `1m 60s`, and the decimal separator follows the app language.
+- **Runner:** the summary now reads "Run time" and "Avg response", the per-request table shows Avg / Min / Max, each row's tooltip splits the time into wait and download, and the speed and time left appear only once the run has lasted at least a second.
+
+### API Client: choose how a request is sent (Standard / Native / curl)
+
+- **A request that works in your terminal but returns 403 in the tool can now be sent the
+  way the terminal sends it.** A new switch under a request's Settings tab picks the engine.
+  *Standard* is the existing one. *Native* sends from an in-app Rust client with exactly the
+  headers you list (no `Origin` or `User-Agent` of its own, HTTP/2, your system's
+  certificates). *curl* runs the `curl` installed on your machine, so TLS, proxy and HTTP
+  version match what you get in a terminal.
+- **Switching to curl checks your machine first**: curl present and runnable, recent enough,
+  HTTPS and HTTP/2 support, a writable temp folder, and a real test request to a throwaway
+  local server. If any check fails, the engine is left as it was and the list shows why.
+- **The Console prints the command each send ran**, as a `curl` command you can paste into
+  a terminal and compare with the one you started from: the final URL, every header in
+  order (cookies, auth, anything a script changed), the body, and the redirect/TLS options.
+  It is printed before the request goes out, so it is there even when the send fails. For the
+  curl engine these are the options curl is actually started with. Vault and secret
+  variables are masked, and it is not passed on to MCP clients.
+- **Response times add up.** Waiting + download now always equal the total shown in the
+  status bar (no more 1 ms rounding gaps), and for Native and curl they come from the
+  engine's own clock, so they measure the network only. The Timeline tab also shows which
+  engine sent the request and the HTTP version it used.
+- **Cookie, Origin, Referer and `Sec-*` headers are no longer silently dropped** by the
+  Standard engine, and a request without an `Origin` no longer gets `tauri://localhost`
+  added — the usual cause of 403s on requests copied from the browser.
+- **Import cURL understands Windows cmd format** ("Copy as cURL (cmd)": `^` escapes,
+  `^\^"` quotes, `More?` prompts from a terminal copy).
+
+### Claude Manager: clicking another tool works again with shared accounts
+
+- **With Claude Manager open, clicking a tool in the sidebar did nothing** (Ctrl+click
+  worked, but reloaded the whole window). When two tracked accounts claim the same
+  session — Orca-style profiles that share a process registry or `.claude.json` — the
+  record of who ran each session flipped between them on every pass and was saved
+  again and again, so the app never finished switching tools. Each session now keeps one
+  owner: the current one while it still claims the session, otherwise the first account.
+
+### Claude Manager: no more freezes while it refreshes
+
+- **The window no longer locks up every few seconds with Claude Manager open** — or every
+  30 seconds while another tool is in front, since Claude Manager keeps refreshing in the
+  background. Each refresh used to send the full history of every session of every
+  account (tens of megabytes on a busy machine) and rebuild everything from it. Now a
+  refresh sends just the sessions that changed, and when nothing changed nothing is
+  redrawn. Opening the tool no longer stalls either: the first scan arrives in pages of
+  800 sessions, newest first, with a pause between pages so clicks keep working while
+  older history fills in.
+
+### Extensions: update checks follow the market, and plugins can update themselves
+
+- **"Check for update" finds new versions of market installs.** It compared a
+  plugin with the manifest URL it was installed from — but a release's URL
+  names its version and never changes, so it always said "up to date". It now
+  compares with the market's catalog (same channel for betas) and installs
+  the new build from there; plugins pasted by URL keep checking their URL.
+- **Plugins can offer their own update while open** (SDK 1.3, `sdk.updates`):
+  a plugin can see that a newer version exists and open the usual install
+  dialog for it (new version, permissions and hosts shown, then restart). It
+  cannot install anything by itself.
+
+### Extensions: every installed plugin says whether it is running
+
+- **Settings → Extensions shows each installed plugin's state**: running; installed but
+  not loaded yet (extensions load when the app starts — with a Restart button, and a note
+  that on macOS closing the window only hides the app, so use Cmd+Q); running an older
+  version until restart; or rejected, with the reason. Before, a plugin that failed to
+  load simply never appeared in the tool list, with no explanation anywhere.
+- **Installed plugins without a sidecar load again.** The install index stores
+  `service: null` for them, which was read as "declares a service without the
+  service permission" and rejected the plugin at startup (e.g. Village RPG).
+- **One broken installed plugin no longer stops the others from loading**, and an
+  unreadable list of installed extensions no longer risks blocking startup.
+
+### Claude Manager: plan limits join the Usage tab's account table, and read more reliably
+
+- **The Compare tab is gone; plan limits are part of Usage → By account**, one compact row
+  per account so ten fit on screen. Each row has a small dual-signal icon — 5-hour on top
+  with solid bars, weekly below with striped bars, a bar per quarter of the limit — then
+  5-hour and weekly percentages with reset times, other limits, tokens, cost and source.
+  The email, the stale explanation and any error are in tooltips. Bars turn amber from 60% and red from 85%. A
+  Used / Left switch makes the bars (and numbers) count what is left instead. Every
+  tracked account is listed, even with no local usage. The "most room" hint is removed.
+- **Status line readings no longer mix accounts.** When accounts share one settings.json
+  (common with account managers), every account ran the same script, which saved its
+  reading next to itself — so one account's numbers could show up under another. The
+  script now saves the reading in the folder of the account that is running, and
+  accounts that turned it on earlier get the new script automatically.
+- **Compact source line**: one line per account — a status dot, the source and how old
+  the reading is ("API · vừa xong"), plus an "old" badge when stale. Details (which
+  sign-in answered, errors) are in the tooltip; turning sources on/off and refreshing
+  moved into a ⚙ menu on each row.
+- **Out-of-date numbers are marked.** A reading older than 15 minutes says so, and for the
+  status line explains that it only moves while that account has a session open. The
+  API source refreshes when the tab opens and can be refreshed for all accounts at once.
+- **The API source shows which sign-in answered** (the Keychain item or
+  `.credentials.json`), so numbers fetched with the wrong account's sign-in can be spotted.
+
+### Text Editor: large files (read-only viewer, over 200 MB)
+
+- **Fast search, with a total and next/previous.** Searching a 300 MB log takes about
+  0.1 s. The first match shows as soon as it is found, the total is counted in the
+  background ("5 / 28,572 results"), and **Enter / F3** go to the next match,
+  **Shift+Enter / Shift+F3** to the previous one — no more clicking "Find more" while a
+  slow search crawls through the file. Lines are searched up to 4 MB (was 256 KB).
+- **Word wrap works** (Alt+Z or the status bar button). It used to do nothing for files
+  too large to edit. Long wrapped lines scroll smoothly to their end, and Follow
+  (tail -f) keeps the newest lines whole at the bottom.
+- **Long lines can be shown whole.** Lines over 8 KB are cut as before, but clicking the
+  "…" at the end shows all of it (up to 4 MB), and a search match past the cut opens its
+  line by itself.
+- **Smooth scrolling** in very large files: a mouse-wheel notch or arrow key moves a few
+  rows instead of jumping dozens of lines.
+- **Font, size and line height** follow the editor's Appearance settings (⌘= / ⌘−).
+
+### Claude Manager: compare accounts
+
+- **Plan usage for every account at a glance.** The Compare tab opens with one card per
+  account showing how much of the 5-hour and weekly limits (and per-model limits, when
+  Anthropic reports them) is used and when each resets, coloured green / amber / red,
+  and names the account with the most room left. Two sources, each turned on per
+  account:
+  - **Status line** — DevTool adds a small script as the account's Claude Code status
+    line (your existing status line keeps working; turning it off restores it). Claude
+    Code hands it the plan usage; no token is read and nothing goes over the network.
+    The numbers update while that account has a session open.
+  - **API** — DevTool reads the account's sign-in token and asks Anthropic, at most every
+    5 minutes while the Compare tab is open. Always current, but the endpoint is not
+    published by Anthropic and may change or refuse, and using a personal plan's token
+    from another tool may not fit its terms. The token is never stored or shown.
+- **A Compare tab puts every account side by side** — usage in the last 5 hours, today,
+  7 and 30 days (tokens or cost), running sessions, last activity, main model and a
+  7-day cost chart — and points out the account that used the least in the last 5
+  hours, so picking the account for your next session is one look.
+- **Shared sessions are split by who ran them.** When several accounts share one
+  sessions folder (account managers such as Orca do this), a session is now credited to
+  the account seen running it, or whose `.claude.json` names it as a project's last
+  session. What cannot be attributed shows in its own "Shared (unknown)" column instead
+  of being added to the first account.
+
+### Claude Manager: rename accounts
+
+- **Give an account any name.** Hover an account in the Accounts tab and click the pencil
+  to rename it — handy for profiles that other tools create with names like `home` or a
+  long folder path. Enter saves, Escape cancels; only the name shown in DevTool changes,
+  never the folder.
+- The **Add account** button is gone from the toolbar; adding an account stays at the
+  top of the Accounts tab.
+
+### Fixes
+
+- **In-app updates no longer fail with "403 Forbidden".** The update manifest pointed
+  each download at GitHub's API, which refuses unauthenticated requests after 60 an hour
+  per IP address — so on a shared office or VPN connection, **Install** failed. Updates
+  now download from the release's public download link, which has no such limit.
+
+### Claude Manager: delete an account, and accounts that share sessions
+
+- **Delete an account from this computer.** Next to "stop tracking" (which only hides an
+  account in DevTool), each account can now be deleted: its config directory — sessions,
+  settings and stored sign-in — is moved to the Trash / Recycle Bin, so it can be
+  restored. It is refused while a session of that account is running.
+- **Accounts that share their sessions are no longer counted twice.** Account managers
+  often link the sessions folder between profiles, which made two accounts show the same
+  sessions, tokens and cost — and doubled the totals. Shared sessions are now counted
+  once, and the other account says which one it shares with.
+
+### Fixes
+
+- **Claude Manager:** adding an account is easier to find and no longer waits for the
+  scan. There is an **Add account** button in the toolbar, the path field and **Browse…**
+  are at the top of the Accounts tab, and the Accounts and Config tabs open even while
+  the first scan is still running or when it fails — which is when you most need them.
+
+### New tool: Claude Manager
+
+- **See every Claude Code session on this machine in one place** — which ones are
+  working, which are waiting for you, which are idle — with the project, branch, model,
+  subagent count and process id of each.
+- **Usage:** tokens and an estimated cost for today, 7 days, 30 days or all time, broken
+  down by account, model, project and day, plus the last five hours at a glance. Cost is
+  an estimate at API list prices; it is not your remaining plan limit.
+- **Several accounts, wherever they live:** each account is a Claude Code config
+  directory. They are found automatically — in the standard locations, from Claude
+  processes started by other tools (account switchers, agent orchestrators), and by a
+  search of your home folder — and you can add any other path by typing it or browsing
+  to it; a parent folder holding several accounts works too. See who is signed in to
+  each, and copy the command that starts Claude with that account or reopens a session
+  in it.
+- **Read and search conversations:** click a session to read it (tool calls on request),
+  or search what you and Claude wrote across every session and jump to the match.
+- **Chart, budgets, export:** cost or tokens over time; a daily and a monthly budget with
+  a system notification at 80% and when exceeded (while the tool is open in a tab); the
+  selected range as CSV or JSON.
+- **Config per account:** see an account's `settings.json`, `CLAUDE.md`, hooks, MCP
+  servers, agents, commands and skills. `settings.json` and `CLAUDE.md` can be edited or
+  copied to another account — the previous version is kept as `.devtool-bak`.
+- Local only: it never opens the credentials file and sends nothing anywhere. The only
+  files it changes are `settings.json` and `CLAUDE.md`, when you save them. Desktop app
+  only.
+
+### Fixes
+
+- **Pasting very large text no longer freezes the app.** Pasting a few megabytes of
+  single-line text (a minified JSON, a long Base64 string) into Text Counter, Text
+  Transformer, Encode · Hash · Encrypt or Regex Tester while the cursor was in the field
+  could hang the window for 15–45 seconds, and again each time you switched back to that
+  tool. It now takes about a second.
+- **Cron Generator:** the suggestions button next to each field shows its icon again
+  (it was a blank square).
+- **Text Editor:** the Timeline heading no longer overlaps the Local History switch in
+  a narrow side bar. The switch's name is in its tooltip.
+- **API Client:** the environment pickers show the full environment name on wide
+  windows instead of cutting it to "No E…".
+
+### Encode · Hash · Encrypt: JWT tab, key generator, a real pipeline
+
+- **JWT Debugger is now the JWT tab** of Encode · Hash · Encrypt. Your token, keys and
+  settings move over on first launch; old `/jwt` links and the ⌘K suggestion for a
+  copied token open the tab. If you had JWT Debugger on or starred, Encode · Hash ·
+  Encrypt is now.
+- **Keys tab:** generate Ed25519, RSA 2048/3072/4096, EC P-256/384/521 and X25519 key
+  pairs, or HMAC / AES / random secrets. Copy them as PEM, JWK / JWK Set, OpenSSH
+  (`authorized_keys` line + private key + fingerprint) or WireGuard keys. Generated keys
+  are never saved.
+- **Pipeline:** every codec, hash, HMAC (hex / Base64 output, text / base64 / hex keys),
+  encrypt / decrypt, JWT and JWS decode / sign / verify (including detached payloads),
+  JSON path, regex and split extraction, regex replace and JSON pretty / minify.
+  Save pipelines as **templates** (keys stay in the encrypted vault, never in the
+  template or its export), or start from the built-in Apple Advanced Commerce,
+  App Store Server Notification and payment-HMAC examples.
+- **Apple signed payloads:** JWS verify can take the key from the token's `x5c` and
+  checks the whole chain up to the pinned Apple Root CA - G3 (Apple's marker OIDs,
+  validity at `signedDate`). Revocation is not checked.
+
+### Diff shows exactly what changed
+
+Long texts with a few edits no longer light up every line in between: the exact
+characters that differ are highlighted, and Text mode lists every change with its
+line:column on both sides — click one to select it in both panes.
+
 ### Workspaces: keep the tools you're working with one keystroke away
 
 The tools you open now become tabs in the titlebar, and those tabs survive restarting

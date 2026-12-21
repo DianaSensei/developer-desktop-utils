@@ -30,11 +30,12 @@ const PINNED_ORDER = [
   "cron-generator",
   "qrcode",
   "color-picker",
-  "jwt",
+  "text-editor",
   "markdown",
   "lucky-wheel",
   "network",
-  "2fa"
+  "2fa",
+  "claude-manager"
 ];
 
 const PINNED_ROUTES: Record<string, string> = {
@@ -46,7 +47,6 @@ const PINNED_ROUTES: Record<string, string> = {
   "unix-time": "/unix-time",
   "json": "/json",
   "data-converter": "/data-converter",
-  "jwt": "/jwt",
   "regex": "/regex",
   "diff": "/diff",
   "qrcode": "/qrcode",
@@ -59,7 +59,9 @@ const PINNED_ROUTES: Record<string, string> = {
   "lucky-wheel": "/lucky-wheel",
   "api-client": "/api-client",
   "mock-server": "/mock-server",
-  "2fa": "/2fa"
+  "2fa": "/2fa",
+  "text-editor": "/text-editor",
+  "claude-manager": "/claude-manager"
 };
 
 const PINNED_LABELS: Record<string, string> = {
@@ -71,7 +73,6 @@ const PINNED_LABELS: Record<string, string> = {
   "unix-time": "Date / Time",
   "json": "JSON Formatter",
   "data-converter": "Data Converter",
-  "jwt": "JWT Debugger",
   "regex": "Regex Tester",
   "diff": "Diff",
   "qrcode": "QR Code",
@@ -84,7 +85,9 @@ const PINNED_LABELS: Record<string, string> = {
   "lucky-wheel": "Lucky Wheel",
   "api-client": "API Client",
   "mock-server": "Mock Server",
-  "2fa": "2FA Authenticator"
+  "2fa": "2FA Authenticator",
+  "text-editor": "Text Editor",
+  "claude-manager": "Claude Manager"
 };
 
 const PINNED_DEFAULT_ENABLED: Record<string, boolean> = {
@@ -99,7 +102,6 @@ const PINNED_DEFAULT_ENABLED: Record<string, boolean> = {
   "unix-time": true,
   "json": true,
   "data-converter": true,
-  "jwt": false,
   "regex": false,
   "diff": false,
   "qrcode": true,
@@ -109,7 +111,9 @@ const PINNED_DEFAULT_ENABLED: Record<string, boolean> = {
   "sql-formatter": false,
   "network": false,
   "lucky-wheel": false,
-  "2fa": true
+  "2fa": true,
+  "text-editor": true,
+  "claude-manager": true
 };
 
 describe('registry — tính toàn vẹn', () => {

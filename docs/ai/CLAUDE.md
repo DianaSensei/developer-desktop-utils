@@ -519,6 +519,12 @@ CodeMirror components in this repo that implement this pattern: `CodeEditor.tsx`
 - **Do not use native `<select>`** — rendering differs dramatically between macOS, Windows, and Linux. Always use shadcn/ui `Select` (Radix UI `SelectPrimitive`).
 - **Tauri detection**: `'__TAURI_INTERNALS__' in window` (not `window.__TAURI__` or any other symbol).
 - **Blocked keyboard shortcuts** (handled globally by `useDesktopChrome`): ⌘R/Ctrl+R (reload), ⌘F/Ctrl+F (find), ⌘W/Ctrl+W (close window), ⌘P/Ctrl+P (print), Backspace nav, ⌘[/] history. Do not re-implement these; `useDesktopChrome` is called once at the app root. A tool *may* still claim one of those keys for its own action (API Client uses ⌘W / ⌘F / ⌘P — see below): the global block only calls `preventDefault`, it doesn't stop propagation, so a tool's own `window` listener still runs.
+- **Responsive = container queries.** Tools render in an `@container` and may sit in half a split view, so tool code uses `@lg:/@2xl:/@4xl:/@6xl:` (≈ old `sm/md/lg/xl` minus the sidebar), not viewport breakpoints (except inside dialogs/popovers, which are portalled out). `SplitPane` auto-stacks below 560px; `useElementWidth(ref)` for layouts that change shape (drawers). See docs/design/DESIGN-SYSTEM.md → Responsive.
+- **Tools stay mounted** (`src/components/ToolHost.tsx`): the open tabs of the current workspace (up to 6, LRU) are kept alive and hidden instead of remounting on every navigation, and a split view (`SplitViewContext.tsx`, ⌘\\) shows two at once. Each kept tool renders through its own `<Routes location>`, so `useLocation`/`useSearchParams` keep answering for that tool. Consequences for tool code:
+  - Any **window/document listener** (keydown, paste, OS file drop) must bail out unless `useToolActiveRef().current` (from `@/platform`) is true — otherwise a background tab reacts to keys meant for the tool in front. `useQuickPaste`, `useInputHistory`, `useImagePaste` and `ToolHeaderActions` already do.
+  - Don't rely on "leaving the tool unmounts it" to reset state or stop work; closing the tab does. Background tools keep their timers/polls running (that's the point).
+  - DOM-presence checks (`document.querySelector('[data-…]')`) must only mark the active tool (see API Client's `data-claims-shortcuts`).
+- **"Open a tool" shortcuts** (user-assigned, `src/lib/toolShortcuts.ts` + `GlobalToolShortcuts.tsx`, edited in Settings → Keyboard Shortcuts, stored in `devtool-tool-shortcuts` via `useSharedSetting`): ≤ 3 keys matched by `e.code`, must include ⌘/Ctrl/⌥/⌃ (F1–F24 may stand alone). The listener runs in the **capture** phase and stops propagation, so a user binding beats a tool's own shortcut. When you add a window-level shortcut to the app, add it to `RESERVED` there (it is refused); when a tool adds its own, add it to `TOOL_COMBOS` (Settings warns about the overlap) — and to `src/lib/shortcuts.ts` for the reference list.
 - **API Client shortcuts** (one `window` keydown listener in `ApiClient.tsx`; all are no-ops while any `[role="dialog"]` is open): ⌘/Ctrl+Enter send · ⌘L focus URL · ⌘P go-to-request palette (`RequestQuickOpen.tsx`, ranking in `quickOpen.ts`) · ⌘B new request (creates a collection first if there is none) · ⌘E environments · ⌘W close tab (or History) · ⌘⇧T reopen closed tab · ⌘1…9 jump to tab (9 = last) · Ctrl+Tab / Ctrl+⇧Tab next/previous tab · ⌘F focus collection search unless a CodeMirror editor has focus (its own search wins). ⌘K stays the app-wide `CommandPalette`. The tab strip also takes middle-click (close), right-click (Close / Others / to the Right / All via `store.closeTabs`) and double-click on empty strip (new request). Sidebar search matches name, URL and method (`treeSearch.ts`).
 
 ### React Hooks
@@ -781,7 +787,8 @@ Currently registered feature IDs: `'rabbit-client'` (seeded from `devtool:rabbit
 - **Plugin imports**: `@tauri-apps/plugin-*` packages (not `@tauri-apps/api/*` subpaths for plugins)
 - **Tauri detection**: `'__TAURI_INTERNALS__' in window` (not `__TAURI_IPC__`)
 - **Config keys**: `build.devUrl` (not `devPath`), `build.frontendDist` (not `distDir`), `plugins.updater` (not `tauri.updater`)
-- **Adding a capability**: add permission string to `capabilities/default.json` AND document it in the `APP_PERMISSIONS` array in `Settings.tsx`
+- **Adding a capability**: add permission string to `capabilities/default.json` AND describe it in `PERMISSION_DESCRIPTIONS` (plus `NAMESPACE_NAMES` for a new namespace) in `src/lib/appPermissions.ts` — Settings → App Permissions renders from there
+- **Background work for a tool** (runs whichever tool is open): mount a small component in `App.tsx` next to the MCP bridges, like `TaskReminders` (`src/components/tools/clockify/reminders.tsx`). It may read the tool's storage, but must not write state a mounted tool also holds in `usePersistentState` (no cross-instance sync) — route writes through the mounted tool instead (`taskBus.ts`)
 - **macOS Edit menu**: `src-tauri/src/main.rs` registers a native Edit menu (`Undo`, `Redo`, `Cut`, `Copy`, `Paste`, `Select All`) via `tauri::menu::PredefinedMenuItem`. This is required on macOS to route Cmd+Z/X/C/V/A into the WebView; Windows/Linux work without it.
 
 Common capability strings:
@@ -835,6 +842,11 @@ Builds on: `macos-latest` (Apple Silicon), `windows-latest`, `ubuntu-22.04`.
 - `TAURI_SIGNING_PRIVATE_KEY` — from `npm run tauri signer generate`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 
+**macOS runner**: hosted `macos-latest` by default. To build on a self-hosted macOS runner
+(needs labels `self-hosted`, `macOS`, `ARM64`), set repo variable `MACOS_RUNNER=self-hosted`, or
+pick `self-hosted` in the `macos-runner` input of a manual run. There is no automatic fallback:
+if the runner is offline the job queues until cancelled, so switch back to `hosted` then.
+
 ### Trigger a release
 ```bash
 # Update "version" in src-tauri/tauri.conf.json, then:
@@ -878,21 +890,21 @@ git push origin main --tags
 
 | Tool ID | Label | Default On | Notes |
 |---|---|---|---|
-| `task-tracker` | Time Tracker | ✅ | Timesheet, calendar, pomodoro, meeting notes |
+| `task-tracker` | Time Tracker | ✅ | Tasks/to-do (list + board, due dates, reminders, Jira Cloud sync: `clockify/jira.ts` + `jiraContext.tsx`), timesheet, calendar, pomodoro, meeting notes |
 | `api-client` | API Client | ✅ | Collections, environments, collection/folder variables + headers + pre/post scripts (Bruno-style inheritance), Postman import/export, OpenAPI 3 / Swagger 2 import (`openapi.ts`) |
 | `mock-server` | Mock Server | ✅ | Local HTTP mock: Rhai scripts, live request log |
 | `cron-generator` | Cron Generator | ✅ | Visual editor, Quartz/Spring support |
 | `text-transform` | Text Transformer | ✅ | Case, join/split, arrays, Vietnamese phone numbers |
 | `text-counter` | Text Counter | ✅ | Chars, words, lines, reading time |
-| `base64` | Encode·Hash·Encrypt | ✅ | Base64, URL, Hex, Morse, MD5, SHA, HMAC, bcrypt, Argon2, AES-256 |
+| `base64` | Encode·Hash·Encrypt | ✅ | Base64, URL, Hex, Morse, MD5, SHA, HMAC, bcrypt, Argon2, AES-256, JWT tab (decode/verify/sign, ex-`jwt` plugin), Pipeline + templates |
 | `unix-time` | Date / Time | ✅ | Timestamp conversion, timezone, ISO 8601 |
 | `json` | JSON Formatter | ✅ | Format, validate, minify, tree view |
 | `data-converter` | Data Converter | ✅ | JSON ↔ YAML ↔ TOML ↔ XML ↔ .properties |
 | `generator` | Generator | ✅ | UUID, random, fake datasets (JSON/CSV/SQL) |
 | `qrcode` | QR Code | ✅ | Generate + decode |
+| `text-editor` | Text Editor | ✅ | VS Code-style: open folders, file tree, tabs, create/rename/move/delete, Quick Open, Search in files + Replace, untitled tabs with hot exit, IntelliJ/VS Code themes + SQL column hints, Prettier/SQL formatter (Rust `editor_*` commands) |
 | `2fa` | 2FA Authenticator | ✅ | TOTP/HOTP, SHA-1/256/512, 6/8 digits |
 | `color-picker` | Color Picker | ❌ | HEX/RGB/HSL/CMYK, image eyedropper |
-| `jwt` | JWT Debugger | ❌ | Decode headers + payloads |
 | `regex` | Regex Tester | ❌ | Live match highlighting, Web Worker |
 | `diff` | Diff | ❌ | CodeMirror merge view (live diff, revert chunks), structural JSON diff |
 | `markdown` | Markdown | ❌ | Live preview, GFM |
@@ -903,6 +915,7 @@ git push origin main --tags
 | `sql-formatter` | SQL Formatter | ❌ | SQL + MongoDB aggregation formatting |
 | `network` | Network Tools | ❌ | DNS, propagation, DNSSEC, IP, listening ports |
 | `lucky-wheel` | Lucky Wheel | ❌ | Random winner spinner |
+| `claude-manager` | Claude Manager | ✅ | Claude Code monitor: live/past sessions + status, transcript viewer + content search, token usage + cost estimate, chart / budgets with notifications / CSV·JSON export, multiple accounts (= config dirs, auto-detected), per-account Config tab (edits only `settings.json` + `CLAUDE.md`). Rust `claude_monitor_*` (`claude_monitor.rs`, `claude_transcript.rs`, `claude_config.rs`), pure logic in `tools/claude/usage.ts` — see `docs/decisions/architecture/claude-manager-local-monitor.md` |
 
 ---
 
@@ -1057,6 +1070,20 @@ Key files:
 - `commands.ts` — CLI Console autocomplete reference list
 
 ---
+
+### Text Editor (`src/components/tools/editor/`, `src-tauri/src/editor.rs`, `src-tauri/src/editor_fs.rs`)
+
+- **Filesystem boundary**: a folder becomes reachable only through `editor_pick_folder`, which opens the OS folder dialog *from Rust* and records the pick in `<app_data>/editor-roots.json`. Every other `editor_*` command checks the canonical path is inside one of those roots (`Roots::resolve` follows symlinks — read/write/list; `Roots::resolve_entry` resolves only the parent — delete/rename/move act on a link, not its target). Never add an `editor_*` command that takes a root from the webview. Decision + rationale: `docs/decisions/architecture/text-editor-workspace-fs.md`.
+- **Store** (`store.ts`) is module-scope (the shell unmounts tools on switch; unsaved edits must survive). One `EditorView`; each tab owns an `EditorState` that the store swaps in (`attachView` / `syncView`). Theme, language and wrap are shared `Compartment`s — reconfigure theme+wrap whenever a stored state is put into the view. Cursor position has its own subscription (`subscribeCursor`) so typing doesn't re-render the tree.
+- **Backends** (`fs.ts`): `createNativeFs(sdk)` (Tauri) and `createMemoryFs()` (`memoryFs.ts`, browser build + tests, same error codes). Store and component tests drive the real UI on the memory backend.
+- **Shortcuts** (one `window` keydown listener in `WorkspaceEditor.tsx`, ignored while a `[role="dialog"]` is open; matched on `e.code` because ⌥ changes `e.key` on macOS): ⌘S save · ⌘⇧S save as · ⌘⌥S save all · ⌘W close tab (asks about unsaved files) · ⌘⇧T reopen closed tab · ⌘P Go to File · ⌘N new untitled tab · Ctrl+Tab / Ctrl+⇧Tab cycle tabs · ⇧⌥F format document · ⌥Z word wrap. Tree (focused): arrows, Enter, F2 rename, Delete / ⌘⌫ delete, ⌘X / ⌘V cut-paste move, pointer drag onto a folder moves.
+- **Untitled tabs (⌘N)**: `kind: 'untitled'`, pseudo-path `untitled:<key>`. Text is backed up to `fs.backups` (Rust `editor_backup_*` → `<app_data>/editor-backups/<key>.txt`; never `sdk.storage`, whose store file is rewritten whole on every change). Closing one never prompts — it moves to `snap.closed` (Recently Closed, ⌘⇧T, cap 30) with its backup; `requestClose` only asks about dirty *file* tabs. Save As (`editor_save_as`) / Open File (`editor_pick_file`) authorise that single file (`Roots.files`: read/write/stat only). `store.focusEditor()` defers to the next frame because the view's container is `hidden` until the first tab renders.
+- **Appearance**: `appearance.ts` (`EditorAppearance` in the snapshot, persisted key `appearance`, status bar "Aa" menu, `store.setAppearance`) builds the theme compartment: `codeTheme` with the chosen font/size + `intellijHighlight` (`--ij-*`, default) or `vscodeHighlight` (`--vsc-*`) + per-theme chrome + `sqlAssist` (`sqlAssist.ts`: `.cm-sql-fn` / `.cm-sql-type` marks — SQL grammars tag calls as plain identifiers/keywords — and INSERT column inlay hints from the pure `insertColumnHints`). The IntelliJ chrome neutralises bracket colors via `EditorView.theme` (beats the colorizer's baseTheme).
+- **Search (⌘⇧F)**: `search.ts` `SearchSession` (module-scope via `getSearchSession`, options persisted under `searchOptions`) → `fs.searchText` = Rust `editor_search` (`editor_search.rs`: roots-only, `WALK_SKIP_DIRS`, root `.gitignore`, globs via `glob_to_regex`, epoch cancel) or the memory fs; `textSearch.ts` mirrors the glob/match rules in TS (keep both in sync — tests on both sides use the same cases) and does Replace (`replaceAll`). Dirty tabs are overlaid from `store.dirtyBuffers()`; `store.openAt` reveals a hit; `store.replaceFileText` edits open tabs in place or writes closed files. UI: `SearchPanel.tsx`, `ActivityBar` in `WorkspaceEditor.tsx` (`sidebarView`).
+- **Highlighting/format**: the Text Editor uses the appearance extension above plus `bracketPairColorization()` / `indentGuides()` / `detectIndent()` from `src/components/ui/code-vscode.ts`; other editors keep `codeHighlight`. Format Document (⇧⌥F, `store.format`) → `format.ts`: Prettier standalone (lazy per parser), `sql-formatter`, else CodeMirror `indentRange` re-indent; applied as one `minimalChange`. Project `.prettierrc`/`package.json#prettier` is looked up through `fs.readFile`. Change Language Mode = `LanguagePicker.tsx` / `store.setLanguage` (`PLAIN_TEXT` = explicit plain, `null` = auto).
+- **Local History** (`Timeline.tsx` at the bottom of the Explorer, `SnapshotDiff.tsx`): global switch `historyEnabled`; `store.save` records a `previous` snapshot (deduped by Rust against the newest) before writing and a `save` one after. Rust `editor_history_*` (`editor_history.rs`) re-checks every path with `Roots::history_path` (which also accepts a deleted file inside a root), caps 50/file, and `editor_rename`/`editor_move` relocate history. Restore = one undoable change, never auto-saved.
+- **Large files**: `editor_read_file`/`editor_write_file` move raw bytes (`ipc::Response`/`ipc::Request`; `fs.ts` `decodeFramed`, `x-path` header). Tabs ≤ 200 MB edit (`large` above 10 MB = plain text, no format/history); bigger ones or "Open in Viewer" get `mode: 'viewer'` → `LargeFileViewer.tsx` over `editor_view_*` (`editor_view.rs`: sparse line index, bounded line reads, Rust search, tail via `extend`). The viewer handle lives in the store per tab (`viewerHandle`), not in the component. Thresholds are `store.limits` (tests pass small ones).
+- **Saving** keeps LF/CRLF (detected on read) and a UTF-8 BOM; a stale mtime returns `conflict` and the UI offers Overwrite / Discard & Reload. No file watcher — window focus triggers `store.checkAll()`.
 
 ### MCP bridge — API Client + Mock Server + Redis/Kafka/RabbitMQ/Container Clients + Encode·Hash·Encrypt + JWT Debugger + JSON Formatter (`src-tauri/src/mcp_bridge.rs`, `src-tauri/src/bin/devtool-mcp-server.rs`, `src/components/tools/{apiclient,mockserver,redis,kafka,rabbit,container}/mcpBridge.ts`, `src/components/tools/{codec,jwt,json}McpBridge.ts`)
 
@@ -1311,7 +1338,7 @@ state the contract, not a tutorial; the full detail belongs in
 in every tool's always-sent description.
 
 **Deliberately excluded:** the Vault (`store.vault`) — the UI itself keeps
-Vault values out of generated code, cURL export, and history, so exposing it
+Vault values out of generated code (unless the user opts in per snippet), cURL export, and history, so exposing it
 to an MCP client would defeat that boundary.
 
 ---
@@ -1339,6 +1366,9 @@ Editable CodeMirror 6 editor. Props: `value`, `onChange`, `language` (`'json'|'t
 ### `ResponseViewer` — `src/components/tools/apiclient/ResponseViewer.tsx`
 Read-only CodeMirror 6 viewer with JSON/text syntax highlight. Props: `value`, `language`. Used for RPC reply and Kafka/RabbitMQ consume message body.
 
+### Settings backup — `src/lib/configTransfer.ts`
+Export/import of the settings store as a `devtool-config` v1 JSON file: `tools` = `devtool:<id>:*` namespaces (raw strings), `app` = `devtool-*` keys minus `APP_EXCLUDED`. The vault (`platform/secrets.ts`) and on-disk files are never included. `importConfig` (replace|merge) and `resetToolData` store one undo snapshot under `devtool-config-undo`; `reloadWith` flushes, calls `freezeWrites()` (persistentStore drops later writes so a tool's debounced save can't clobber the import) and reloads; `ConfigNotice` shows the one-time notice + Undo. UI: `ConfigBackup.tsx` (Settings → Backup & restore), `ToolDataMenu.tsx` (⋯ in the tool header), file dialogs in `lib/configFile.ts` (shell code: dialog/fs plugins directly, not a plugin SDK). A new per-machine `devtool-*` key that must not travel between machines goes in `APP_EXCLUDED`.
+
 ### CodeMirror theming — `src/components/ui/code-theme.ts`
 All four CodeMirror editors (`CodeEditor`, `ResponseViewer`, `VarInput`, `SqlFormatter`) share one theme and one syntax palette. **Never write a new `EditorView.theme()` or `HighlightStyle.define()` for a new editor** — use `useCodeTheme`:
 
@@ -1349,6 +1379,8 @@ const theme = useCodeTheme(viewRef, { fontSize: '12px', gutter: 'flush', activeL
 ```
 
 Why the hook rather than a plain constant: CodeMirror chooses between its `&light` and `&dark` base rules from the flag passed to `EditorView.theme(spec, { dark })` — it cannot see the app's `.dark` class. A theme built without the flag pins the editor to CodeMirror's light base rules forever, so unstated surfaces (autocomplete tooltips, text-selection fill) stay light in dark mode. `useCodeTheme` supplies the flag and reconfigures a `Compartment` when the theme flips. Syntax colors live in `codeHighlight`, sourced from the `--sql-*` / `--js-*` tokens — add a tag there, and don't add fallback colors (the tokens are always defined).
+
+**Find widget**: `codeTheme()` returns `[findWidget, theme]` — `code-find.ts` replaces CodeMirror's search panel for every editor (floating card, match count, Replace row, `--find-*` match tokens, ⌘⌥F / Ctrl+H `openReplace`). Never add a second `search({...})` config (merge conflict on `createPanel` throws); tests look for `.cm-find`, not `.cm-search`.
 
 ### CodeMirror `basicSetup` already includes more than it looks like
 

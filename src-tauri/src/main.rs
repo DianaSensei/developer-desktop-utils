@@ -2,11 +2,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod checksum;
+mod claude_config;
+mod claude_monitor;
+mod claude_quota;
+mod claude_transcript;
 mod dropped;
+mod editor;
+mod editor_backup;
+mod editor_history;
+mod editor_view;
+mod editor_search;
+mod editor_fs;
 mod netinfo;
 mod files;
 mod mcp_bridge;
 mod mockserver;
+mod net_commands;
+mod net_transport;
 mod ports;
 mod private_file;
 mod secrets_vault;
@@ -107,6 +119,8 @@ fn main() {
             _ => {}
         })
         .manage(mockserver::MockState::default())
+        .manage(editor::EditorState::default())
+        .manage(editor::ViewerRegistry::default())
         .manage(service_host::ServiceRegistry::default())
         .manage(secrets_vault::VaultState::default())
         .manage(artifact_installer::InstalledIndex::default())
@@ -118,6 +132,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         // Do not restore `DECORATIONS`: older installs saved `decorated: true`
         // in `.window-state.json`, which would override `decorations: false`
         // from tauri.windows.conf.json / tauri.linux.conf.json. Nor `VISIBLE`:
@@ -133,7 +148,21 @@ fn main() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            net_commands::http_native_send,
+            net_commands::http_curl_send,
+            net_commands::http_curl_command,
+            net_commands::http_curl_check,
+            net_commands::http_cancel,
             checksum::hash_file,
+            claude_monitor::claude_monitor_scan,
+            claude_monitor::claude_monitor_detect,
+            claude_monitor::claude_monitor_remove_account,
+            claude_quota::claude_monitor_quota_hook,
+            claude_quota::claude_monitor_fetch_quota,
+            claude_transcript::claude_monitor_transcript,
+            claude_transcript::claude_monitor_search,
+            claude_config::claude_monitor_config,
+            claude_config::claude_monitor_write_config,
             netinfo::local_network_info,
             ports::list_listening_ports,
             files::read_file_data_url,
@@ -163,6 +192,40 @@ fn main() {
             mockserver::mock_status,
             mockserver::mock_update_rules,
             mockserver::mock_test_script,
+            editor::editor_pick_folder,
+            editor::editor_pick_file,
+            editor::editor_save_as,
+            editor::editor_authorised_files,
+            editor::editor_backup_write,
+            editor::editor_history_add,
+            editor::editor_history_list,
+            editor::editor_history_read,
+            editor::editor_history_delete,
+            editor::editor_history_clear,
+            editor::editor_backup_read,
+            editor::editor_backup_delete,
+            editor::editor_backup_list,
+            editor::editor_roots,
+            editor::editor_forget_root,
+            editor::editor_list_dir,
+            editor::editor_list_files,
+            editor::editor_search,
+            editor::editor_search_cancel,
+            editor::editor_stat,
+            editor::editor_read_file,
+            editor::editor_write_file,
+            editor::editor_create_file,
+            editor::editor_create_dir,
+            editor::editor_rename,
+            editor::editor_move,
+            editor::editor_delete,
+            editor::editor_view_open,
+            editor::editor_view_status,
+            editor::editor_view_lines,
+            editor::editor_view_line,
+            editor::editor_view_refresh,
+            editor::editor_view_search,
+            editor::editor_view_close,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -23,8 +23,10 @@ import { SDK_VERSION, type PluginManifest, type PluginPermission } from './types
 import { secretDelete, secretGet, secretKeys, secretSet } from './secrets';
 import { createPluginService, type PluginService } from './service';
 import { hostAllowed } from './manifest';
+import { showSystemNotification, type NotifyOptions } from './notify';
 import type { Channel } from '@tauri-apps/api/core';
 import type { DangerousSettings } from '@tauri-apps/plugin-http';
+import { checkSelfUpdate, requestSelfUpdate, type SelfUpdateStatus } from './selfUpdate';
 
 /**
  * `RequestInit` plus options only Tauri's HTTP layer supports:
@@ -112,7 +114,13 @@ export interface PluginFileFilter {
 
 export interface PluginFiles {
   /** OS open dialog; `null` when cancelled. */
-  pickOpen(options?: { title?: string; multiple?: boolean; filters?: PluginFileFilter[] }): Promise<string[] | null>;
+  pickOpen(options?: {
+    title?: string;
+    multiple?: boolean;
+    filters?: PluginFileFilter[];
+    /** Pick folders instead of files. */
+    directory?: boolean;
+  }): Promise<string[] | null>;
   /** OS save dialog; `null` when cancelled. */
   pickSave(options?: { title?: string; defaultPath?: string; filters?: PluginFileFilter[] }): Promise<string | null>;
   readText(path: string): Promise<string>;
@@ -144,7 +152,17 @@ export interface PluginSdk {
   /** Standard `fetch`, routed through tauri-plugin-http in the app. */
   http: { fetch(input: string, init?: PluginFetchInit): Promise<Response> };
   native: {
-    invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+    /**
+     * Runs an allowlisted Rust command. `args` is usually an object (sent as
+     * JSON); pass a `Uint8Array`/`ArrayBuffer` plus `options.headers` to send
+     * a raw body instead — what a command taking `tauri::ipc::Request` reads,
+     * and the only sane way to move a large file across the IPC boundary.
+     */
+    invoke<T>(
+      command: string,
+      args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
+      options?: { headers?: Record<string, string> },
+    ): Promise<T>;
     /**
      * Creates a Tauri `Channel` for commands that stream data. Gated by
      * 'native' so streaming tools stay behind the SDK checkpoint. `label`
@@ -165,7 +183,24 @@ export interface PluginSdk {
   };
   /** Tier B: calls the plugin's sidecar. See service.ts. */
   service: PluginService;
+  /**
+   * Shows a system notification (quyền `notifications`). The OS asks the user
+   * the first time; resolves `false` when notifications are refused or
+   * unavailable, so show an in-app notice instead.
+   */
+  notify(options: NotifyOptions): Promise<boolean>;
   log(message: string, detail?: string): void;
+  /**
+   * Updates of this plugin itself (SDK 1.3+). No permission needed: `check`
+   * only reads the plugin's own install record and its market; `install`
+   * opens the shell's install dialog, where the user confirms (new version,
+   * permissions, hosts) and restarts. Built-in plugins report no update.
+   */
+  updates: {
+    check(): Promise<SelfUpdateStatus>;
+    /** Resolves false when the plugin was not installed from a URL or market. */
+    install(): Promise<boolean>;
+  };
 }
 
 /**
@@ -269,6 +304,7 @@ export function createPluginSdk(manifest: PluginManifest): PluginSdk {
           title: options?.title,
           multiple: options?.multiple ?? false,
           filters: options?.filters,
+          directory: options?.directory ?? false,
         });
         if (picked === null) return null;
         return Array.isArray(picked) ? picked : [picked];
@@ -334,7 +370,11 @@ export function createPluginSdk(manifest: PluginManifest): PluginSdk {
     },
 
     native: {
-      async invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+      async invoke<T>(
+        command: string,
+        args?: Record<string, unknown> | Uint8Array | ArrayBuffer,
+        options?: { headers?: Record<string, string> },
+      ): Promise<T> {
         // One audit entry covering both the permission and the allowlist.
         const granted = manifest.permissions?.includes('native') ?? false;
         const allowed = granted && commandAllowed(manifest, command);
@@ -349,7 +389,7 @@ export function createPluginSdk(manifest: PluginManifest): PluginSdk {
         if (!granted) throw new PluginPermissionError(id, 'native', command);
         if (!allowed) throw new PluginCommandError(id, command);
         const { invoke } = await import('@tauri-apps/api/core');
-        return invoke<T>(command, args);
+        return options ? invoke<T>(command, args, { headers: options.headers ?? {} }) : invoke<T>(command, args);
       },
 
       async listen<T>(event: string, handler: (payload: T) => void): Promise<() => void> {
@@ -380,8 +420,22 @@ export function createPluginSdk(manifest: PluginManifest): PluginSdk {
 
     service: createPluginService(manifest),
 
+    async notify(options) {
+      // Title length only: notification text can carry task names.
+      ensure(manifest, 'notifications', 'notify', 'notify', `${options.title.length} ký tự`);
+      return showSystemNotification(options);
+    },
+
     log(message, detail) {
       audit.record({ pluginId: id, channel: 'lifecycle', action: message, allowed: true, detail });
+    },
+
+    updates: {
+      check: () => checkSelfUpdate(id, manifest.group ?? 'core'),
+      async install() {
+        audit.record({ pluginId: id, channel: 'lifecycle', action: 'self-update requested', allowed: true });
+        return requestSelfUpdate(id, manifest.group ?? 'core');
+      },
     },
   };
 }

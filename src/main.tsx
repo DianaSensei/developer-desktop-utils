@@ -79,6 +79,23 @@ import '@fontsource/fira-code/latin-400.css';
 import '@fontsource/fira-code/latin-500.css';
 import '@fontsource/fira-code/latin-600.css';
 import '@fontsource/fira-code/latin-700.css';
+// JetBrains Mono, the Text Editor's default face (and a Code font choice):
+// tall x-height, open shapes. Italic for the IntelliJ theme's function names;
+// the vietnamese subset keeps diacritics in comments on the same face.
+// Light / Regular / Medium: the editor's Weight setting (Aa menu).
+import '@fontsource/jetbrains-mono/latin-300.css';
+import '@fontsource/jetbrains-mono/latin-300-italic.css';
+import '@fontsource/jetbrains-mono/vietnamese-300.css';
+import '@fontsource/jetbrains-mono/vietnamese-300-italic.css';
+import '@fontsource/jetbrains-mono/latin-400.css';
+import '@fontsource/jetbrains-mono/latin-400-italic.css';
+import '@fontsource/jetbrains-mono/vietnamese-400.css';
+import '@fontsource/jetbrains-mono/vietnamese-400-italic.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/latin-500-italic.css';
+import '@fontsource/jetbrains-mono/vietnamese-500.css';
+import '@fontsource/jetbrains-mono/vietnamese-500-italic.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
 import './styles/globals.css';
 import { clearPersistentStore, initPersistentStore } from './lib/persistentStore';
 // Imported from the module directly, not the '@/platform' barrel, which
@@ -87,6 +104,7 @@ import {
   clearSecrets,
   migrateSecretsFromPlainStore,
   migrateSecretsFromSharedStore,
+  migrateVaultMoves,
 } from './platform/secrets';
 import { applyAccentToDocument, getAccentPreference } from './lib/accentPreference';
 import { applyCornerToDocument, getCornerPreference } from './lib/cornerPreference';
@@ -111,6 +129,8 @@ async function bootstrap() {
   // legacy vault is migrated first, then leftovers in the shared store.
   await migrateSecretsFromPlainStore();
   await migrateSecretsFromSharedStore();
+  // Then entries whose owning plugin changed (JWT Debugger → Encode tab).
+  await migrateVaultMoves();
 
   // Apply the accent before first paint to avoid a flash of the default.
   applyAccentToDocument(getAccentPreference());

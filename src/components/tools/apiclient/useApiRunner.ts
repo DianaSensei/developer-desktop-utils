@@ -7,19 +7,10 @@
 import { useCallback, useRef } from 'react';
 import type { ApiStore } from './store';
 import { executeRequest } from './engine';
+import { sensitiveValuesFor } from './redact';
 import type { ApiRequest, Environment, KeyValue, VarMap } from './types';
 
-/** Literal values that must never leave the app in plaintext: vault values
- *  and secret-flagged variables of the environments a run used. */
-export function sensitiveValuesFor(
-  vaultVars: Record<string, string>,
-  collectionEnv: Environment | null,
-  globalEnv: Environment | null,
-): string[] {
-  const secretEnvValues = [...(collectionEnv?.variables ?? []), ...(globalEnv?.variables ?? [])]
-    .filter((v) => v.secret && v.value).map((v) => v.value);
-  return [...Object.values(vaultVars), ...secretEnvValues];
-}
+export { sensitiveValuesFor };
 
 export interface RunOptions {
   /** Record the run in History (MCP runs do; the Runner keeps its own log). */

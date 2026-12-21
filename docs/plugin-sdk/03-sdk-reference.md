@@ -11,7 +11,7 @@ import { usePluginSdkFor } from '@/platform';
 export function MyToolView() {
   const sdk = usePluginSdkFor('my-tool');
   // sdk.storage, sdk.secrets, sdk.clipboard, sdk.files, sdk.http,
-  // sdk.native, sdk.service, sdk.openExternal, sdk.env, sdk.log
+  // sdk.native, sdk.service, sdk.openExternal, sdk.notify, sdk.updates, sdk.env, sdk.log
 }
 ```
 
@@ -100,6 +100,7 @@ await sdk.clipboard.writeImage(blobOrDataUrl)
 
 ```ts
 const paths = await sdk.files.pickOpen({ multiple: true, filters: [{ name: 'JSON', extensions: ['json'] }] });
+const folders = await sdk.files.pickOpen({ directory: true });   // chọn thư mục thay vì file
 const path = await sdk.files.pickSave({ defaultPath: 'export.json' });
 const text = await sdk.files.readText(path);
 await sdk.files.writeText(path, contents, { append: true });
@@ -153,6 +154,22 @@ const channel = await sdk.native.channel<MyChunk>((chunk) => {
 // truyền `channel` làm tham số cho invoke tới lệnh Rust nhận Channel
 ```
 
+**Dữ liệu lớn — body nhị phân.** Tham số thứ hai có thể là `Uint8Array` /
+`ArrayBuffer` thay cho object, kèm `options.headers` cho phần metadata; lệnh
+Rust nhận nó qua `tauri::ipc::Request` (`request.body()` là
+`InvokeBody::Raw`, `request.headers()`). Chiều ngược lại, lệnh trả về
+`tauri::ipc::Response` thì `invoke` resolve ra `ArrayBuffer`. Dùng cho mọi thứ
+cỡ MB trở lên (Text Editor đọc/ghi file tới 200 MB như vậy) — JSON hoá một
+chuỗi vài trăm MB qua cầu IPC vừa chậm vừa tốn bộ nhớ gấp nhiều lần. Header
+chỉ được chứa ASCII: mã hoá giá trị bằng `encodeURIComponent`.
+
+```ts
+await sdk.native.invoke('my_save', new TextEncoder().encode(text), {
+  headers: { 'x-path': encodeURIComponent(path) },
+});
+const buf = await sdk.native.invoke<ArrayBuffer>('my_read', { path });
+```
+
 `invoke` khớp CẢ hai điều kiện trước khi cho qua: có quyền `native` VÀ tên
 lệnh khớp một mục (hoặc tiền tố một mục) trong `commands`. `channel()`/
 `listen()` chỉ kiểm quyền `native` — không có tên lệnh cụ thể để đối chiếu
@@ -201,6 +218,40 @@ await sdk.openExternal('https://example.com');
 Mở bằng trình duyệt mặc định của hệ điều hành, không mở trong webview của
 app.
 
+## `sdk.notify` — quyền `notifications` (SDK ≥ 1.2.0)
+
+```ts
+const shown = await sdk.notify({ title: 'Sprint review', body: 'Họp sau 10 phút' });
+if (!shown) showInAppBanner(); // OS chặn, hoặc môi trường không có thông báo
+```
+
+Thông báo hệ thống (Notification Center / Action Center / libnotify) qua
+`tauri-plugin-notification`; bản web dùng Web Notification API. Lần đầu hệ điều
+hành hỏi người dùng; bị từ chối thì mọi lần gọi trả `false` chứ không ném lỗi —
+luôn có đường lui hiển thị trong app. Audit chỉ ghi độ dài tiêu đề, không ghi
+nội dung (tên task có thể nhạy cảm). Không có callback khi bấm vào thông báo
+trên desktop: đừng thiết kế luồng phụ thuộc vào nó.
+
+## `sdk.updates` — không cần quyền (SDK ≥ 1.3.0)
+
+```ts
+const s = await sdk.updates.check();   // { installed: '0.4.0', latest: '0.5.0', available: true }
+if (s.available) await sdk.updates.install();
+```
+
+Cho plugin tự kiểm tra và đề nghị cập nhật **chính nó** khi đang mở. `check()`
+chỉ đọc bản ghi cài đặt của plugin và catalog của market nó được cài từ (cài
+từ URL dán tay thì đọc lại URL đó); plugin có sẵn trong app trả về
+`installed: null` vì cập nhật cùng app. `install()` không cài gì: nó mở hộp
+thoại cài đặt của shell (cùng bước xem trước bản mới, quyền, hosts và xác nhận
+như Settings → Extensions), người dùng bấm cài rồi khởi động lại. Trả về
+`false` nếu plugin không có nguồn cài để cập nhật.
+
+Plugin chạy trên app cũ hơn không có `sdk.updates`: kiểm tra
+`'updates' in sdk` trước khi gọi, và khi thiếu thì chỉ người dùng tới Settings
+→ Extensions. Lưu dữ liệu trước khi gọi `install()`: sau khi cài, app khởi
+động lại.
+
 ## `sdk.log`
 
 ```ts
@@ -225,6 +276,27 @@ phiên làm việc dài) — không phải để log mọi tương tác UI.
 trên qua `window.__DEVTOOL_VENDOR__.platform`, và bộ component UI qua
 `window.__DEVTOOL_VENDOR__.ui` (SDK ≥ 1.1.0). Xem
 [05-external-install.md](05-external-install.md#ui-dùng-bộ-component-của-app-chủ--__devtool_vendor__ui-sdk--110).
+
+## `useToolActivity()` / `useToolActiveRef()` — tool đang ở trước hay đang chạy nền
+
+Từ SDK 1.2.0, tool đang mở trong tab nền (hoặc khung còn lại của split view)
+vẫn được **giữ mount** chứ không unmount khi người dùng chuyển tab. Mọi listener
+gắn vào `window`/`document` (phím tắt, paste, file drop) phải tự kiểm:
+
+```ts
+const activeRef = useToolActiveRef();
+useEffect(() => {
+  const onKey = (e: KeyboardEvent) => {
+    if (!activeRef.current) return; // tool khác đang ở trước
+    // ...
+  };
+  window.addEventListener('keydown', onKey);
+  return () => window.removeEventListener('keydown', onKey);
+}, [activeRef]);
+```
+
+`useToolActivity()` trả `{ active, visible }`: `visible` true khi tool đang hiện
+(kể cả khung không focus của split view), `active` khi nó giữ bàn phím.
 
 ## Kiểm quyền không phải kiểm boolean đơn giản
 
