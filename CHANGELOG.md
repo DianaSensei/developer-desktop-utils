@@ -6,6 +6,27 @@ the app.
 
 ## Unreleased
 
+### API Client: tidier Runner results
+
+- **Layout:** Export / Run again sit in the same row as the stats, the result lists have a Method / Request / Tests / Status / Time header with aligned columns, and Passed and Failed share one tile. Run time, Waiting and Data moved into the summary line.
+- **Response time is one reading:** the average, with the min–max spread beside it (`312 ms (155–435 ms)`); hover for Min / Avg / Max.
+- **Progress bars:** an overall bar with the percentage, plus a bar for the iteration that is running (in the iteration list and above its results).
+- **Fixed:** an iteration with several requests only listed the first one until you switched away and back.
+- **Timeline bar:** the run laid out along its own clock. It fills from the left as the run goes; each finished request is a block at the moment and for the length it actually took (green passed, red failed, pulsing blue in flight) and Delay pauses are faint hatched grey. Hover anywhere to see what was running at that moment; click a request to narrow the list below to exactly it (clear it with the chip). Very large runs are folded to a bounded number of blocks.
+
+### API Client: "All" results in the Runner
+
+- **A new "All" view lists every request the run made, in order, across all iterations.** Each line shows its iteration (`#3`), method, name, tests, status and time. The All / Passed / Failed filter works here too, and it stays fast on runs with 100k iterations. Click a line to open its details.
+
+### API Client: Runner shows when it is waiting on the Delay
+
+- **The pause between requests is no longer shown as a request still running.** While the Delay counts down, the Runner now shows "Waiting 1.2 s before the next request / iteration" instead of the spinner on the request that already finished.
+- **Time spent waiting has its own "Waiting (delay)" total**, so it can be told apart from the time the requests took.
+
+### API Client: Runner speed and time left are more accurate
+
+- **Rate and "~ left" no longer drift by up to one iteration.** They are now measured over whole iterations (delay included) instead of counting the half-finished one, so a steady 1 s/iter run reads 1.0 s/iter rather than 1.2 s/iter.
+
 ### API Client: Runner delay now throttles every run
 
 - **The Delay setting also applies between iterations.** Before, it only paused between requests inside one iteration, so a single request looped many times was never slowed down. In a Parallel run, delay applies between iterations only.
