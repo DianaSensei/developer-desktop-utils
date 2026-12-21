@@ -53,7 +53,8 @@ import {
 } from './runnerStats';
 import { type RunReportHead, csvChunks, failureEntries, jsonReportChunks } from './runnerExport';
 import type { ApiRequest, Environment, HttpMethod, VarMap } from './types';
-import { formatDuration, formatRate } from './duration';
+import { formatDuration, formatDurationRange, formatRate, runPace } from './duration';
+import { buildTimeline, recordAt, waitAt, type TimelineSeg } from './runTimeline';
 import { t } from './i18n';
 
 interface Props {
@@ -157,6 +158,9 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   const iterStatsRef = useRef<Map<number, { ok: number; total: number }>>(new Map());
   const accRef = useRef<RunStatsAcc>(newAcc());
   const ranItersRef = useRef(0);
+  // Whole iteration cycles done when the current iteration started, and the
+  // run time at that moment. Feeds Rate / ETA (see runPace).
+  const paceRef = useRef<{ cycles: number; ms: number } | null>(null);
   // Status code → which of its sampled iterations the next click lands on.
   const statusCursorRef = useRef<Map<string, number>>(new Map());
   const [stats, setStats] = useState<RunStats>(() => toStats(newAcc()));
@@ -164,13 +168,23 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [detailKey, setDetailKey] = useState<string | null>(null);
-  const [current, setCurrent] = useState<{ iter: number; name: string; method: HttpMethod } | null>(null);
+  // A request picked on the timeline: the lists narrow to exactly it (like a filter) until cleared.
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [current, setCurrent] = useState<{ iter: number; name: string; method: HttpMethod; since: number } | null>(null);
   // 'sequence' walks one iteration at a time; 'requests' rolls every iteration
   // up per request — the only view that answers "which request returns the
   // 500s" once a run spans more iterations than anyone can page through.
-  const [resultView, setResultView] = useState<'sequence' | 'requests'>('sequence');
+  const [resultView, setResultView] = useState<'sequence' | 'requests' | 'all'>('sequence');
   const [viewIter, setViewIter] = useState(0);
   const [ranIters, setRanIters] = useState(0);
+  // Time spent in the Delay pause, kept apart from request work: the pause is
+  // neither a request in flight nor part of any request's timing.
+  const [waiting, setWaiting] = useState<{ iter: number; start: number; ms: number; between: 'requests' | 'iterations' } | null>(null);
+  const [waited, setWaited] = useState(0);
+  const waitedRef = useRef(0);
+  // Finished Delay pauses (wall-clock), drawn as hatched gaps on the timeline.
+  const waitsRef = useRef<{ start: number; end: number }[]>([]);
+  const [pace, setPace] = useState<{ cycles: number; ms: number } | null>(null);
   const [running, setRunning] = useState(false);
   const [filter, setFilter] = useState<ResultFilter>('all');
   const [elapsed, setElapsed] = useState(0);
@@ -193,6 +207,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     if (flushTimerRef.current) { clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
     setStats(toStats(accRef.current));
     setRanIters(ranItersRef.current);
+    setPace(paceRef.current);
     setTick((t) => t + 1);
   };
   const scheduleFlush = () => {
@@ -207,11 +222,11 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     // tick and, worse, keep the timer alive past the reset.
     if (flushTimerRef.current) { clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
     recordsRef.current = []; byIterRef.current = new Map(); iterStatsRef.current = new Map();
-    accRef.current = newAcc(); ranItersRef.current = 0;
+    accRef.current = newAcc(); ranItersRef.current = 0; paceRef.current = null;
     statusCursorRef.current = new Map();
     setStats(toStats(accRef.current)); setTick(0);
-    setDetailKey(null); setCurrent(null); setResultView('sequence');
-    setViewIter(0); setRanIters(0); setElapsed(0); setFilter('all'); setCappedIters(new Set());
+    setDetailKey(null); setFocusKey(null); setCurrent(null); setResultView('sequence');
+    setViewIter(0); setRanIters(0); setPace(null); setWaiting(null); setWaited(0); waitedRef.current = 0; waitsRef.current = []; setElapsed(0); setFilter('all'); setCappedIters(new Set());
   };
 
   // Clicking a status code jumps to an iteration that produced it, cycling
@@ -303,7 +318,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     req: ApiRequest, iter: number, step: number, dataVars: VarMap | undefined,
     names: string[],
   ): Promise<RunRecord | null> => {
-    setCurrent({ iter, name: req.name, method: req.method });
+    setCurrent({ iter, name: req.name, method: req.method, since: Date.now() });
     let record: RunRecord;
     try {
       const raw = await runRequest(req, dataVars, abortRef.current?.signal, envId);
@@ -378,6 +393,22 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     return record;
   };
 
+  // The Delay pause. Records its real length (Stop cuts it short) and exposes
+  // it as `waiting` so the UI can say "waiting" instead of showing a request.
+  const pause = async (iter: number, between: 'requests' | 'iterations') => {
+    const start = Date.now();
+    setCurrent(null);
+    setWaiting({ iter, start, ms: delayMs, between });
+    try {
+      await sleep(delayMs, abortRef.current?.signal);
+    } finally {
+      waitedRef.current += Date.now() - start;
+      waitsRef.current.push({ start, end: Date.now() });
+      setWaited(waitedRef.current);
+      setWaiting(null);
+    }
+  };
+
   const run = async () => {
     cancelledRef.current = false;
     abortRef.current?.abort();
@@ -395,6 +426,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
       for (let i = 0; i < iters; i++) {
         if (cancelledRef.current) break;
         startedIters = i + 1;
+        if (i > 0 && startedAtRef.current) paceRef.current = { cycles: i, ms: Date.now() - startedAtRef.current };
         // Follow the running iteration in the rail until the user picks one.
         if (followIterRef.current) setViewIter(i);
         const dataVars = dataRows ? dataRows[i] : undefined;
@@ -402,19 +434,21 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         if (parallel) {
           // Flow control has no meaning when everything starts at once.
           await Promise.all(plan.map((req, step) => runOne(req, i, step, dataVars, names)));
+          setCurrent(null);
         } else {
           let index: number | null = 0;
           let step = 0;
           while (index !== null && step < MAX_STEPS_PER_ITERATION) {
             if (cancelledRef.current) break;
             const record = await runOne(plan[index], i, step, dataVars, names);
+            setCurrent(null);
             if (!record) break;
             step += 1;
 
             if (stopOnFailure && !isOk(record)) { cancelledRef.current = true; break; }
 
             index = nextStepIndex(index, record.jump, names);
-            if (index !== null && delayMs > 0) await sleep(delayMs, abortRef.current?.signal);
+            if (index !== null && delayMs > 0) await pause(i, 'requests');
           }
           if (step >= MAX_STEPS_PER_ITERATION) capped.add(i);
         }
@@ -428,11 +462,12 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         // The delay also separates iterations (and applies to parallel runs),
         // otherwise a 1-request collection looped N times is never throttled.
         if (delayMs > 0 && i < iters - 1 && !cancelledRef.current) {
-          await sleep(delayMs, abortRef.current?.signal);
+          await pause(i, 'iterations');
         }
       }
     } finally {
       setCurrent(null);
+      setWaiting(null);
       setRunning(false);
       setCappedIters(capped);
       ranItersRef.current = startedIters;
@@ -518,11 +553,87 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
   // records on every keystroke-level state change while a run is live.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const iterRecords = useMemo(() => byIterRef.current.get(viewIter) ?? EMPTY_RECORDS, [viewIter, tick]);
+  // `iterRecords` is the live, append-only array (same identity as records are
+  // pushed), so `tick` is what tells this to filter again. Without it the list
+  // froze at whatever the iteration held when it was first viewed — a second
+  // request of the same iteration never appeared.
+  // The record behind `focusKey` (key is `${iter}:${step}`, so one bucket lookup).
+  const focusRecord = useMemo(() => {
+    if (!focusKey) return null;
+    const iter = Number(focusKey.slice(0, focusKey.indexOf(':')));
+    return (byIterRef.current.get(iter) ?? []).find((r) => r.key === focusKey) ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, tick]);
+  const focusLabel = focusRecord ? `${focusRecord.name} · #${focusRecord.iter + 1}` : null;
+  const clearFocus = () => setFocusKey(null);
   const shown = useMemo(
-    () => iterRecords.filter((r) => (filter === 'all' ? true : filter === 'passed' ? isOk(r) : !isOk(r))),
-    [iterRecords, filter],
+    () => (focusRecord ? [focusRecord] : iterRecords.filter((r) => (filter === 'all' ? true : filter === 'passed' ? isOk(r) : !isOk(r)))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [iterRecords, filter, tick, focusRecord],
   );
   const failedCount = stats.failed;
+  // Timeline segments: rebuilt on each flush and each 100 ms clock tick, which
+  // is when `elapsed` (the bar's length) moves. Bounded by TIMELINE_MAX_SEGMENTS.
+  const timeline = useMemo(() => {
+    const t0 = startedAtRef.current;
+    if (!t0) return { segments: [] as TimelineSeg[], domain: 0, t0: 0, now: 0 };
+    // While running the bar's length is the *estimated* total (elapsed scaled
+    // by planned / done requests), so it fills from the left as the run goes
+    // and requests that have not run yet leave their part empty. Done = the
+    // finished requests plus half of the one in flight. Once finished, the
+    // length is the real run time.
+    const done = totalRun + (running && current ? 0.5 : 0);
+    const domain = running && done > 0 && plannedCount > 0
+      ? Math.max(elapsed, (elapsed * plannedCount) / done)
+      : elapsed;
+    const now = t0 + elapsed;
+    const segments = buildTimeline(recordsRef.current, t0, domain, {
+      liveSince: running ? current?.since ?? null : null,
+      waitSince: running ? waiting?.start ?? null : null,
+      waits: waitsRef.current,
+      now,
+    });
+    return { segments, domain, t0, now };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, elapsed, running, current, waiting]);
+  const overallPct = plannedCount > 0 ? Math.min(100, Math.round((totalRun / plannedCount) * 100)) : 0;
+  // Requests one iteration is expected to make (flow control can change it,
+  // so per-iteration bars are capped at 100%).
+  const perIter = effective.length;
+  // The "in flight" / "waiting on the Delay" row at the end of a results list.
+  // `iter` limits it to the iteration being viewed; undefined = show for any.
+  const liveRows = (iter?: number) => (
+    <>
+      {running && current && (iter === undefined || current.iter === iter) && (
+        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs">
+          <span className="w-5 shrink-0"><Spinner size="sm" className="text-fg-mute" /></span>
+          <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(current.method))}>{current.method}</span>
+          <span className="min-w-0 flex-1 truncate font-medium text-fg-mute">{current.name}</span>
+        </div>
+      )}
+      {running && waiting && (iter === undefined || waiting.iter === iter) && (
+        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-xs text-fg-mute" role="status">
+          <span className="w-5 shrink-0"><Clock className="h-3.5 w-3.5" /></span>
+          <span className="min-w-0 flex-1 truncate italic">
+            {t(waiting.between === 'iterations' ? 'runner.waitingIteration' : 'runner.waitingRequest', {
+              t: formatDuration(Math.max(0, waiting.start + waiting.ms - Date.now())),
+            })}
+          </span>
+        </div>
+      )}
+    </>
+  );
+
+  // "All" view: every execution of the run in the order it happened. Only
+  // built while that view is open — filtering 100k records on every flush is
+  // wasted work for the other views. `all` reuses the live array (no copy).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allShown = useMemo(() => {
+    if (resultView !== 'all') return EMPTY_RECORDS;
+    if (focusRecord) return [focusRecord];
+    const recs = recordsRef.current;
+    return filter === 'all' ? recs : recs.filter((r) => (filter === 'passed' ? isOk(r) : !isOk(r)));
+  }, [resultView, filter, tick, focusRecord]);
   // detailKey is `${iter}:${step}` (see runOne) — look inside just that
   // iteration's bucket instead of scanning the full run.
   const detailRecord = useMemo(() => {
@@ -903,10 +1014,20 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
           /* ────────────────────────── RESULTS ────────────────────────── */
           <div className="flex min-h-0 flex-1 flex-col">
             {/* summary dashboard */}
-            <div className="flex shrink-0 flex-wrap items-stretch gap-2 border-b p-3">
+            <div className="flex shrink-0 items-start gap-3 border-b p-3">
+              <div className="flex min-w-0 flex-1 flex-wrap items-stretch gap-2">
               <RunStat label={t('runner.requests')} value={`${totalRun}${running ? ` / ${plannedCount}` : ''}`} />
-              <RunStat label={t('runner.passed')} value={passedRun} tone="success" />
-              <RunStat label={t('runner.failed')} value={failedCount} tone={failedCount ? 'danger' : 'muted'} />
+              {/* One tile for the verdict: green passed / red failed (grey at 0). */}
+              <RunStat
+                label={`${t('runner.passed')} / ${t('runner.failed')}`}
+                value={(
+                  <>
+                    <span className="text-ok">{passedRun}</span>
+                    <span className="text-fg-mute/50"> / </span>
+                    <span className={failedCount ? 'text-bad' : 'text-fg-mute'}>{failedCount}</span>
+                  </>
+                )}
+              />
               {/* HTTP success on its own terms: a run can be 2xx everywhere
                   and still fail assertions, so this answers "is the endpoint
                   up" where Passed/Failed answers "is the response right". */}
@@ -917,10 +1038,8 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                 tone={countTone(httpFailed, totalRun)}
               />
               <RunStat label={t('runner.assertions')} value={`${assertPass}/${assertTotal}`} tone={assertTotal && assertPass < assertTotal ? 'danger' : assertTotal ? 'success' : 'muted'} />
-              <RunStat label={t('runner.duration')} value={formatDuration(elapsed)} icon={<Clock className="h-3 w-3" />} />
-              <RunStat label={t('runner.avgTime')} value={stats.total ? formatDuration(stats.avgMs) : '—'} />
-              <RunStat label={t('runner.data')} value={formatBytes(stats.totalBytes)} />
-              <div className="ml-auto flex items-center gap-2">
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
                 {running ? (
                   <Button onClick={stop} variant="destructive" size="sm" className="h-ctl gap-1.5">
                     <Square className="h-3.5 w-3.5" /> {t('runner.stop')}
@@ -981,44 +1100,102 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
 
             {/* full breakdown of what the run measured */}
             {totalRun > 0 && (
-              <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1.5 text-[11px] text-fg-mute">
-                <span className="flex flex-wrap items-center gap-x-2">
+              <div className="flex shrink-0 items-center gap-3 border-b px-3 py-1.5 text-[11px] text-fg-mute">
+               <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-start gap-x-4 gap-y-1 text-left">
+                <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium text-fg/70">{t('status')}</span>
                   <StatusChips byStatus={stats.byStatus} samples={stats.statusSamples} onJump={jumpToStatus} />
                 </span>
-                <span>
-                  <span className="font-medium text-fg/70">{t('runner.responseTime')}</span>{' '}
-                  {t('runner.timeStats', { min: formatDuration(stats.minMs), avg: formatDuration(stats.avgMs), max: formatDuration(stats.maxMs) })}
+                {/* Average up front, spread beside it; the full Min / Avg / Max sits in the tooltip. */}
+                <span
+                  className="tabular-nums"
+                  title={t('runner.timeStats', { min: formatDuration(stats.minMs), avg: formatDuration(stats.avgMs), max: formatDuration(stats.maxMs) })}
+                >
+                  <span className="font-medium text-fg/70">{t('runner.respShort')}</span>{' '}
+                  {stats.total ? formatDuration(stats.avgMs) : '—'}
+                  {stats.total > 0 && <span className="text-fg-mute"> ({formatDurationRange(stats.minMs, stats.maxMs)})</span>}
                 </span>
-                <span>
+                <span className="tabular-nums">
                   <span className="font-medium text-fg/70">{t('runner.iterations')}</span>{' '}
                   {ranIters.toLocaleString()}/{iters.toLocaleString()}
+                  {running && <span className="text-fg-mute"> · {overallPct}%</span>}
                 </span>
-                {/* Not before a second has passed: one early iteration says nothing about the pace. */}
-                {running && ranIters > 0 && elapsed >= 1000 && (
-                  <span className="tabular-nums">
-                    <span className="font-medium text-fg/70">{t('runner.rate')}</span>{' '}
-                    {formatRate(ranIters, elapsed, (n) => t('runner.perIter', { n }), (n) => t('runner.perSec', { n }))}
-                    {ranIters < iters && t('runner.left', { t: formatDuration((iters - ranIters) * (elapsed / ranIters)) })}
+                <span className="tabular-nums">
+                  <span className="font-medium text-fg/70">{t('runner.duration')}</span>{' '}
+                  {formatDuration(elapsed)}
+                </span>
+                {(waited > 0 || waiting) && (
+                  <span className="tabular-nums" title={t('runner.waitedHint')}>
+                    <span className="font-medium text-fg/70">{t('runner.waited')}</span>{' '}
+                    {formatDuration(waited + (waiting ? Date.now() - waiting.start : 0))}
                   </span>
                 )}
+                <span className="tabular-nums">
+                  <span className="font-medium text-fg/70">{t('runner.data')}</span>{' '}
+                  {formatBytes(stats.totalBytes)}
+                </span>
+                {/* Not before a second has passed: one early iteration says nothing about the pace. */}
+                {running && pace && elapsed >= 1000 && (() => {
+                  const p = runPace(pace.cycles, pace.ms, elapsed, iters);
+                  if (!p) return null;
+                  return (
+                    <span className="tabular-nums">
+                      <span className="font-medium text-fg/70">{t('runner.rate')}</span>{' '}
+                      {formatRate(1, p.perIterMs, (n) => t('runner.perIter', { n }), (n) => t('runner.perSec', { n }))}
+                      {t('runner.left', { t: formatDuration(p.etaMs) })}
+                    </span>
+                  );
+                })()}
+               </div>
                 <Segmented
                   value={resultView}
                   onValueChange={setResultView}
                   size="sm"
                   aria-label={t('runner.grouping')}
-                  className="ml-auto"
-                  options={[{ value: 'sequence', label: t('runner.iterations') }, { value: 'requests', label: t('runner.byRequest') }]}
+                  className="shrink-0"
+                  options={[
+                    { value: 'sequence', label: t('runner.iterations') },
+                    { value: 'requests', label: t('runner.byRequest') },
+                    { value: 'all', label: t('runner.allResults') },
+                  ]}
                 />
               </div>
             )}
 
-            {/* progress — fixed-height strip so the layout doesn't shift */}
-            <div className="h-0.5 shrink-0 overflow-hidden bg-bg-2">
-              {running && (
+            {/* Progress + timeline: one inset block, so neither bar touches the dialog edges. */}
+            <div className="shrink-0 space-y-1.5 border-b px-3 py-2 text-[10px] text-fg-mute">
+              <div className="flex items-center gap-2">
+                <span className="w-16 shrink-0 font-medium uppercase tracking-wide">{t('runner.progress')}</span>
                 <div
-                  className="h-full bg-acc transition-[width] duration-200"
-                  style={{ width: `${plannedCount > 0 ? Math.min(100, (totalRun / plannedCount) * 100) : 0}%` }}
+                  className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-2"
+                  role="progressbar"
+                  aria-label={t('runner.progress')}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={overallPct}
+                >
+                  <div
+                    className={cn('h-full rounded-full transition-[width] duration-200', failedCount ? 'bg-bad' : running ? 'bg-acc' : 'bg-ok')}
+                    style={{ width: `${overallPct}%` }}
+                  />
+                </div>
+                <span className="w-14 shrink-0 text-right tabular-nums">{overallPct}%</span>
+              </div>
+              {(totalRun > 0 || running) && (
+                <RunTimeline
+                  {...timeline}
+                  totalMs={elapsed}
+                  records={recordsRef.current}
+                  waits={waitsRef.current}
+                  current={running ? current : null}
+                  waiting={running ? waiting : null}
+                  onPick={(r) => {
+                    followIterRef.current = false;
+                    setDetailKey(null);
+                    setFocusKey(r.key);
+                    setViewIter(r.iter);
+                    if (resultView === 'requests') setResultView('sequence');
+                  }}
                 />
               )}
             </div>
@@ -1031,9 +1208,11 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                 <VirtualIterRail
                   count={Math.max(ranIters, running ? iters : 0)}
                   viewIter={viewIter}
-                  onSelect={(i) => { followIterRef.current = false; setViewIter(i); }}
+                  onSelect={(i) => { followIterRef.current = false; setFocusKey(null); setViewIter(i); }}
                   iterStats={iterStats}
                   dataRows={dataRows}
+                  perIter={perIter}
+                  doneIters={running ? ranIters : Infinity}
                 />
               )}
 
@@ -1041,6 +1220,18 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
               <div className={cn('flex min-w-0 flex-1 flex-col', resultView === 'requests' && 'hidden')}>
                 {detailRecord?.detail ? (
                   <RunDetailView entry={detailRecord.detail} onBack={() => setDetailKey(null)} />
+                ) : resultView === 'all' ? (
+                  <AllResultsView
+                    records={allShown}
+                    total={totalRun}
+                    filter={filter}
+                    onFilter={(f) => { setFilter(f); setFocusKey(null); }}
+                    focusLabel={focusLabel}
+                    onClearFocus={clearFocus}
+                    running={running}
+                    onOpen={(r) => r.detail && setDetailKey(r.key)}
+                    live={liveRows()}
+                  />
                 ) : (
                   <>
                     {dataRow && Object.keys(dataRow).length > 0 && (
@@ -1057,30 +1248,35 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
                         {(['all', 'passed', 'failed'] as ResultFilter[]).map((f) => (
                           <button
                             key={f}
-                            onClick={() => setFilter(f)}
+                            onClick={() => { setFilter(f); setFocusKey(null); }}
                             className={cn('rounded px-2 py-0.5 text-[11px] font-medium transition-colors first-letter:uppercase',
                               filter === f ? 'bg-acc text-fg' : 'text-fg-mute hover:text-fg')}
                           >
                             {t(`runner.filter.${f}`)}
                           </button>
                         ))}
+                        {focusLabel && <FocusChip label={focusLabel} onClear={clearFocus} />}
                         <span className="ml-auto text-[11px] text-fg-mute">
                           {t('runner.shownOf', { shown: shown.length, total: iterRecords.length })}
                         </span>
                       </div>
                     )}
 
+                    {running && multiIter && perIter > 0 && viewIter >= ranIters && (
+                      <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1 text-[11px] text-fg-mute">
+                        <span className="shrink-0 tabular-nums">{t('runner.iterationN', { n: viewIter + 1 })} · {Math.min(iterRecords.length, perIter)}/{perIter}</span>
+                        <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-bg-2" role="progressbar" aria-label={t('runner.iterationProgress')}
+                          aria-valuemin={0} aria-valuemax={perIter} aria-valuenow={Math.min(iterRecords.length, perIter)}>
+                          <div className="h-full rounded-full bg-acc transition-[width] duration-200" style={{ width: `${Math.min(100, (iterRecords.length / perIter) * 100)}%` }} />
+                        </div>
+                      </div>
+                    )}
+                    {iterRecords.length > 0 && shown.length > 0 && <ResultsColumns />}
                     <div className="min-h-0 flex-1 divide-y overflow-y-auto">
                       {shown.map((r) => (
                         <RecordRow key={r.key} record={r} onOpen={() => r.detail && setDetailKey(r.key)} />
                       ))}
-                      {running && current && current.iter === viewIter && (
-                        <div className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs">
-                          <span className="w-5 shrink-0"><Spinner size="sm" className="text-fg-mute" /></span>
-                          <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(current.method))}>{current.method}</span>
-                          <span className="min-w-0 flex-1 truncate font-medium text-fg-mute">{current.name}</span>
-                        </div>
-                      )}
+                      {liveRows(viewIter)}
                       {iterRecords.length === 0 && !running && (
                         <p className="px-4 py-6 text-center text-xs text-fg-mute">{t('runner.noneRan')}</p>
                       )}
@@ -1129,11 +1325,11 @@ function StatusChips({ byStatus, samples, onJump }: Readonly<{
             disabled={!jumpable}
             onClick={() => onJump?.(code, list)}
             title={jumpTitle(code, list)}
-            className={cn('-mx-0.5 rounded px-0.5 font-mono transition-colors',
+            className={cn('-mx-0.5 inline-flex items-baseline gap-1 rounded px-0.5 font-mono transition-colors',
               jumpable ? 'hover:bg-acc' : 'cursor-default')}
           >
             <span className={code === 'error' ? 'text-bad' : statusColor(Number(code))}>{code}</span>
-            <span className="text-fg-mute"> ×{count.toLocaleString()}</span>
+            <span className="text-fg-mute">×{count.toLocaleString()}</span>
           </button>
         );
       })}
@@ -1200,6 +1396,227 @@ function ByRequestView({ stats, onJumpToStatus }: Readonly<{
   );
 }
 
+
+// ─── "All" results (virtualized, chronological across iterations) ────────────
+
+const ALL_ROW_H = 32;
+
+// One line per execution, newest at the bottom. Fixed row height so it can be
+// windowed like the iteration rail: a 100k-iteration run is a 100k-row list.
+function AllResultsView({ records, total, filter, onFilter, running, onOpen, live, focusLabel, onClearFocus }: Readonly<{
+  records: RunRecord[];
+  total: number;
+  filter: ResultFilter;
+  onFilter: (f: ResultFilter) => void;
+  running: boolean;
+  onOpen: (r: RunRecord) => void;
+  live: React.ReactNode;
+  focusLabel: string | null;
+  onClearFocus: () => void;
+}>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportH, setViewportH] = useState(0);
+  // Follow the newest row while the run is live, until the user scrolls up.
+  const stickRef = useRef(true);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setViewportH(el.clientHeight);
+    const ro = new ResizeObserver(() => setViewportH(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (el && running && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, [records.length, running]);
+
+  const overscan = 8;
+  const start = Math.max(0, Math.floor(scrollTop / ALL_ROW_H) - overscan);
+  const end = Math.min(records.length, start + Math.ceil((viewportH || 1) / ALL_ROW_H) + overscan * 2);
+  const rows = [];
+  for (let i = start; i < end; i++) rows.push(i);
+
+  return (
+    <>
+      <div className="flex shrink-0 items-center gap-1 border-b px-3 py-1.5">
+        {(['all', 'passed', 'failed'] as ResultFilter[]).map((f) => (
+          <button
+            key={f}
+            onClick={() => onFilter(f)}
+            className={cn('rounded px-2 py-0.5 text-[11px] font-medium transition-colors first-letter:uppercase',
+              filter === f ? 'bg-acc text-fg' : 'text-fg-mute hover:text-fg')}
+          >
+            {t(`runner.filter.${f}`)}
+          </button>
+        ))}
+        {focusLabel && <FocusChip label={focusLabel} onClear={onClearFocus} />}
+        <span className="ml-auto text-[11px] text-fg-mute">
+          {t('runner.shownOf', { shown: records.length, total })}
+        </span>
+      </div>
+      {records.length > 0 && <ResultsColumns withIteration />}
+      <div
+        ref={ref}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setScrollTop(el.scrollTop);
+          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < ALL_ROW_H;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <div style={{ height: records.length * ALL_ROW_H, position: 'relative' }}>
+          {rows.map((i) => {
+            const r = records[i];
+            const ok = isOk(r);
+            return (
+              <button
+                key={r.key}
+                disabled={!r.detail}
+                onClick={() => onOpen(r)}
+                style={{ position: 'absolute', top: i * ALL_ROW_H, height: ALL_ROW_H, left: 0, right: 0 }}
+                className={cn('group flex items-center gap-2.5 border-b px-3 text-left text-xs transition-colors',
+                  r.detail ? 'cursor-pointer hover:bg-acc/50' : 'cursor-default')}
+              >
+                <span className="w-5 shrink-0">
+                  {ok ? <Check className="h-3.5 w-3.5 text-ok" /> : <X className="h-3.5 w-3.5 text-bad" />}
+                </span>
+                <span className="w-14 shrink-0 tabular-nums text-fg-mute" title={t('runner.iterationN', { n: r.iter + 1 })}>#{(r.iter + 1).toLocaleString()}</span>
+                <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(r.method))}>{r.method}</span>
+                <span className="min-w-0 flex-1 truncate font-medium" title={r.url}>{r.name}</span>
+                <span className={cn('w-12 shrink-0 text-right tabular-nums', r.total === 0 ? 'text-fg-mute/40' : r.passed === r.total ? 'text-ok' : 'text-bad')} title={r.total ? t('runner.testsPassed', { passed: r.passed, total: r.total }) : undefined}>
+                  {r.total > 0 ? `${r.passed}/${r.total}` : '—'}
+                </span>
+                <span className={cn('w-10 shrink-0 text-right font-semibold tabular-nums', r.error ? 'text-bad' : statusColor(r.status))} title={r.error || undefined}>
+                  {r.error ? 'ERR' : r.status}
+                </span>
+                <span className="w-16 shrink-0 text-right tabular-nums text-fg-mute">{formatDuration(r.ms)}</span>
+                <span className="w-3.5 shrink-0">
+                  {r.detail && <ChevronRight className="h-3.5 w-3.5 text-fg-mute/30 group-hover:text-fg-mute" />}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {records.length === 0 && !running && (
+          <p className="px-4 py-6 text-center text-xs text-fg-mute">{t('runner.noneRan')}</p>
+        )}
+        {live}
+      </div>
+    </>
+  );
+}
+
+// ─── timeline bar ─────────────────────────────────────────────────────────────
+
+const TIMELINE_STATE_CLASS: Record<TimelineSeg['state'], string> = {
+  ok: 'bg-ok',
+  bad: 'bg-bad',
+  live: 'animate-pulse bg-acc',
+  // Hatched, faint grey: a pause, not work.
+  wait: 'text-fg opacity-20 [background-image:repeating-linear-gradient(135deg,currentColor_0_1px,transparent_1px_9px)]',
+};
+
+/** The "showing only this request" chip beside the list filters. */
+function FocusChip({ label, onClear }: Readonly<{ label: string; onClear: () => void }>) {
+  return (
+    <button
+      onClick={onClear}
+      title={t('runner.clearFocus')}
+      className="ml-1 flex items-center gap-1 rounded bg-acc/60 px-2 py-0.5 text-[11px] font-medium text-fg transition-colors hover:bg-acc"
+    >
+      <span className="max-w-56 truncate">{label}</span>
+      <X className="h-3 w-3 shrink-0" />
+    </button>
+  );
+}
+
+// The run laid out along its own clock: every request is a block at the moment
+// (and for the length) it actually took, so the gaps between blocks are the
+// Delay pauses. Hatched grey is a pause, pulsing blue the request in flight.
+// Hover anywhere to read what was running at that moment; click a request to
+// narrow the lists below to exactly it.
+function RunTimeline({ segments, domain, t0, now, totalMs, records, waits, current, waiting, onPick }: Readonly<{
+  segments: TimelineSeg[];
+  /** Length of the bar in ms (an estimate while the run is live). */
+  domain: number;
+  t0: number;
+  now: number;
+  totalMs: number;
+  records: readonly RunRecord[];
+  waits: readonly { start: number; end: number }[];
+  current: { name: string; method: HttpMethod; since: number } | null;
+  waiting: { start: number } | null;
+  onPick: (r: RunRecord) => void;
+}>) {
+  const [hover, setHover] = useState<{ x: number; frac: number; text: string; rec: RunRecord | null } | null>(null);
+  const requests = segments.filter((g) => g.state === 'ok' || g.state === 'bad').length;
+
+  const probe = (clientX: number, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || domain <= 0) { setHover(null); return; }
+    const frac = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const at = t0 + frac * domain;
+    const tol = domain * 0.004; // about a hairline block
+    // The part of an estimated run that has not happened yet has nothing to show.
+    if (at > now + tol) { setHover(null); return; }
+    const offset = `+${formatDuration(frac * domain)}`;
+    const rec = recordAt(records, at, tol);
+    let text: string | null = null;
+    if (rec) text = `${offset} · ${rec.method} ${rec.name} · #${rec.iter + 1} · ${rec.error ? 'ERR' : rec.status} · ${formatDuration(rec.ms)}`;
+    else if (waiting && at >= waiting.start) text = `${offset} · ${t('runner.tlWait')}`;
+    else if (waitAt(waits, at)) text = `${offset} · ${t('runner.tlWait')}`;
+    else if (current && at >= current.since) text = `${offset} · ${t('runner.tlRunning')}: ${current.method} ${current.name}`;
+    if (text === null) { setHover(null); return; }
+    setHover({ x: clientX - rect.left, frac, text, rec });
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      <span className="w-16 shrink-0 font-medium uppercase tracking-wide">{t('runner.timeline')}</span>
+      <div className="relative min-w-0 flex-1">
+        <div
+          role="img"
+          aria-label={t('runner.timelineLabel', { n: requests, t: formatDuration(totalMs) })}
+          onPointerMove={(e) => probe(e.clientX, e.currentTarget)}
+          onPointerLeave={() => setHover(null)}
+          onClick={() => hover?.rec && onPick(hover.rec)}
+          // Taller than the visible track so the hover target is easy to hit.
+          className={cn('flex h-4 items-center', hover?.rec && 'cursor-pointer')}
+        >
+          {/* Same height and radius as the progress bar above. Blocks are square so
+              neighbours join up cleanly; the track's overflow clip rounds the two ends. */}
+          <div className="relative h-2 w-full overflow-hidden rounded-full bg-bg-2">
+            {segments.map((g, i) => (
+              <span
+                key={`${i}-${g.left.toFixed(2)}`}
+                data-seg={g.state}
+                className={cn('pointer-events-none absolute inset-y-0', TIMELINE_STATE_CLASS[g.state])}
+                style={{ left: `${g.left}%`, width: `${g.width}%` }}
+              />
+            ))}
+            {hover && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-fg/60" style={{ left: `${hover.frac * 100}%` }} />}
+          </div>
+        </div>
+        {hover && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute bottom-full z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded border border-line px-2 py-1 text-[11px] text-fg shadow-md glass-strong"
+            style={{ left: `clamp(8rem, ${hover.x}px, calc(100% - 8rem))` }}
+          >
+            {hover.text}
+            {hover.rec && <span className="ml-2 text-fg-mute">{t('runner.tlClick')}</span>}
+          </div>
+        )}
+      </div>
+      <span className="w-14 shrink-0 text-right tabular-nums">{formatDuration(totalMs)}</span>
+    </div>
+  );
+}
+
 // ─── iteration rail (virtualized) ─────────────────────────────────────────────
 
 // A data-driven run over a 100k-row file has up to 100k iterations. Rendering
@@ -1208,12 +1625,16 @@ function ByRequestView({ stats, onJumpToStatus }: Readonly<{
 // out, long before the run itself is the bottleneck. This renders only the
 // rows actually scrolled into view (plus a small overscan), backed by a
 // spacer div so the scrollbar still reflects the true list length.
-function VirtualIterRail({ count, viewIter, onSelect, iterStats, dataRows }: Readonly<{
+function VirtualIterRail({ count, viewIter, onSelect, iterStats, dataRows, perIter, doneIters }: Readonly<{
   count: number;
   viewIter: number;
   onSelect: (i: number) => void;
   iterStats: (i: number) => { ok: number; total: number };
   dataRows?: DataRow[];
+  /** Requests an iteration is expected to run (the bar's 100%). */
+  perIter: number;
+  /** Iterations fully finished; everything below this index shows full. */
+  doneIters: number;
 }>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -1259,7 +1680,7 @@ function VirtualIterRail({ count, viewIter, onSelect, iterStats, dataRows }: Rea
   };
 
   return (
-    <div className="flex w-48 shrink-0 flex-col border-r">
+    <div className="flex w-40 shrink-0 flex-col border-r">
       {count > 100 && (
         <div className="flex shrink-0 items-center gap-1 border-b p-1.5">
           <Input
@@ -1296,7 +1717,15 @@ function VirtualIterRail({ count, viewIter, onSelect, iterStats, dataRows }: Rea
                   <span className="block font-medium">Iteration {i + 1}</span>
                   {labelVals && <span className="mt-0.5 block truncate text-[11px] text-fg-mute" title={labelVals}>{labelVals}</span>}
                 </span>
-                {s.total > 0 && <span className={cn('shrink-0 text-[11px]', ok ? 'text-ok' : 'text-bad')}>{s.ok}/{s.total}</span>}
+                {s.total > 0 && <span className={cn('shrink-0 text-[11px]', i === viewIter ? 'font-semibold text-fg' : ok ? 'text-ok' : 'text-bad')}>{s.ok}/{s.total}</span>}
+                {/* Progress of the iteration still running (finished ones already show their ok/total). */}
+                {i >= doneIters && s.total > 0 && perIter > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className={cn('absolute bottom-0 left-0 h-0.5 transition-[width] duration-200', s.ok === s.total ? 'bg-ok/70' : 'bg-bad/70')}
+                    style={{ width: `${Math.min(100, (s.total / perIter) * 100)}%` }}
+                  />
+                )}
               </button>
             );
           })}
@@ -1307,6 +1736,24 @@ function VirtualIterRail({ count, viewIter, onSelect, iterStats, dataRows }: Rea
 }
 
 // ─── one executed request ─────────────────────────────────────────────────────
+
+// Column header shared by both result lists. The rows use the same fixed
+// widths, so Tests / Status / Time line up down the page instead of floating
+// wherever the name happens to end.
+function ResultsColumns({ withIteration }: Readonly<{ withIteration?: boolean }>) {
+  return (
+    <div className="flex shrink-0 items-center gap-2.5 border-b bg-bg-2/30 px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-fg-mute" aria-hidden="true">
+      <span className="w-5 shrink-0" />
+      {withIteration && <span className="w-14 shrink-0">{t('runner.col.iter')}</span>}
+      <span className="w-12 shrink-0">{t('runner.col.method')}</span>
+      <span className="min-w-0 flex-1">{t('runner.col.request')}</span>
+      <span className="w-12 shrink-0 text-right">{t('runner.col.tests')}</span>
+      <span className="w-10 shrink-0 text-right">{t('runner.col.status')}</span>
+      <span className="w-16 shrink-0 text-right">{t('runner.col.time')}</span>
+      <span className="w-3.5 shrink-0" />
+    </div>
+  );
+}
 
 function RecordRow({ record: r, onOpen }: { record: RunRecord; onOpen: () => void }) {
   const ok = isOk(r);
@@ -1323,9 +1770,11 @@ function RecordRow({ record: r, onOpen }: { record: RunRecord; onOpen: () => voi
         </span>
         <span className={cn('w-12 shrink-0 font-bold uppercase', methodColor(r.method))}>{r.method}</span>
         <span className="min-w-0 flex-1 truncate font-medium" title={r.url}>{r.name}</span>
-        {r.total > 0 && <span className={cn('shrink-0', r.passed === r.total ? 'text-ok' : 'text-bad')}>{r.passed}/{r.total} tests</span>}
+        <span className={cn('w-12 shrink-0 text-right tabular-nums', r.total === 0 ? 'text-fg-mute/40' : r.passed === r.total ? 'text-ok' : 'text-bad')} title={r.total ? t('runner.testsPassed', { passed: r.passed, total: r.total }) : undefined}>
+          {r.total > 0 ? `${r.passed}/${r.total}` : '—'}
+        </span>
         <span
-          className={cn('w-12 shrink-0 text-right font-semibold', r.error ? 'text-bad' : statusColor(r.status))}
+          className={cn('w-10 shrink-0 text-right font-semibold tabular-nums', r.error ? 'text-bad' : statusColor(r.status))}
           // The reason phrase (or the transport error) behind the bare code.
           title={r.error || (r.statusText ? `${r.status} ${r.statusText}` : undefined)}
         >
@@ -1338,7 +1787,9 @@ function RecordRow({ record: r, onOpen }: { record: RunRecord; onOpen: () => voi
             ? t('runner.timeSplit', { wait: formatDuration(r.ttfbMs), download: formatDuration(r.downloadMs) })
             : undefined}
         >{formatDuration(r.ms)}</span>
-        {r.detail && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-mute/30 group-hover:text-fg-mute" />}
+        <span className="w-3.5 shrink-0">
+          {r.detail && <ChevronRight className="h-3.5 w-3.5 text-fg-mute/30 group-hover:text-fg-mute" />}
+        </span>
       </button>
       {r.jump && (
         <p className={cn('flex items-center gap-1.5 px-3 pb-1.5 pl-10 text-[11px]',
