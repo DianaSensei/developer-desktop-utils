@@ -61,12 +61,11 @@ jobs:
       # notices are reported as warnings and do not block (`--deny warnings`
       # would, and those crates come from tauri/lapin/glib — not ours to fix).
       #
-      # No `--ignore` entries: the tree is clean of vulnerabilities. The two
-      # quick-xml denial-of-service advisories (RUSTSEC-2026-0194/0195) that
-      # used to be ignored here are fixed — `plist` 1.10 adopted quick-xml
-      # 0.41, so the lockfile carries the fixed version. Keep this list empty;
-      # if a new advisory has no reachable fix, add it back with a comment
-      # saying why it is not exploitable here.
+      # No advisory is ignored. If one ever has to be (no compatible fix
+      # yet), add `--ignore <id>` with a comment saying why it is not
+      # exploitable here, and remove it as soon as a fix reaches Cargo.lock
+      # — as was done for the zip 4.x advisories (RUSTSEC-2026-0367 / 0368 /
+      # 0369) until tauri-plugin-updater 2.14.1 moved to zip 9.
       - name: Audit Cargo.lock
         working-directory: src-tauri
         run: cargo audit

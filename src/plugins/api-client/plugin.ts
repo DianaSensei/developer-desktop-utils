@@ -12,7 +12,7 @@ export default definePlugin({
   order: 20,
   defaultEnabled: true,
   permissions: ['storage', 'secrets', 'files:read', 'files:write', 'clipboard:read', 'clipboard:write', 'http', 'native'],
-  commands: ['mcp_'],
+  commands: ['mcp_', 'http_'],
   // An HTTP workbench calls whatever URL the user enters, so '*' is
   // declared explicitly.
   hosts: ['*'],

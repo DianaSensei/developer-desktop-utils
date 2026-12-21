@@ -102,6 +102,9 @@ Answer these first; if unknown, ask or state the assumption inline:
 ### Responsive
 
 - Desktop-first (this is a cross-platform desktop tool), but content must reflow down to narrow widths without horizontal scroll — use the responsive scaffolding utilities rather than fixed pixel widths.
+- **Inside a tool, respond to the tool's own width, not the window's.** Every tool renders in an `@container` (ToolHost), and with a split view a tool may get half the window. Use container variants (`@lg:` ≈ 512px, `@2xl:` ≈ 672px, `@4xl:` ≈ 896px, `@6xl:` ≈ 1152px), never `sm:/md:/lg:/xl:` in tool code. Exception: content portalled out of the tool (dialogs, popovers) has no container ancestor — viewport breakpoints are right there.
+- Side-by-side panes: `SplitPane` stacks by itself below `stackBelow` (560px); hand-made two-column layouts use `flex-col @2xl:flex-row`. A fixed-width sidebar (collections, stub list) becomes a drawer or a stacked strip when its pane is narrow (`useElementWidth`).
+- Segmented controls scroll sideways when they don't fit; rows with a control (`SettingRow`) wrap the control under the text. The audit used for this: every tool at 1280/1024/800×600/640/390 and every pair in split view, flagging elements past their pane that aren't inside a horizontal scroller.
 
 ---
 
@@ -367,6 +370,8 @@ Four editors use CodeMirror 6: the API Client's `CodeEditor` (scripts, tests, re
   `CodeThemeOptions`: `fontSize` · `contentPadding` · `gutter` (`panel` tinted + divider, or `flush` transparent for a viewer) · `activeLine` (off for read-only) · `fill` (off for a single-line field).
 
 - **`codeHighlight`** — the syntax palette, driven entirely by the `--sql-*` / `--js-*` tokens so light/dark swaps in CSS with no editor rebuild. Add a tag here rather than defining a second `HighlightStyle`, and **do not add hard-coded fallback colors** (`var(--sql-number, hsl(...))`) — the tokens are always defined, so a fallback is dead code that only lets the palettes drift apart again.
+
+- **Find / Replace (`code-find.ts`)** — `codeTheme()` includes `findWidget`, so every editor's ⌘F opens the same floating card (query with Aa / ab / .* toggles, "3 of 12", ↑ ↓, select all, close; the chevron or ⌘⌥F / Ctrl+H reveals Replace) instead of CodeMirror's default bar. Matches use the `--find-match-*` (every match: amber wash + hairline) and `--find-current-*` (current: solid amber + outline) tokens, distinct from the blue selection. Don't add another `search({…})` config to an editor: CodeMirror merges search configs and throws on a second `createPanel`.
 
 **The `dark` flag matters.** CodeMirror picks between its own `&light` and `&dark` base rules from the flag passed to `EditorView.theme(spec, { dark })` — it cannot see the app's `.dark` class. An editor built without it is pinned to the light base theme, so anything the app spec doesn't restate stays light in dark mode (most visibly `&light .cm-tooltip { background: #f5f5f5 }` behind autocomplete, and `&light .cm-selectionBackground { background: #d9d9d9 }` behind selected text). `useCodeTheme` passes the flag and reconfigures a `Compartment` on every theme change — never build a bare `EditorView.theme()` for a new editor.
 

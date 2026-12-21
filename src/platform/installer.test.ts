@@ -487,6 +487,18 @@ describe('installedPluginManifests — đổi RemotePluginManifest thành Plugin
     expect(a.manifest.sdk).toBe('^2.0.0');
   });
 
+  it('service: null (Option::None từ Rust) thành không có service — plugin không sidecar vẫn hợp lệ', async () => {
+    const installer = await loadInTauri();
+    invokeMock.mockResolvedValueOnce([
+      installedPluginRaw({ manifest: { ...remoteManifest({ id: 'a', permissions: ['storage'] }), service: null } as never }),
+    ]);
+
+    const [a] = await installer.installedPluginManifests();
+    expect(a.manifest.service).toBeUndefined();
+    const { validateManifest } = await import('./manifest');
+    expect(validateManifest(a.manifest)).toEqual([]);
+  });
+
   it('installed_service lẫn trong danh sách chung không lọt vào registry plugin', async () => {
     const installer = await loadInTauri();
     invokeMock.mockResolvedValueOnce([installedPluginRaw({ manifest: remoteManifest({ id: 'a' }) }), installedServiceRaw()]);
