@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { usePluginSdkFor } from '@/platform';
 import { Input } from '@/components/ui/input';
 import { Upload, X, CheckCircle, XCircle } from 'lucide-react';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
+import { PaneCopyButton, ToolToolbar } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
 import { cn } from '@/lib/utils';
 import { isTauri } from '@/lib/platform';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -209,21 +210,22 @@ export function ChecksumTool() {
   const algoLabel  = ALGORITHMS.find((a) => a.id === algo)!.label;
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="p-4 space-y-4">
-
-        {/* Algorithm */}
-        <div className="space-y-1.5">
-          <div className="text-xs text-fg-mute font-medium">{m('algorithm')}</div>
+    <div className="flex h-full flex-col">
+      <ToolToolbar className="flex items-center gap-2">
+          <span className="text-xs text-fg-mute">{m('algorithm')}</span>
           <Segmented
             value={algo}
             onValueChange={handleAlgoChange}
+            size="sm"
+            tone="quiet"
             options={ALGORITHMS.map(({ label, id }) => ({ value: id, label }))}
             aria-label={m('checksumAlgorithm')}
           />
-        </div>
+      </ToolToolbar>
 
-        {/* Step 2 — drop zone */}
+      <ToolForm>
+
+        {/* Drop zone */}
         <div
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
@@ -274,7 +276,7 @@ export function ChecksumTool() {
             <div className="flex items-center justify-between text-xs text-fg-mute">
               <span className="flex items-center gap-1.5">
                 <span className="inline-block h-3 w-3 rounded-full border-2 border-acc border-t-transparent animate-spin" />
-                Computing {algoLabel}…
+                {m('computing', { algo: algoLabel })}
               </span>
               <span className="tabular-nums">{progress}%</span>
             </div>
@@ -298,12 +300,7 @@ export function ChecksumTool() {
               </div>
               <div className="flex items-center gap-3 px-3 py-2.5">
                 <span className="flex-1 font-mono text-xs break-all">{hash}</span>
-                <CopyButton
-                  value={hash}
-                  title={m('copyHash')}
-                  className="h-6 w-6 shrink-0 rounded text-fg-mute"
-                  iconClassName="h-3 w-3"
-                />
+                <PaneCopyButton value={hash} title={m('copyHash')} className="shrink-0" />
               </div>
             </div>
 
@@ -343,8 +340,7 @@ export function ChecksumTool() {
             {m('checksumFailed')}
           </p>
         )}
-
-      </div>
+      </ToolForm>
     </div>
   );
 }

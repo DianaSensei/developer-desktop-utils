@@ -1,9 +1,11 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePluginSdkFor, usePluginState, useSecretState } from '@/platform';
+import { SplitPane } from '@/components/ui/split-pane';
+import { StatusChip } from '@/components/ui/status-chip';
+import { ExplainBand } from '@/components/ui/explain-band';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Eye, EyeOff, Lock, ArrowLeftRight, Check, X, KeyRound, KeySquare, Code, AlertTriangle, ShieldCheck, Workflow, FileCheck, ImageIcon, Fingerprint } from 'lucide-react';
 import { PipelineTab } from './PipelineTab';
@@ -12,16 +14,17 @@ import { KeyGenerator } from './keygen/KeyGenerator';
 import { ChecksumTool } from './ChecksumTool';
 import { ImageBase64Tool } from './ImageBase64Tool';
 import { PasswordHash } from './PasswordHash';
-import { ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
+import { ToolForm, ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
 import { Segmented } from '@/components/ui/segmented';
 import { Callout } from '@/components/ui/callout';
-import { ToolPanes, ToolPane, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
+import {
+  ToolPane, PaneHeader, PaneTextarea, PaneActions, PaneButton, PaneClearButton, PaneCopyButton, ToolToolbar,
+} from '@/components/ui/tool-layout';
 import { EnvelopeFormatError, decryptAesGcm, encryptAesGcm, isAesGcmEnvelope } from '@/lib/aesGcm';
 import { cn } from '@/lib/utils';
 import { SectionLabel } from '@/components/ui/section-label';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Spinner } from '@/components/ui/spinner';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
@@ -116,6 +119,8 @@ export function EncodeHashEncrypt() {
       return { output: '', error: err instanceof Error ? err.message : m('conversionFailed') };
     }
   }, [deferredInput, codec, encodeMode]);
+
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
 
   // Hash computation — all 9 algorithms
   const hashes = useMemo((): Record<AlgoId, string> => {
@@ -260,6 +265,7 @@ export function EncodeHashEncrypt() {
               value={encodeMode}
               onValueChange={setEncodeMode}
               size="sm"
+              tone="quiet"
               options={[
                 { value: 'encode', label: m('encode') },
                 { value: 'decode', label: m('decode') },
@@ -274,35 +280,47 @@ export function EncodeHashEncrypt() {
       {/* ── Encode tab ───────────────────────────────────────────────────────── */}
       {tab === 'encode' && (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <ToolPanes>
-            <ToolPane>
-              <PaneHeader label={c('input')} hint={quickPasteHint} />
-              <Textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={encodeMode === 'encode' ? m('encodePlaceholder') : m('decodePlaceholder', { codec: codec.label })}
-                className="flex-1 min-h-0 resize-none rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm p-4"
-              />
-            </ToolPane>
-            <ToolPane>
-              <PaneHeader
-                label={c('output')}
-                action={<CopyButton value={encodeOutput} label={c('copy')} variant="ghost" size="sm" disabled={!encodeOutput} className="h-6 px-2 text-xs rounded-lg" iconClassName="h-3 w-3" />}
-              />
-              <Textarea
-                value={encodeError ? `Error: ${encodeError}` : encodeOutput}
-                readOnly
-                placeholder={m('resultPlaceholder')}
-                className={cn('flex-1 min-h-0 resize-none rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm p-4', encodeError && 'text-bad')}
-              />
-            </ToolPane>
-          </ToolPanes>
+          <SplitPane
+            direction="horizontal"
+            percent={splitPercent}
+            onPercentChange={setSplitPercent}
+            minPanePx={260}
+            first={(
+              <ToolPane>
+                <PaneHeader
+                  label={c('input')}
+                  hint={quickPasteHint}
+                  action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+                />
+                <PaneTextarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={encodeMode === 'encode' ? m('encodePlaceholder') : m('decodePlaceholder', { codec: codec.label })}
+                  aria-label={c('input')}
+                />
+              </ToolPane>
+            )}
+            second={(
+              <ToolPane>
+                <PaneHeader
+                  label={c('output')}
+                  hint={encodeError ? <StatusChip tone="bad">{c('error')}</StatusChip> : undefined}
+                  action={<PaneCopyButton value={encodeOutput} disabled={!encodeOutput} />}
+                />
+                {encodeError ? (
+                  <div className="p-2"><ExplainBand tone="bad">{encodeError}</ExplainBand></div>
+                ) : (
+                  <PaneTextarea value={encodeOutput} readOnly placeholder={m('resultPlaceholder')} aria-label={c('output')} />
+                )}
+              </ToolPane>
+            )}
+          />
         </div>
       )}
 
       {/* ── Hash tab ─────────────────────────────────────────────────────────── */}
       {tab === 'hash' && (
-        <div className="tool-scrollable tool-padding tool-spacer">
+        <ToolForm>
 
           <Callout tone="info" size="sm" icon={Lock} title={m('oneWay')}>
             {m('oneWayBody')}
@@ -333,13 +351,15 @@ export function EncodeHashEncrypt() {
             </ToggleChip>
           </div>
 
-          <div className="space-y-2">
+          {/* One bordered list; the row actions are always visible, so they
+              can be found without hovering. */}
+          <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
             {ALGORITHMS.map(({ id, label, bits, chars }) => {
               const value = hashes[id];
               const isVerifying = verifyAlgo === id;
               return (
-                <div key={id} className="rounded-lg border border-line bg-bg-2/20 overflow-hidden">
-                  <div className="flex items-center gap-3 px-3 pt-2.5 pb-1 group">
+                <div key={id}>
+                  <div className="flex items-center gap-3 px-3 pt-1.5">
                     <div className="shrink-0 w-24">
                       <p className="text-xs font-semibold text-fg leading-none mb-0.5">{label}</p>
                       <p className="text-[11px] text-fg-mute">{m('bits', { n: bits })}</p>
@@ -350,17 +370,15 @@ export function EncodeHashEncrypt() {
                       className="flex-1 h-ctl font-mono text-xs border-0 bg-transparent p-0 focus-visible:ring-0 text-fg-mute"
                       placeholder={m('hexChars', { n: chars })}
                     />
-                    <div className={cn(
-                      'shrink-0 flex items-center gap-1 transition-opacity',
-                      isVerifying ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                    )}>
-                      <CopyButton value={value} disabled={!value} className="h-ctl w-ctl" iconClassName="h-3 w-3" />
-                      <Button size="icon" variant={isVerifying ? 'secondary' : 'ghost'} disabled={!value} onClick={() => toggleVerify(id)} className="h-ctl w-ctl" title={m('verifyHash')} aria-label={m('verifyHash')} aria-pressed={isVerifying}>
-                        <Check className="h-3 w-3" />
-                      </Button>
-                    </div>
+                    <PaneActions>
+                      <PaneButton disabled={!value} onClick={() => toggleVerify(id)} title={m('verifyHash')} aria-pressed={isVerifying} className={cn(isVerifying && 'bg-acc-tint text-acc-ink')}>
+                        <Check className="h-3.5 w-3.5" />
+                        {m('verifyShort')}
+                      </PaneButton>
+                      <PaneCopyButton value={value} disabled={!value} />
+                    </PaneActions>
                   </div>
-                  <p className="text-[11px] text-fg-mute/60 px-3 pb-2">{m(`hash.${id}` as 'hash.md5')}</p>
+                  <p className="text-[11px] text-fg-mute px-3 pb-2">{m(`hash.${id}` as 'hash.md5')}</p>
                   {isVerifying && (
                     <div className="px-3 pb-3 border-t border-line-soft pt-2.5 space-y-2">
                       <p className="text-[11px] text-fg-mute font-medium">{m('verifyLabel', { algo: label })}</p>
@@ -418,14 +436,14 @@ export function EncodeHashEncrypt() {
               </button>
             </div>
             {hmacKey ? (
-              <div className="space-y-2">
+              <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
                 {HMAC_ALGORITHMS.map(({ id, label, bits, chars }) => {
                   const value = hmacs[id];
                   return (
-                    <div key={id} className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-line bg-bg-2/20 group">
+                    <div key={id} className="flex items-center gap-3 px-3 py-1.5">
                       <div className="shrink-0 w-28">
                         <p className="text-xs font-semibold text-fg leading-none mb-0.5">HMAC-{label}</p>
-                        <p className="text-[11px] text-fg-mute">{bits}-bit</p>
+                        <p className="text-[11px] text-fg-mute">{m('bits', { n: bits })}</p>
                       </div>
                       <Input
                         value={value}
@@ -433,18 +451,18 @@ export function EncodeHashEncrypt() {
                         className="flex-1 h-ctl font-mono text-xs border-0 bg-transparent p-0 focus-visible:ring-0 text-fg-mute"
                         placeholder={m('hexChars', { n: chars })}
                       />
-                      <CopyButton value={value} disabled={!value} className="h-ctl w-ctl shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" iconClassName="h-3 w-3" />
+                      <PaneCopyButton value={value} disabled={!value} />
                     </div>
                   );
                 })}
               </div>
             ) : (
-              <p className="text-xs text-fg-mute/50 text-center py-2">
+              <p className="text-xs text-fg-mute py-1">
                 {m('hmacEmpty')}
               </p>
             )}
           </ToolSection>
-        </div>
+        </ToolForm>
       )}
 
       {/* ── Image ↔ Base64 tab ───────────────────────────────────────────────── */}
@@ -483,7 +501,7 @@ export function EncodeHashEncrypt() {
 
       {/* ── Encrypt tab ──────────────────────────────────────────────────────── */}
       {tab === 'encrypt' && (
-        <div className="tool-scrollable tool-padding tool-spacer">
+        <ToolForm>
 
           {/* Algorithm + mode row */}
           <div className="flex items-center gap-3 flex-wrap">
@@ -506,6 +524,7 @@ export function EncodeHashEncrypt() {
               value={cryptoMode}
               onValueChange={setCryptoMode}
               size="sm"
+              tone="quiet"
               options={[
                 { value: 'encrypt', label: m('encrypt') },
                 { value: 'decrypt', label: m('decrypt') },
@@ -590,7 +609,7 @@ export function EncodeHashEncrypt() {
                     </span>
                   )
                   : cryptoResult.output && (
-                    <CopyButton value={cryptoResult.output} label={c('copy')} variant="ghost" size="sm" className="h-6 px-2 text-xs" iconClassName="h-3 w-3" />
+                    <PaneCopyButton value={cryptoResult.output} />
                   )}
               </div>
               {cryptoResult.error && !cryptoBusy ? (
@@ -607,7 +626,7 @@ export function EncodeHashEncrypt() {
               )}
             </ToolSection>
           )}
-        </div>
+        </ToolForm>
       )}
 
     </div>

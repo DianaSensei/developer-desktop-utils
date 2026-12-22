@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
-import { Button } from '@/components/ui/button';
-import { ChevronsDown, ChevronsUp, X } from 'lucide-react';
+import { IconButton } from '@/components/ui/icon-button';
+import { ChevronsDown, ChevronsUp } from 'lucide-react';
 import { Stat } from '@/components/ui/stat';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/ArrayDeduplicator.messages';
-import { PaneHeader } from '@/components/ui/tool-layout';
+import { PaneActions, PaneClearButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 
 type DedupeMode = 'preserve' | 'sort';
@@ -428,7 +427,7 @@ export function ArrayDeduplicator() {
   return (
     <div className="h-full flex flex-col overflow-hidden bg-bg">
       {/* ── Toolbar ── */}
-      <div className="shrink-0 flex items-center gap-3 px-4 py-2 border-b border-line">
+      <ToolToolbar className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Segmented
           value={mode}
           onValueChange={(v) => setMode(v)}
@@ -440,7 +439,7 @@ export function ArrayDeduplicator() {
           aria-label={m('modeLabel')}
         />
 
-        <div className="ml-auto flex items-center gap-5">
+        <div className="ml-auto flex items-center gap-4">
           {isProcessing && <Spinner size="sm" className="text-fg-mute" />}
           <Stat variant="inline" label={m('original')} value={count(stats?.original)} />
           <div className="w-px h-4 bg-line" />
@@ -448,29 +447,27 @@ export function ArrayDeduplicator() {
           <div className="w-px h-4 bg-line" />
           <Stat variant="inline" tone="danger" label={m('removed')} value={count(stats?.removed)} />
         </div>
-      </div>
+      </ToolToolbar>
 
       {/* ── Editor ── */}
       {/* Side by side in a wide pane, stacked in a narrow one (container query). */}
-      <div className="flex-1 min-h-0 flex flex-col @2xl:flex-row">
+      <div className="flex-1 min-h-0 flex flex-col bg-card @2xl:flex-row">
 
         {/* Input pane */}
         <div className={cn('flex-1 min-h-0 min-w-0 flex flex-col', mode === 'sort' && 'border-b border-line @2xl:border-b-0 @2xl:border-r')}>
           <PaneHeader
             label={m('inputHint')}
-            action={
-            <div className="flex items-center gap-0.5">
-              <Button size="sm" variant="ghost" className="h-6 w-6 p-0" title={m('jumpTop')} aria-label={m('jumpTop')} disabled={!hasInput} onClick={handleScrollTop}>
-                <ChevronsUp className="h-3.5 w-3.5" />
-              </Button>
-              <Button size="sm" variant="ghost" className="h-6 w-6 p-0" title={m('jumpBottom')} aria-label={m('jumpBottom')} disabled={!hasInput} onClick={handleScrollBottom}>
-                <ChevronsDown className="h-3.5 w-3.5" />
-              </Button>
-              <Button size="sm" variant="ghost" className="h-6 w-6 p-0 hover:text-bad" title={m('clearInput')} aria-label={m('clearInput')} disabled={!hasInput} onClick={handleClear}>
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-            }
+            action={(
+              <PaneActions>
+                <IconButton size="xs" title={m('jumpTop')} aria-label={m('jumpTop')} disabled={!hasInput} onClick={handleScrollTop}>
+                  <ChevronsUp className="h-3.5 w-3.5" />
+                </IconButton>
+                <IconButton size="xs" title={m('jumpBottom')} aria-label={m('jumpBottom')} disabled={!hasInput} onClick={handleScrollBottom}>
+                  <ChevronsDown className="h-3.5 w-3.5" />
+                </IconButton>
+                <PaneClearButton title={m('clearInput')} disabled={!hasInput} onClick={handleClear} />
+              </PaneActions>
+            )}
           />
           <div className="flex-1 min-h-0 flex">
             <LineNumbers textareaRef={inputRef} lineCount={inputLineCount} />
@@ -506,22 +503,12 @@ export function ArrayDeduplicator() {
 
         {/* Output pane */}
         <div
-          className="flex-1 min-w-0 flex flex-col transition-opacity duration-150"
+          className="flex-1 min-h-0 min-w-0 flex flex-col transition-opacity duration-150"
           style={{ opacity: isProcessing ? 0.55 : 1 }}
         >
           <PaneHeader
             label={c('output')}
-            action={
-            <CopyButton
-              value={() => result?.output ?? ''}
-              label={c('copy')}
-              variant="ghost"
-              size="sm"
-              disabled={isProcessing || !result?.output}
-              className="h-6 px-2 text-xs -mr-1"
-              iconClassName="h-3.5 w-3.5"
-            />
-            }
+            action={<PaneCopyButton value={() => result?.output ?? ''} disabled={isProcessing || !result?.output} />}
           />
           <div className="flex-1 min-h-0 flex">
             <LineNumbers textareaRef={outputRef} lineCount={result?.unique ?? 0} />

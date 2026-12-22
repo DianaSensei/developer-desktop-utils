@@ -1,11 +1,13 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Input } from '@/components/ui/input';
-import { PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneClearButton, PaneCopyButton, PaneHeader, PaneTextarea, ToolPane, ToolToolbar } from '@/components/ui/tool-layout';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
-import { Layers } from 'lucide-react';
+import { Regex } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SplitPane } from '@/components/ui/split-pane';
 import { DataTable, Thead, Tbody, Tr, Th, Td, DataTableStatus } from '@/components/ui/data-table';
 import { cn } from '@/lib/utils';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
@@ -164,6 +166,7 @@ export function RegexTester() {
   const [flags, setFlags] = usePluginState(sdk, 'regex:flags', 'g', { legacyKey: 'devtool:regex:flags' });
   const [testString, setTestString] = usePluginState(sdk, 'regex:testString', '', { legacyKey: 'devtool:regex:testString' });
   const [replacement, setReplacement] = usePluginState(sdk, 'regex:replacement', '', { legacyKey: 'devtool:regex:replacement' });
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 45);
   const [resultView, setResultView] = usePluginState<ResultView>(sdk, 'regex:view', 'matches', { legacyKey: 'devtool:regex:view' });
 
   useQuickPaste(setTestString);
@@ -280,7 +283,7 @@ export function RegexTester() {
   // Pattern syntax errors are shown under the pattern; "too slow" is about
   // the test text, so it stays in the results pane.
   const patternError = result.error && result.error !== TOO_SLOW ? result.error : '';
-  const hasResult = result.error || result.matches.length > 0 || (!result.error && pattern && deferredTest);
+  const hasResult = !patternError && (result.error || result.matches.length > 0 || (pattern && deferredTest));
 
   return (
     <div className="flex flex-col h-full">
@@ -335,7 +338,7 @@ export function RegexTester() {
               aria-pressed={activePreset?.label === p.label}
               onClick={() => loadPreset(p)}
               className={cn(
-                'h-6 text-xs rounded-lg transition-all',
+                'h-6 px-2 text-xs',
                 activePreset?.label === p.label &&
                   'border-acc/30 bg-acc/10 text-acc-ink hover:bg-acc/15 hover:text-acc-ink'
               )}
@@ -353,69 +356,71 @@ export function RegexTester() {
         )}
       </ToolToolbar>
 
-      {/* Test string — fills remaining space */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        <PaneHeader label={m('testString')} hint={quickPasteHint} />
-        <Textarea
-          value={testString}
-          onChange={(e) => setTestString(e.target.value)}
-          placeholder={m('testPlaceholder')}
-          className="flex-1 min-h-0 resize-none rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm p-4"
-        />
-      </div>
-
-      {/* Results panel */}
-      {hasResult && (
-        <div className="shrink-0 border-t border-line flex flex-col overflow-hidden" style={{ maxHeight: '45%' }}>
-          {/* Status bar: count + stats + view tabs + copy-all */}
-          <div className="shrink-0 px-1 border-b border-line bg-bg-2/10 flex items-center">
-            {result.error ? (
-              <span className="px-3 py-1.5 text-xs font-semibold text-bad">{c('error')}</span>
+      {/* Test text and results side by side; stacked in a narrow pane. The
+          results pane is always there, so typing does not move the text. */}
+      <SplitPane
+        direction="horizontal"
+        percent={splitPercent}
+        onPercentChange={setSplitPercent}
+        stackBelow={680}
+        minPanePx={240}
+        first={(
+          <ToolPane>
+            <PaneHeader
+              label={m('testString')}
+              hint={quickPasteHint}
+              action={<PaneClearButton onClick={() => setTestString('')} disabled={!testString} />}
+            />
+            <PaneTextarea
+              value={testString}
+              onChange={(e) => setTestString(e.target.value)}
+              placeholder={m('testPlaceholder')}
+              aria-label={m('testString')}
+            />
+          </ToolPane>
+        )}
+        second={!hasResult ? (
+          <ToolPane>
+            <PaneHeader label={c('result')} />
+            <EmptyState icon={Regex} description={m(patternError ? 'resultsPatternError' : 'resultsEmpty')} />
+          </ToolPane>
+        ) : (
+        <ToolPane>
+          <PaneHeader
+            label={c('result')}
+            hint={result.error ? (
+              <span className="font-semibold text-bad">{c('error')}</span>
             ) : (
               <>
-                {/* Match count + coverage stats */}
-                <span className={cn(
-                  'shrink-0 px-3 py-1.5 text-xs font-semibold whitespace-nowrap',
-                  result.matches.length > 0 ? 'text-ok' : 'text-fg-mute'
-                )}>
+                <span className={cn('font-semibold', result.matches.length > 0 ? 'text-ok' : 'text-fg-mute')}>
                   {m(result.matches.length === 1 ? 'matchCountOne' : 'matchCount', { n: result.matches.length })}
-                  {stats && stats.chars > 0 && (
-                    <span className="font-normal text-fg-mute">{m('matchStats', { chars: stats.chars, pct: stats.pct })}</span>
-                  )}
                 </span>
-                {/* View tabs */}
-                <div className="flex-1 min-w-0 flex items-center overflow-x-auto no-scrollbar">
-                  {RESULT_VIEWS.map(({ id }) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setResultView(id)}
-                      className={cn(
-                        'shrink-0 px-3 py-1.5 text-xs font-medium transition-colors border-b-2',
-                        resultView === id
-                          ? 'text-fg border-acc'
-                          : 'text-fg-mute hover:text-fg border-transparent'
-                      )}
-                    >
-                      {m(`view.${id}`)}
-                    </button>
-                  ))}
-                </div>
-                {/* Copy all matches */}
-                {result.matches.length > 0 && resultView === 'matches' && (
-                  <CopyButton
-                    value={() => result.matches.map((m) => m[0]).join('\n')}
-                    icon={Layers}
-                    label={c('copyAll')}
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 h-6 px-2 mr-1 text-xs"
-                    iconClassName="h-3 w-3"
-                  />
-                )}
+                {stats && stats.chars > 0 && m('matchStats', { chars: stats.chars, pct: stats.pct })}
               </>
             )}
-          </div>
+            action={!result.error && result.matches.length > 0 && resultView === 'matches' ? (
+              <PaneCopyButton value={() => result.matches.map((m) => m[0]).join('\n')} label={c('copyAll')} />
+            ) : undefined}
+          />
+          {!result.error && (
+            <div role="tablist" aria-label={c('result')} className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 py-1">
+              {RESULT_VIEWS.map(({ id }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={resultView === id}
+                  onClick={() => setResultView(id)}
+                  className={cn(
+                    'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus',
+                    resultView === id ? 'bg-acc-tint text-acc-ink' : 'text-fg-mute hover:bg-fg/[0.05] hover:text-fg',
+                  )}
+                >
+                  {m(`view.${id}`)}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Tab body */}
           <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
@@ -654,8 +659,9 @@ export function RegexTester() {
               </div>
             )}
           </div>
-        </div>
-      )}
+        </ToolPane>
+        )}
+      />
     </div>
   );
 }

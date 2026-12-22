@@ -6,7 +6,8 @@ import { indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorState } from '@codemirror/state';
 import { useCodeTheme } from '@/components/ui/code-theme';
-import { PaneHeader } from '@/components/ui/tool-layout';
+import { PaneHeader, PaneActions, PaneClearButton, PaneCopyButton, ToolPane } from '@/components/ui/tool-layout';
+import { SplitPane } from '@/components/ui/split-pane';
 import { MarkdownView } from '@/components/ui/markdown-view';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
@@ -98,25 +99,42 @@ export function MarkdownPreview() {
   const m = useMessages(MESSAGES);
   const quickPasteHint = useQuickPasteHint();
   const [markdownText, setMarkdownText] = usePluginState(sdk, 'markdown:content', DEFAULT_MARKDOWN, { legacyKey: 'devtool:markdown:content' });
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
 
   useQuickPaste(setMarkdownText);
   useInputHistory(markdownText, setMarkdownText);
 
   return (
-    <div className="grid h-full grid-rows-2 divide-y divide-line overflow-hidden @2xl:grid-cols-2 @2xl:grid-rows-1 @2xl:divide-x @2xl:divide-y-0">
-      {/* Editor */}
-      <div className="flex flex-col min-h-0">
-        <PaneHeader label={m('markdown')} hint={quickPasteHint} />
-        <MarkdownSourceEditor value={markdownText} onChange={setMarkdownText} placeholder={m('placeholder')} />
-      </div>
-
-      {/* Preview */}
-      <div className="flex flex-col min-h-0">
-        <PaneHeader label={m('preview')} />
-        <div className="flex-1 min-h-0 overflow-y-auto p-4">
-          <MarkdownView remoteImageLabel={m('remoteImage')} onOpenLink={(url) => void sdk.openExternal(url)}>{markdownText}</MarkdownView>
-        </div>
-      </div>
+    <div className="flex h-full flex-col">
+      <SplitPane
+        direction="horizontal"
+        percent={splitPercent}
+        onPercentChange={setSplitPercent}
+        minPanePx={260}
+        first={(
+          <ToolPane>
+            <PaneHeader
+              label={m('markdown')}
+              hint={quickPasteHint}
+              action={(
+                <PaneActions>
+                  <PaneClearButton onClick={() => setMarkdownText('')} disabled={!markdownText} />
+                  <PaneCopyButton value={markdownText} disabled={!markdownText} />
+                </PaneActions>
+              )}
+            />
+            <MarkdownSourceEditor value={markdownText} onChange={setMarkdownText} placeholder={m('placeholder')} />
+          </ToolPane>
+        )}
+        second={(
+          <ToolPane>
+            <PaneHeader label={m('preview')} />
+            <div className="flex-1 min-h-0 overflow-y-auto p-4">
+              <MarkdownView remoteImageLabel={m('remoteImage')} onOpenLink={(url) => void sdk.openExternal(url)}>{markdownText}</MarkdownView>
+            </div>
+          </ToolPane>
+        )}
+      />
     </div>
   );
 }

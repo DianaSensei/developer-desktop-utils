@@ -8,19 +8,20 @@ import { useEffect, useState } from 'react';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { ArrowLeftRight, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { ExplainBand } from '@/components/ui/explain-band';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CodeViewer, JsonEditor, TextEditor } from '@/design-system';
+import { CodeViewer, JsonEditor, SplitPane, TextEditor } from '@/design-system';
 import { saveTextFile } from '@/lib/fileio';
 import { usePluginSdkFor, usePluginState } from '@/platform';
-import { useQuickPaste } from '@/hooks/useQuickPaste';
+import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { inferScalar, parseProperties, stringifyProperties } from '@/lib/properties';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/DataConverter.messages';
-import { ToolToolbar, PaneHeader } from '@/components/ui/tool-layout';
+import {
+  ToolToolbar, ToolPane, PaneHeader, PaneActions, PaneButton, PaneClearButton, PaneCopyButton,
+} from '@/components/ui/tool-layout';
 
 type Format = 'json' | 'yaml' | 'toml' | 'xml' | 'properties';
 
@@ -139,6 +140,8 @@ export function DataConverter() {
   const sdk = usePluginSdkFor('data-converter');
   const m = useMessages(MESSAGES);
   const c = useMessages(COMMON);
+  const quickPasteHint = useQuickPasteHint();
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
   const [from, setFrom] = usePluginState<Format>(sdk, 'dataConverter:from', 'json', { legacyKey: 'devtool:dataConverter:from' });
   const [to, setTo] = usePluginState<Format>(sdk, 'dataConverter:to', 'yaml', { legacyKey: 'devtool:dataConverter:to' });
   const [input, setInput] = usePluginState(sdk, 'dataConverter:input', '', { legacyKey: 'devtool:dataConverter:input' });
@@ -196,6 +199,8 @@ export function DataConverter() {
   };
 
   const showXmlOpts = to === 'xml';
+  const labelOf = (fmt: Format) => FORMATS.find((f) => f.value === fmt)?.label ?? '';
+  const sourceLabel = m('source', { format: labelOf(from) });
   const SourceEditor = from === 'json' ? JsonEditor : TextEditor;
 
   return (
@@ -251,61 +256,62 @@ export function DataConverter() {
         </div>
       </ToolToolbar>
 
-      {/* Editors — source | result */}
-      {/* Side by side when the pane is wide enough (container query: a split
-          view pane counts, not the window); stacked otherwise. */}
-      <div className="flex flex-1 min-h-0 flex-col divide-y divide-line @2xl:flex-row @2xl:divide-x @2xl:divide-y-0">
-        {/* Source */}
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <PaneHeader label={m('source', { format: FORMATS.find((f) => f.value === from)?.label ?? '' })} />
-          <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
-            <SourceEditor
-              value={input}
-              onChange={setInput}
-              placeholder={PLACEHOLDERS[from]}
-              ariaLabel={m('source', { format: FORMATS.find((f) => f.value === from)?.label ?? '' })}
+      {/* Side by side with a draggable divider; SplitPane stacks them when the
+          pane is narrow (split view or a small window). */}
+      <SplitPane
+        direction="horizontal"
+        percent={splitPercent}
+        onPercentChange={setSplitPercent}
+        minPanePx={260}
+        first={(
+          <ToolPane>
+            <PaneHeader
+              label={sourceLabel}
+              hint={quickPasteHint}
+              action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
             />
-          </div>
-        </div>
-
-        {/* Result */}
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <PaneHeader
-            label={m('result', { format: FORMATS.find((f) => f.value === to)?.label ?? '' })}
-            action={
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleDownload}
-                disabled={!output}
-                title={m('downloadResult')}
-                aria-label={m('downloadResult')}
-                className="h-6 w-6 rounded text-fg-mute hover:text-fg"
-              >
-                <Download className="h-3.5 w-3.5" />
-              </Button>
-              <CopyButton value={() => output} iconClassName="h-3.5 w-3.5" disabled={!output} />
-            </div>
-            }
-          />
-          <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
-            {error ? (
-              <div className="flex-1 overflow-auto">
-                <ExplainBand tone="bad" title={m('conversionError')} className="font-mono">
-                  {error === TOML_NEEDS_TABLE ? m('tomlNeedsTable') : error}
-                </ExplainBand>
-              </div>
-            ) : (
-              <CodeViewer
-                value={output}
-                language={to === 'json' ? 'json' : 'text'}
-                placeholder={m('outputPlaceholder')}
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
+              <SourceEditor
+                value={input}
+                onChange={setInput}
+                placeholder={PLACEHOLDERS[from]}
+                ariaLabel={sourceLabel}
               />
-            )}
-          </div>
-        </div>
-      </div>
+            </div>
+          </ToolPane>
+        )}
+        second={(
+          <ToolPane>
+            <PaneHeader
+              label={m('result', { format: labelOf(to) })}
+              action={(
+                <PaneActions>
+                  <PaneButton onClick={handleDownload} disabled={!output} title={m('downloadResult')}>
+                    <Download className="h-3.5 w-3.5" />
+                    {c('download')}
+                  </PaneButton>
+                  <PaneCopyButton value={() => output} disabled={!output} />
+                </PaneActions>
+              )}
+            />
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
+              {error ? (
+                <div className="flex-1 overflow-auto">
+                  <ExplainBand tone="bad" title={m('conversionError')} className="font-mono">
+                    {error === TOML_NEEDS_TABLE ? m('tomlNeedsTable') : error}
+                  </ExplainBand>
+                </div>
+              ) : (
+                <CodeViewer
+                  value={output}
+                  language={to === 'json' ? 'json' : 'text'}
+                  placeholder={m('outputPlaceholder')}
+                />
+              )}
+            </div>
+          </ToolPane>
+        )}
+      />
     </div>
   );
 }

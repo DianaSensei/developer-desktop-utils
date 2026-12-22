@@ -27,6 +27,8 @@ export default defineMessages({
     en: 'Pattern is too slow to evaluate (possible catastrophic backtracking). Try simplifying it.',
   },
   testString: { vi: 'Chuỗi thử', en: 'Test String' },
+  resultsEmpty: { vi: 'Nhập biểu thức và văn bản thử để xem kết quả khớp.', en: 'Enter a pattern and some test text to see the matches.' },
+  resultsPatternError: { vi: 'Biểu thức đang có lỗi. Sửa lỗi ở trên để xem kết quả khớp.', en: 'The pattern has an error. Fix it above to see the matches.' },
   testPlaceholder: {
     vi: 'Dán hoặc gõ văn bản vào đây, hoặc chọn một preset ở trên để nạp ví dụ',
     en: 'Paste or type text here, or pick a preset above to load an example',
