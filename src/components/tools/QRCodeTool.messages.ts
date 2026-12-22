@@ -9,6 +9,7 @@ export default defineMessages({
   loadImageFailed: { vi: 'Không tải được ảnh', en: 'Failed to load image' },
   imageClipboardUnsupported: { vi: 'Không hỗ trợ sao chép ảnh vào clipboard — hãy dùng Tải xuống', en: 'Image clipboard not supported — use Download instead' },
   inputPlaceholder: { vi: 'Nhập văn bản hoặc URL — {{hint}}', en: 'Enter text or URL — {{hint}}' },
+  previewEmpty: { vi: 'Nhập nội dung để xem mã QR', en: 'Enter text to see the QR code' },
   frame: { vi: 'Khung', en: 'Frame' },
   logo: { vi: 'Logo', en: 'Logo' },
   removeLogo: { vi: 'Bỏ logo tự chọn', en: 'Remove custom logo' },

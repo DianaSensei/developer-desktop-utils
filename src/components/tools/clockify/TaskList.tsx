@@ -139,6 +139,7 @@ export function TaskList({ focusId, onFocused }: { focusId?: string | null; onFo
         </div>
         <Segmented<Filter>
           size="sm"
+          tone="quiet"
           aria-label={tr('todo.filter.all')}
           value={filter}
           onValueChange={setFilter}
@@ -146,6 +147,7 @@ export function TaskList({ focusId, onFocused }: { focusId?: string | null; onFo
         />
         <Segmented<View>
           size="sm"
+          tone="quiet"
           aria-label={tr('todo.view.list')}
           value={view}
           onValueChange={setView}
