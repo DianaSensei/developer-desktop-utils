@@ -154,6 +154,44 @@ function buildHeaders(req: ApiRequest, sub: Sub, inheritedHeaders: KeyValue[][] 
   return headers;
 }
 
+/** A header Send adds that isn't a row in the request's Headers table. */
+export interface AutoHeader { key: string; value: string; from: 'auth' | 'body' | 'parent' | 'default' }
+
+// What the Headers tab lists as added automatically. Built by the same
+// buildHeaders as the send, with the {{variables}} left as written, so it
+// can't drift from what goes out. `value` is empty where it is only known (or
+// should only be shown) at send time: credentials, and a form's boundary.
+export function autoHeaders(req: ApiRequest, inheritedHeaders: KeyValue[][] = []): AutoHeader[] {
+  const asWritten: Sub = (s) => s;
+  const names = (h: Record<string, string>) => new Set(Object.keys(h).map((k) => k.toLowerCase()));
+  const noAuth: ApiRequest = { ...req, auth: { ...req.auth, type: 'none' } };
+  const own = names(buildHeaders({ ...noAuth, body: { ...req.body, mode: 'none' } }, asWritten));
+  const parent = names(buildHeaders({ ...noAuth, headers: [], body: { ...req.body, mode: 'none' } }, asWritten, inheritedHeaders));
+  const out: AutoHeader[] = [];
+
+  // Digest and OAuth 2.0 are added during the send, after buildHeaders.
+  const authNames = req.auth.type === 'digest' || req.auth.type === 'oauth2'
+    ? ['Authorization']
+    : Object.keys(buildHeaders({ ...req, headers: [], body: { ...req.body, mode: 'none' } }, asWritten));
+  for (const key of authNames) out.push({ key, value: '', from: 'auth' });
+  const taken = new Set(authNames.map((k) => k.toLowerCase()));
+
+  const sent = buildHeaders(noAuth, asWritten, inheritedHeaders);
+  for (const [key, value] of Object.entries(sent)) {
+    const name = key.toLowerCase();
+    if (own.has(name) || taken.has(name)) continue;
+    out.push({ key, value, from: parent.has(name) ? 'parent' : 'body' });
+  }
+  const has = (name: string) => own.has(name) || out.some((h) => h.key.toLowerCase() === name);
+  if (req.body.mode === 'multipart' && req.method !== 'GET' && req.method !== 'HEAD' && !has('content-type')) {
+    out.push({ key: 'Content-Type', value: 'multipart/form-data', from: 'body' });
+  }
+  if ((req.settings?.transport ?? 'standard') === 'standard' && !has('user-agent')) {
+    out.push({ key: 'User-Agent', value: DEFAULT_USER_AGENT, from: 'default' });
+  }
+  return out;
+}
+
 // Sent when a request sets no User-Agent of its own. Without it the Tauri HTTP
 // plugin substitutes `tauri-plugin-http/<version>`, which WAFs tend to block.
 export const DEFAULT_USER_AGENT = 'DevTool/1.0';

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_USER_AGENT, authQueryParam, buildUrl, paramsFromUrl, sendRequest, substituteVars, urlWithParams, withTransportDefaults } from './request';
+import { DEFAULT_USER_AGENT, authQueryParam, autoHeaders, buildUrl, paramsFromUrl, sendRequest, substituteVars, urlWithParams, withTransportDefaults } from './request';
 import { newAuth, newKeyValue, newRequest, type ApiRequest } from './types';
 
 // A minimal stand-in for the parts of `Response` that sendRequest reads.
@@ -342,5 +342,49 @@ describe('sendRequest — transport headers', () => {
     }), {});
     const init = (spy.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(init.headers).toMatchObject({ Origin: 'https://abc.test', Cookie: 'a=b', Referer: 'https://abc.test/x' });
+  });
+});
+
+describe('autoHeaders', () => {
+  const list = (r: Partial<ApiRequest>, inherited?: Parameters<typeof autoHeaders>[1]) =>
+    autoHeaders(req(r), inherited).map((h) => [h.key, h.value, h.from]);
+
+  it('lists the default User-Agent on a bare request', () => {
+    expect(list({})).toEqual([['User-Agent', DEFAULT_USER_AGENT, 'default']]);
+  });
+
+  it('names the auth header but never its value', () => {
+    const rows = list({ auth: { ...newAuth(), type: 'bearer', token: 'secret-token' } });
+    expect(rows[0]).toEqual(['Authorization', '', 'auth']);
+    expect(JSON.stringify(rows)).not.toContain('secret-token');
+  });
+
+  it('counts digest and OAuth 2.0, which are added during the send', () => {
+    for (const type of ['digest', 'oauth2'] as const) {
+      expect(list({ auth: { ...newAuth(), type } })[0]).toEqual(['Authorization', '', 'auth']);
+    }
+  });
+
+  it('adds the Content-Type the body type implies, not on GET', () => {
+    const body = { ...req().body, mode: 'json' as const, raw: '{}' };
+    expect(list({ method: 'POST', body })).toContainEqual(['Content-Type', 'application/json', 'body']);
+    expect(list({ method: 'GET', body }).map((r) => r[0])).not.toContain('Content-Type');
+  });
+
+  it('leaves out what the request sets itself, whatever the case', () => {
+    const body = { ...req().body, mode: 'json' as const, raw: '{}' };
+    const headers = [newKeyValue('content-type', 'application/hal+json'), newKeyValue('user-agent', 'mine')];
+    expect(list({ method: 'POST', body, headers })).toEqual([]);
+  });
+
+  it('shows inherited headers with their variables as written, unless overridden', () => {
+    const inherited = [[newKeyValue('X-Team', '{{team}}'), newKeyValue('X-Trace', 'a')]];
+    const rows = list({ headers: [newKeyValue('x-trace', 'b')] }, inherited);
+    expect(rows).toContainEqual(['X-Team', '{{team}}', 'parent']);
+    expect(rows.map((r) => r[0].toLowerCase())).not.toContain('x-trace');
+  });
+
+  it('lists no User-Agent for the engines that add none', () => {
+    expect(list({ settings: { ...req().settings, transport: 'native' } })).toEqual([]);
   });
 });

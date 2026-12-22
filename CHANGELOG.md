@@ -6,6 +6,17 @@ the app.
 
 ## Unreleased
 
+### API Client: request and response laid out like Postman
+
+- **Request tabs are now Params, Authorization, Headers, Body, Scripts and Settings.** Headers has a tab of its own, and the pre-request script, post-response script and tests (with the assertions) are together under Scripts. A dot marks the ones that have content.
+- **Headers can show what is added automatically:** the auth header, Content-Type, headers set on the folder or collection, and User-Agent, each with where it comes from. Values taken from Authorization stay hidden.
+- **Body types sit in a row above the editor:** none, form-data, x-www-form-urlencoded, raw (Text, JSON, XML, SPARQL), binary and GraphQL. JSON has a Beautify button (`⌘⌥B` / `Ctrl+Alt+B`).
+- **Authorization says what "Inherit auth from parent" resolves to**, and a request added inside a collection starts with it. If the collection has no auth, nothing is sent, as before.
+- **The collection and folders are shown before the request name.** Click them to find the request in the sidebar.
+- **Response tabs are now Body, Cookies, Headers, Test Results, Timeline and Console.** Cookies lists what the response set.
+- **The response opens below the request** unless you have picked a layout before. The button at the top right still switches it.
+- **Script snippets are written with `pm.*`**, and there are more of them.
+
 ### API Client: Postman collections import whole
 
 - **Variables, folder and collection scripts, and file fields now come along.** Before, `{{baseUrl}}` had no value after an import, scripts set on a folder or the collection were lost, and form-data files became empty text fields. Files themselves are not in a Postman export, so the field asks you to choose the file again.

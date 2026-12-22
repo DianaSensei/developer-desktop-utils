@@ -9,6 +9,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { SectionLabel } from '@/components/ui/section-label';
 import { cn } from '@/lib/utils';
 import { Check, Copy, Eye, EyeOff, Lock, Trash2, Unlock } from 'lucide-react';
 import { Callout } from '@/components/ui/callout';
@@ -26,6 +27,9 @@ interface Props {
   nameLabel?: string;
   valueLabel?: string;
   bulkEdit?: boolean;
+  // Caption above the table. The Bulk Edit switch then sits on the same line,
+  // where Postman has it, instead of under the last row.
+  title?: string;
   // When provided, name/value cells become {{variable}}-aware (highlight +
   // autocomplete + hover). Omitted where vars don't apply (e.g. env editor).
   vars?: VarMap;
@@ -108,11 +112,12 @@ export function parseBulkText(text: string): KeyValue[] {
 export function KeyValueEditor({
   rows,
   onChange,
-  keyPlaceholder = t('name'),
+  keyPlaceholder = t('key'),
   valuePlaceholder = t('value'),
-  nameLabel = t('name'),
+  nameLabel = t('key'),
   valueLabel = t('value'),
   bulkEdit = true,
+  title,
   vars,
   masked = false,
   secretToggle = false,
@@ -203,11 +208,28 @@ export function KeyValueEditor({
     onChange(parseBulkText(value));
   };
 
+  const modeSwitch = bulkEdit && (
+    <button
+      type="button"
+      onClick={bulk ? () => setBulk(false) : enterBulk}
+      className="text-[11px] text-fg-mute transition-colors hover:text-fg"
+    >
+      {t(bulk ? 'kv.keyValueEdit' : 'kv.bulkEdit')}
+    </button>
+  );
+  const caption = title && (
+    <div className="flex shrink-0 items-center justify-between">
+      <SectionLabel>{title}</SectionLabel>
+      {modeSwitch}
+    </div>
+  );
+
   if (bulk) {
     return (
       // The mode toggle stays in the same place and style in both modes.
       // The bulk editor fills the pane, with at least a third of the viewport.
       <div className="flex h-full min-h-0 flex-col gap-1.5">
+        {caption}
         <TextEditor
           value={bulkText}
           onChange={parseBulk}
@@ -224,9 +246,7 @@ export function KeyValueEditor({
                 renders them as the literal text we want here. */}
             {' · '}{t('kv.prefixToDisable')} <code className="rounded bg-bg-2 px-1">{'//'}</code> {t('kv.toDisableRow')}
           </span>
-          <button onClick={() => setBulk(false)} className="text-[11px] text-fg-mute transition-colors hover:text-fg">
-            {t('kv.keyValueEdit')}
-          </button>
+          {!title && modeSwitch}
         </div>
       </div>
     );
@@ -248,6 +268,7 @@ export function KeyValueEditor({
 
   return (
     <div className="space-y-1.5">
+      {caption}
       {showOwnFilter && (
         <div className="flex items-center gap-2">
           <SearchInput
@@ -312,13 +333,7 @@ export function KeyValueEditor({
         <Callout tone="info" size="sm">{t('kv.dupName', { detail: duplicateKeyText(duplicateKeyHint) })}</Callout>
       )}
 
-      {bulkEdit && (
-        <div className="flex justify-end">
-          <button onClick={enterBulk} className="text-[11px] text-fg-mute transition-colors hover:text-fg">
-            {t('kv.bulkEdit')}
-          </button>
-        </div>
-      )}
+      {!title && modeSwitch && <div className="flex justify-end">{modeSwitch}</div>}
     </div>
   );
 }

@@ -35,6 +35,8 @@ import { isScriptSandboxDegraded, stopScriptSandbox, subscribeSandboxStatus } fr
 import type { ApiRequest, ApiResponse, LogEntry, TestResult, VarMap } from './types';
 import { buildResolvedVars } from './vars';
 import { DYNAMIC_VAR_HINTS } from './dynamicVars';
+import { requestPath } from './quickOpen';
+import { prettyBody } from './request';
 import { t } from './i18n';
 import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 
@@ -81,7 +83,9 @@ export function ApiClient() {
   const [showHistory, setShowHistory] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [runTarget, setRunTarget] = useState<{ title: string; requests: ApiRequest[]; collectionId: string } | null>(null);
-  const [direction, setDirection] = usePluginState<SplitDirection>(sdk, 'apiclient:layout:v2', 'horizontal', { legacyKey: 'devtool:apiclient:layout:v2' });
+  // Stacked, the response under the request, unless the user has switched it: the
+  // Postman default, and it leaves the header and body tables their full width.
+  const [direction, setDirection] = usePluginState<SplitDirection>(sdk, 'apiclient:layout:v2', 'vertical', { legacyKey: 'devtool:apiclient:layout:v2' });
   // Split sizes are persisted per axis, so toggling the layout (or reopening the
   // tool) restores the proportions the user set rather than resetting to 50/50.
   const [splitH, setSplitH] = usePluginState(sdk, 'apiclient:split:horizontal', 50, { legacyKey: 'devtool:apiclient:split:horizontal' });
@@ -315,6 +319,7 @@ export function ApiClient() {
   //   ⌘/Ctrl+⇧T     reopen tab    ⌘/Ctrl+1…9    jump to the Nth tab (9 = last)
   //   Ctrl+Tab / Ctrl+⇧Tab        next / previous tab
   //   ⌘/Ctrl+F      focus the collection search (outside a code editor)
+  //   ⌘/Ctrl+⌥B     beautify the JSON body
   // ⌘K is the app-wide tool palette (CommandPalette.tsx) and stays untouched.
   // Every one is a no-op while a dialog is open — sending the request behind
   // the Environments dialog because ⌘Enter fell through was a real footgun.
@@ -353,6 +358,15 @@ export function ApiClient() {
         return;
       }
       if (dialogOpen()) return;
+
+      // By code, not key: ⌥B types "∫" on a Mac.
+      if (e.altKey && e.code === 'KeyB') {
+        if (req?.body.mode === 'json' && !showHistoryRef.current) {
+          e.preventDefault();
+          s.updateRequest(req.id, { body: { ...req.body, raw: prettyBody(req.body.raw, 'application/json') } });
+        }
+        return;
+      }
 
       if (e.key === 'Enter') {
         // Only with something to send, and only when the request is actually
@@ -451,6 +465,12 @@ export function ApiClient() {
     [store.activeCollectionVars, store.activeCollectionEnv, store.activeGlobalEnv, store.vault],
   );
 
+  const requestCrumbs = useMemo(
+    () => (activeRequest ? requestPath(store.collections, activeRequest.id) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store.collections, activeRequest?.id],
+  );
+
   const run = activeRequest ? (runs[activeRequest.id] ?? EMPTY_RUN) : EMPTY_RUN;
 
   return (
@@ -527,6 +547,8 @@ export function ApiClient() {
                 sending={run.sending}
                 onGenerateCode={() => setCodeOpen(true)}
                 vars={varMap}
+                path={requestCrumbs}
+                onRevealInSidebar={() => { setRevealTick((n) => n + 1); if (narrow) setNavOpen(true); }}
                 urlFieldRef={urlFieldRef}
               />
               <SplitPane
@@ -540,6 +562,7 @@ export function ApiClient() {
                     request={activeRequest}
                     onChange={(patch) => store.updateRequest(activeRequest.id, patch)}
                     vars={varMap}
+                    inherited={store.inheritedScripts}
                     tab={panelTabs[activeRequest.id] ?? 'params'}
                     onTabChange={(t) => setPanelTabs((prev) => ({ ...prev, [activeRequest.id]: t }))}
                   />
@@ -555,6 +578,7 @@ export function ApiClient() {
                     onJumpToTab={(t) => setPanelTabs((prev) => ({ ...prev, [activeRequest.id]: t }))}
                     onJumpToSettings={() => setPanelTabs((prev) => ({ ...prev, [activeRequest.id]: 'settings' }))}
                     request={activeRequest}
+                    onManageCookies={() => setCookiesOpen(true)}
                   />
                 }
               />

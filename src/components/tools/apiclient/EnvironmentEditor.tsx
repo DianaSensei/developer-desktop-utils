@@ -199,6 +199,7 @@ export function EnvironmentEditor({ store, open, onClose }: Props) {
               <KeyValueEditor
                 rows={activeCollection.variables ?? []}
                 onChange={(variables) => store.setCollectionVariables(activeCollection.id, variables)}
+                nameLabel={t('env.variable')}
                 keyPlaceholder={t('env.variable')}
                 valuePlaceholder={t('value')}
                 filterQuery={varFilter}
@@ -322,6 +323,7 @@ export function EnvironmentEditor({ store, open, onClose }: Props) {
                   <KeyValueEditor
                     rows={selected.variables}
                     onChange={(variables) => store.updateEnvironment(selected.id, { variables })}
+                    nameLabel={t('env.variable')}
                     keyPlaceholder={t('env.variable')}
                     valuePlaceholder={t('value')}
                     masked={(row) => !!row.secret}

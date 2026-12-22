@@ -1,11 +1,11 @@
-// Request builder: the Params / Headers / Body / Auth editor tabs. The method +
+// Request builder: the Params / Authorization / Headers / Body / Scripts /
+// Settings tabs, in Postman's order and with its names. The method +
 // URL + Send bar lives above the split (see AddressBar). Edits are written
 // straight back to the store so the request is always saved (Postman autosave).
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  Braces, Check, ChevronDown, Code2, Database, File, FileQuestion, FileText,
-  FormInput, Hexagon, type LucideIcon, Sparkles, Tag, Trash2, Wand2, X,
+  Check, Eye, EyeOff, File, FileQuestion, Sparkles, Tag, Trash2, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -18,11 +18,10 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { Tabs } from '@/components/ui/tabs';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { Callout } from '@/components/ui/callout';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SettingGroup, SettingRow } from '@/components/ui/setting-row';
-import { Badge, InlineCodeField, JavaScriptEditor, JsonEditor, TextEditor } from '@/design-system';
+import { InlineCodeField, JavaScriptEditor, JsonEditor, TextEditor } from '@/design-system';
 import { KeyValueEditor } from './KeyValueEditor';
 import { ResolvedValue, showsResolvedColumn } from './ResolvedValue';
 import { MultipartEditor } from './MultipartEditor';
@@ -31,18 +30,32 @@ import { scriptApiExtensions } from './scriptCompletion';
 import { scriptCallsNetwork } from './collectionScripts';
 import { PRE_REQUEST_SNIPPETS, POST_RESPONSE_SNIPPETS, appendSnippet } from './scriptSnippets';
 import { SnippetMenu } from './SnippetMenu';
-import { authQueryParam, prettyBody, urlWithParams } from './request';
+import { type AutoHeader, authQueryParam, autoHeaders, prettyBody, urlWithParams } from './request';
 import {
-  type ApiRequest, type Assertion, type AssertOperator, type BodyMode,
-  type VarMap, ASSERT_OPERATORS, UNARY_ASSERT_OPERATORS, newAssertion, newKeyValue,
+  type ApiRequest, type Assertion, type AssertOperator, type Auth, type BodyMode, type KeyValue,
+  type VarMap, ASSERT_OPERATORS, UNARY_ASSERT_OPERATORS, newAssertion, newAuth, newKeyValue,
 } from './types';
 import { TransportSetting } from './TransportSettings';
 import { transportOf } from './nativeTransport';
+import { isMac } from '@/hooks/useQuickPaste';
 import { t } from './i18n';
 
+// The three script editors share one "Scripts" tab, and each still has an id
+// of its own: "Open script" on a failed test lands on the right editor, and an
+// open request remembers which one it was left on.
+export type ScriptTab = 'script-pre' | 'script-post' | 'tests';
 export type RequestPanelTab =
-  | 'params' | 'body' | 'auth' | 'script' | 'tests' | 'settings';
+  | 'params' | 'auth' | 'headers' | 'body' | ScriptTab | 'settings';
 type Tab = RequestPanelTab;
+
+const isScriptTab = (tab: Tab): tab is ScriptTab => tab === 'script-pre' || tab === 'script-post' || tab === 'tests';
+
+/** The editor the Scripts tab opens on: the first that has something in it. */
+export function firstScriptTab(request: ApiRequest): ScriptTab {
+  if (request.script.req.trim()) return 'script-pre';
+  if (request.script.res.trim()) return 'script-post';
+  return request.tests.trim() || request.assertions.some((a) => a.expr) ? 'tests' : 'script-pre';
+}
 
 interface Props {
   request: ApiRequest;
@@ -52,7 +65,13 @@ interface Props {
   // on — the panel is remounted (keyed by request id) when tabs are switched.
   tab: Tab;
   onTabChange: (tab: Tab) => void;
+  // What the parent folders and collection contribute, so the Authorization
+  // and Headers tabs can say what is really sent.
+  inherited?: { auth: Auth | null; headers: KeyValue[][] };
 }
+
+// Id of the one tab in the bar that stands for all three script editors.
+const SCRIPTS = 'scripts';
 
 // A count (muted number) and/or a "has content" dot shown after a tab
 // label.
@@ -66,21 +85,26 @@ function tabBadge(count: number | undefined, hasContent: boolean | undefined): R
   );
 }
 
-export function RequestPanel({ request, onChange, vars, tab, onTabChange }: Props) {
+export function RequestPanel({ request, onChange, vars, tab, onTabChange, inherited }: Props) {
   const enabledParams = request.params.filter((p) => p.enabled && p.key).length;
   const enabledHeaders = request.headers.filter((h) => h.enabled && h.key).length;
 
-  const hasScript = !!(request.script.req.trim() || request.script.res.trim());
   const enabledAsserts = request.assertions.filter((a) => a.enabled && a.expr).length;
+  const hasScript = !!(request.script.req.trim() || request.script.res.trim() || request.tests.trim() || enabledAsserts);
+  // The auth that will be used: a request set to inherit sends its parent's.
+  const auth = request.auth.type === 'inherit' ? inherited?.auth ?? null : request.auth;
+  const added = useMemo(
+    () => autoHeaders({ ...request, auth: auth ?? newAuth() }, inherited?.headers),
+    [request, auth, inherited],
+  );
 
-  // The count covers Query only: path params are visible in the URL, and
-  // Headers shows its own count next to its label.
-  const tabs: { id: Tab; label: string; badge?: ReactNode }[] = [
+  // The count covers Query only: path params are visible in the URL.
+  const tabs: { id: Tab | typeof SCRIPTS; label: string; badge?: ReactNode }[] = [
     { id: 'params', label: t('req.tab.params'), badge: tabBadge(enabledParams, false) },
+    { id: 'auth', label: t('req.tab.auth'), badge: tabBadge(undefined, !!auth && auth.type !== 'none') },
+    { id: 'headers', label: t('headers'), badge: tabBadge(enabledHeaders, false) },
     { id: 'body', label: t('req.tab.body'), badge: tabBadge(undefined, request.body.mode !== 'none') },
-    { id: 'auth', label: t('req.tab.auth'), badge: tabBadge(undefined, request.auth.type !== 'none') },
-    { id: 'script', label: t('req.tab.script'), badge: tabBadge(undefined, hasScript) },
-    { id: 'tests', label: t('req.tab.tests'), badge: tabBadge(enabledAsserts, !!request.tests.trim()) },
+    { id: SCRIPTS, label: t('req.tab.script'), badge: tabBadge(undefined, hasScript) },
     { id: 'settings', label: t('req.tab.settings'), badge: tabBadge(undefined, request.settings.verifyTls === false || transportOf(request.settings) !== 'standard') },
   ];
 
@@ -94,55 +118,34 @@ export function RequestPanel({ request, onChange, vars, tab, onTabChange }: Prop
           which uses the same tint for the same reason. */}
       <Tabs
         tabs={tabs}
-        active={tab}
-        onSelect={(id) => onTabChange(id as Tab)}
+        active={isScriptTab(tab) ? SCRIPTS : tab}
+        onSelect={(id) => onTabChange(id === SCRIPTS ? firstScriptTab(request) : id as Tab)}
         className="bg-bg-2/10"
-        right={tab === 'body' ? (
-          <div className="flex items-center gap-2">
-            {request.body.mode === 'json' && (
-              <button
-                type="button"
-                onClick={() => onChange({ body: { ...request.body, raw: prettyBody(request.body.raw, 'application/json') } })}
-                disabled={!request.body.raw.trim()}
-                className="flex items-center gap-1 py-2 text-xs font-medium text-fg-mute transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-40"
-                title={t('req.formatJson')}
-                aria-label={t('req.formatJson')}
-              >
-                <Wand2 className="h-3.5 w-3.5" /> Format
-              </button>
-            )}
-            <BodyModeDropdown body={request.body} onChange={onChange} />
-          </div>
-        ) : undefined}
       />
-
-      {(tab === 'script' || tab === 'tests') && <McpScriptingHint />}
 
       {/* tab body */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {/* Query, Path and Headers share one tab, each as a small label plus
-            a table. No section-level max width: the table's own column caps
+        {/* No section-level max width: the table's own column caps
             (KeyValueEditor `gridCols`) handle wide panes. */}
         {tab === 'params' && (
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
             <div className="space-y-2">
-              <SectionLabel>{t('req.query')}</SectionLabel>
               {/* Editing params rewrites the URL's query string (kept in sync). */}
-              <KeyValueEditor rows={request.params} onChange={(params) => onChange({ params, url: urlWithParams(request.url, params) })} vars={vars} duplicateKeyHint="params" />
-              <AuthQueryParamRow request={request} />
+              <KeyValueEditor title={t('req.query')} rows={request.params} onChange={(params) => onChange({ params, url: urlWithParams(request.url, params) })} vars={vars} duplicateKeyHint="params" />
+              <AuthQueryParamRow request={auth ? { ...request, auth } : request} />
             </div>
             <PathParamsEditor request={request} onChange={onChange} vars={vars} />
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <SectionLabel>{t('headers')}</SectionLabel>
-                {enabledHeaders > 0 && <Badge tone="neutral" pill>{enabledHeaders}</Badge>}
-              </div>
-              <KeyValueEditor rows={request.headers} onChange={(headers) => onChange({ headers })} keyPlaceholder="Header" vars={vars} duplicateKeyHint="headers" />
-            </div>
+          </div>
+        )}
+        {tab === 'headers' && (
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+            <KeyValueEditor title={t('headers')} rows={request.headers} onChange={(headers) => onChange({ headers })} vars={vars} duplicateKeyHint="headers" />
+            <AutoHeaderList headers={added} />
           </div>
         )}
         {tab === 'body' && (
           <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+            <BodyTypeBar body={request.body} onChange={onChange} />
             {(request.method === 'GET' || request.method === 'HEAD') && request.body.mode !== 'none' && (
               // Not sent: fetch rejects a GET/HEAD body. Say so rather than
               // let the editor suggest it goes out.
@@ -153,11 +156,12 @@ export function RequestPanel({ request, onChange, vars, tab, onTabChange }: Prop
             <BodyEditor request={request} onChange={onChange} vars={vars} />
           </div>
         )}
-        {tab === 'auth' && <div className="min-h-0 flex-1 overflow-y-auto p-3"><AuthEditor auth={request.auth} onChange={(auth) => onChange({ auth })} vars={vars} /></div>}
-        {tab === 'script' && <ScriptEditor request={request} onChange={onChange} />}
+        {tab === 'auth' && <div className="min-h-0 flex-1 overflow-y-auto p-3"><AuthEditor auth={request.auth} onChange={(next) => onChange({ auth: next })} vars={vars} inheritedAuth={inherited?.auth ?? null} /></div>}
+        {isScriptTab(tab) && <ScriptTabs request={request} value={tab} onValueChange={onTabChange} />}
+        {(tab === 'script-pre' || tab === 'script-post') && <ScriptEditor request={request} phase={tab === 'script-pre' ? 'req' : 'res'} onChange={onChange} />}
         {tab === 'settings' && <div className="min-h-0 flex-1 overflow-y-auto p-3"><SettingsEditor request={request} onChange={onChange} /></div>}
         {tab === 'tests' && (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 pt-2">
             <div className="shrink-0 space-y-1.5">
               <Label className="text-xs">{t('req.assertions')}</Label>
               <AssertEditor request={request} onChange={onChange} />
@@ -168,18 +172,19 @@ export function RequestPanel({ request, onChange, vars, tab, onTabChange }: Prop
                 <SnippetMenu snippets={POST_RESPONSE_SNIPPETS} onInsert={(s) => onChange({ tests: appendSnippet(request.tests, s) })} />
               </div>
               <p className="text-[11px] text-fg-mute">
-                {t('req.testHintA')} <code className="rounded bg-bg-2 px-1">test()</code> {t('req.and')} <code className="rounded bg-bg-2 px-1">expect()</code> {t('req.with')} <code className="rounded bg-bg-2 px-1">res</code>, <code className="rounded bg-bg-2 px-1">dt</code>.
+                {t('req.testHintA')} <code className="rounded bg-bg-2 px-1">pm.test()</code> {t('req.and')} <code className="rounded bg-bg-2 px-1">pm.expect()</code>, {t('req.orOwn')} <code className="rounded bg-bg-2 px-1">test()</code>, <code className="rounded bg-bg-2 px-1">res</code>, <code className="rounded bg-bg-2 px-1">dt</code>.
               </p>
               <JavaScriptEditor
                 value={request.tests}
                 onChange={(tests) => onChange({ tests })}
-                placeholder={'test("status is 200", function () {\n  expect(res.getStatus()).to.equal(200);\n});'}
+                placeholder={'pm.test("Status code is 200", function () {\n  pm.response.to.have.status(200);\n});'}
                 extraExtensions={scriptApiExtensions}
               />
               {scriptCallsNetwork(request.tests) && <NetworkCallNotice />}
             </div>
           </div>
         )}
+        {isScriptTab(tab) && <McpScriptingHint />}
       </div>
     </div>
   );
@@ -205,7 +210,7 @@ function NetworkCallNotice() {
 // can run the real request, not just draft text.
 function McpScriptingHint() {
   return (
-    <p className="flex shrink-0 items-center gap-1.5 px-3 pt-2 text-[11px] text-fg-mute">
+    <p className="flex shrink-0 items-center gap-1.5 px-3 pb-2 text-[11px] text-fg-mute">
       <Sparkles className="h-3 w-3 shrink-0" />
       {t('req.mcpHint')}{' '}
       <strong className="font-medium text-fg">{t('req.mcpPath')}</strong>
@@ -214,13 +219,38 @@ function McpScriptingHint() {
 }
 
 
-type ScriptPhase = 'req' | 'res';
+// Which of the three editors is showing. A dot marks the ones with content, so
+// an imported collection's test script is not missed behind Pre-request.
+function ScriptTabs({ request, value, onValueChange }: {
+  request: ApiRequest; value: ScriptTab; onValueChange: (tab: ScriptTab) => void;
+}) {
+  const option = (id: ScriptTab, label: string, filled: boolean) => ({
+    value: id,
+    label: <>{label}{filled && <span className="h-1.5 w-1.5 rounded-full bg-ok" title={t('req.hasContent')} />}</>,
+  });
+  return (
+    <div className="shrink-0 px-3 pt-3">
+      <Segmented
+        value={value}
+        onValueChange={onValueChange}
+        size="sm"
+        aria-label={t('req.scriptPhase')}
+        options={[
+          option('script-pre', t('req.preRequest'), !!request.script.req.trim()),
+          option('script-post', t('req.postResponse'), !!request.script.res.trim()),
+          option('tests', t('req.tab.tests'), !!request.tests.trim() || request.assertions.some((a) => a.enabled && a.expr)),
+        ]}
+      />
+    </div>
+  );
+}
 
-// Pre-request and post-response scripts share one full-height editor,
-// switched with a Segmented control, instead of stacking both.
-function ScriptEditor({ request, onChange }: { request: ApiRequest; onChange: (p: Partial<ApiRequest>) => void }) {
+// The request's own pre-request or post-response script, one at a time and
+// full height.
+function ScriptEditor({ request, phase, onChange }: {
+  request: ApiRequest; phase: 'req' | 'res'; onChange: (p: Partial<ApiRequest>) => void;
+}) {
   const { script } = request;
-  const [phase, setPhase] = useState<ScriptPhase>('req');
   const isReq = phase === 'req';
 
   const phaseScript = isReq ? script.req : script.res;
@@ -228,33 +258,22 @@ function ScriptEditor({ request, onChange }: { request: ApiRequest; onChange: (p
     onChange({ script: isReq ? { ...script, req: v } : { ...script, res: v } });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
-      <div className="flex items-center justify-between gap-2">
-        <Segmented
-          value={phase}
-          onValueChange={setPhase}
-          size="sm"
-          aria-label={t('req.scriptPhase')}
-          options={[
-            { value: 'req', label: t('req.preRequest') },
-            { value: 'res', label: t('req.postResponse') },
-          ]}
-        />
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3 pt-2">
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-[11px] text-fg-mute">
+          {t(isReq ? 'req.preHintA' : 'req.postHintA')} <code className="rounded bg-bg-2 px-1">pm</code>, {t('req.orOwn')}{' '}
+          <code className="rounded bg-bg-2 px-1">{isReq ? 'req' : 'res'}</code>, <code className="rounded bg-bg-2 px-1">dt</code>.
+        </p>
         <SnippetMenu
           snippets={isReq ? PRE_REQUEST_SNIPPETS : POST_RESPONSE_SNIPPETS}
           onInsert={(s) => onChange({ script: isReq ? { ...script, req: appendSnippet(script.req, s) } : { ...script, res: appendSnippet(script.res, s) } })}
         />
       </div>
-      <p className="text-[11px] text-fg-mute">
-        {isReq
-          ? <>{t('req.preHintA')} <code className="rounded bg-bg-2 px-1">req</code>{t('req.hintSet')} <code className="rounded bg-bg-2 px-1">dt</code> {t('req.hintVars')}</>
-          : <>{t('req.postHintA')} <code className="rounded bg-bg-2 px-1">res</code>{t('req.hintSet')} <code className="rounded bg-bg-2 px-1">dt</code> {t('req.hintVars')}</>}
-      </p>
       <JavaScriptEditor
         key={phase}
         value={phaseScript}
         onChange={setPhaseScript}
-        placeholder={isReq ? "req.setHeader('X-Trace', 'abc');\ndt.setEnvVar('ts', Date.now());" : "dt.setEnvVar('token', res.getBody().token);"}
+        placeholder={isReq ? "pm.environment.set('timestamp', Date.now());" : "pm.environment.set('token', pm.response.json().token);"}
         extraExtensions={scriptApiExtensions}
       />
       {scriptCallsNetwork(phaseScript) && <NetworkCallNotice />}
@@ -413,6 +432,45 @@ function AuthQueryParamRow({ request }: { request: ApiRequest }) {
   );
 }
 
+// ─── automatic headers ──────────────────────────────────────────────────────────
+
+const autoHeaderNote = (h: AutoHeader): string => ({
+  auth: t('req.auto.auth'), body: t('req.auto.body'), parent: t('req.auto.parent'), default: t('req.auto.default'),
+} satisfies Record<AutoHeader['from'], string>)[h.from];
+
+// Postman's "hidden" headers: what Send adds without a row in the table. Closed
+// until asked for, and read-only; adding a row with the same key replaces one.
+function AutoHeaderList({ headers }: { headers: AutoHeader[] }) {
+  const [open, setOpen] = useState(false);
+  if (headers.length === 0) return null;
+  return (
+    <div className="space-y-1.5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1.5 text-[11px] text-fg-mute transition-colors hover:text-fg"
+      >
+        {open ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        {t(open ? 'req.auto.hide' : headers.length === 1 ? 'req.auto.showOne' : 'req.auto.show', { n: headers.length })}
+      </button>
+      {open && (
+        <div className="overflow-hidden rounded-sm border border-line text-xs">
+          {headers.map((h) => (
+            <div key={h.key} className="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-center gap-3 border-b px-3 py-1.5 last:border-b-0">
+              <span className="truncate" title={h.key}>{h.key}</span>
+              <span className="truncate font-mono text-fg-mute" title={h.value || undefined}>
+                {h.value || <span className="font-sans italic">{t('req.auto.atSend')}</span>}
+              </span>
+              <span className="text-[11px] text-fg-mute">{autoHeaderNote(h)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── path params ──────────────────────────────────────────────────────────────
 
 function PathParamsEditor({ request, onChange, vars }: { request: ApiRequest; onChange: (p: Partial<ApiRequest>) => void; vars: VarMap }) {
@@ -469,7 +527,7 @@ function PathParamsEditor({ request, onChange, vars }: { request: ApiRequest; on
       <div className="overflow-hidden rounded-md border text-xs">
         <div className={cn('grid border-b bg-bg-2/40 text-[11px] font-semibold uppercase tracking-wide text-fg-mute', gridCols)}>
           <div />
-          <div className="border-r px-3 py-1.5">{t('name')}</div>
+          <div className="border-r px-3 py-1.5">{t('key')}</div>
           <div className="border-r px-3 py-1.5">{t('value')}</div>
           {showResolved && <div className="border-r px-3 py-1.5">{t('req.resolved')}</div>}
           <div />
@@ -653,59 +711,103 @@ function NumberField({ value, onChange, label, clearable }: {
 
 // ─── body ───────────────────────────────────────────────────────────────────
 
-// A function, not a constant: reads the locale at render (see apiclient/i18n.ts).
-const bodyLabel = (mode: BodyMode): string => ({
-  none: t('req.noBody'),
-  json: 'JSON', xml: 'XML', text: 'TEXT', sparql: 'SPARQL',
-  graphql: 'GraphQL',
-  multipart: t('req.multipartForm'), urlencoded: t('req.formUrlEncoded'),
-  file: t('req.fileBinary'),
-} satisfies Record<BodyMode, string>)[mode];
-
 const RAW_PLACEHOLDER: Partial<Record<BodyMode, string>> = {
   json: '{\n  "key": "value"\n}',
   xml: '<root>\n  <key>value</key>\n</root>',
   sparql: 'SELECT * WHERE { ?s ?p ?o } LIMIT 10',
 };
 
-const BODY_GROUPS: { label: string; items: { id: BodyMode; icon: LucideIcon }[] }[] = [
-  { label: 'Form', items: [{ id: 'multipart', icon: FormInput }, { id: 'urlencoded', icon: FormInput }] },
-  { label: 'Raw', items: [{ id: 'json', icon: Braces }, { id: 'xml', icon: Code2 }, { id: 'text', icon: FileText }, { id: 'sparql', icon: Database }] },
-  { label: 'GraphQL', items: [{ id: 'graphql', icon: Hexagon }] },
-  { label: 'Other', items: [{ id: 'file', icon: File }, { id: 'none', icon: X }] },
+type RawMode = Extract<BodyMode, 'json' | 'xml' | 'text' | 'sparql'>;
+const RAW_LANGUAGES: { id: RawMode; label: string }[] = [
+  { id: 'text', label: 'Text' }, { id: 'json', label: 'JSON' }, { id: 'xml', label: 'XML' }, { id: 'sparql', label: 'SPARQL' },
+];
+const isRaw = (mode: BodyMode): mode is RawMode => RAW_LANGUAGES.some((l) => l.id === mode);
+
+// Postman's names for the body types, in its order. They are what these
+// formats are called everywhere, so they are not translated.
+type BodyType = Exclude<BodyMode, RawMode> | 'raw';
+const BODY_TYPES: { id: BodyType; label: string }[] = [
+  { id: 'none', label: 'none' },
+  { id: 'multipart', label: 'form-data' },
+  { id: 'urlencoded', label: 'x-www-form-urlencoded' },
+  { id: 'raw', label: 'raw' },
+  { id: 'file', label: 'binary' },
+  { id: 'graphql', label: 'GraphQL' },
 ];
 
-// The grouped body-type selector that sits at the right of the request tab bar.
-function BodyModeDropdown({ body, onChange }: { body: ApiRequest['body']; onChange: (p: Partial<ApiRequest>) => void }) {
+// The body-type row on top of the Body tab, with the raw language and Beautify
+// beside it. Content of the other types is kept when switching, so trying one
+// and coming back loses nothing.
+function BodyTypeBar({ body, onChange }: { body: ApiRequest['body']; onChange: (p: Partial<ApiRequest>) => void }) {
+  // The language to return to when `raw` is picked again.
+  const lastRaw = useRef<RawMode>('json');
+  if (isRaw(body.mode)) lastRaw.current = body.mode;
+  const active: BodyType = isRaw(body.mode) ? 'raw' : body.mode;
+  const setMode = (mode: BodyMode) => onChange({ body: { ...body, mode } });
+  const refs = useRef<Partial<Record<BodyType, HTMLButtonElement | null>>>({});
+  const pick = (type: BodyType) => setMode(type === 'raw' ? lastRaw.current : type);
+
+  // The radio-group keyboard model: one tab stop, arrows move the choice.
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = BODY_TYPES.findIndex((o) => o.id === active);
+    const next = BODY_TYPES[(i + step + BODY_TYPES.length) % BODY_TYPES.length].id;
+    pick(next);
+    refs.current[next]?.focus();
+  };
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center gap-1.5 py-2 text-xs font-medium text-acc-ink transition-colors hover:text-acc">
-        {bodyLabel(body.mode)} <ChevronDown className="h-3.5 w-3.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 p-1.5">
-        {BODY_GROUPS.map((group) => (
-          <div key={group.label} className="py-1">
-            <DropdownMenuLabel>{t(`req.group.${group.label}` as 'req.group.Raw')}</DropdownMenuLabel>
-            {group.items.map(({ id, icon: Icon }) => {
-              const active = body.mode === id;
-              return (
-                <DropdownMenuItem
-                  key={id}
-                  onClick={() => onChange({ body: { ...body, mode: id } })}
-                  className={cn(active && 'bg-acc-tint text-acc-ink')}
-                  icon={<Icon className="h-3.5 w-3.5 shrink-0" />}
-                >
-                  <span className="flex w-full items-center justify-between gap-2">
-                    {bodyLabel(id)}
-                    {active && <Check className="h-3.5 w-3.5 text-acc-ink" />}
-                  </span>
-                </DropdownMenuItem>
-              );
-            })}
-          </div>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex min-h-ctl shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5">
+      <div role="radiogroup" aria-label={t('req.bodyType')} className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {BODY_TYPES.map(({ id, label }) => {
+          const on = id === active;
+          return (
+            <button
+              key={id}
+              ref={(el) => { refs.current[id] = el; }}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              onClick={() => pick(id)}
+              onKeyDown={onKeyDown}
+              className={cn(
+                'flex items-center gap-1.5 rounded-sm text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
+                on ? 'font-medium text-fg' : 'text-fg-mute hover:text-fg',
+              )}
+            >
+              <span className={cn('grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border', on ? 'border-acc' : 'border-line-strong')}>
+                {on && <span className="h-1.5 w-1.5 rounded-full bg-acc" />}
+              </span>
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      {isRaw(body.mode) && (
+        <Select value={body.mode} onValueChange={(v) => setMode(v as RawMode)}>
+          <SelectTrigger aria-label={t('req.rawLanguage')} className="h-ctl w-auto gap-1.5 border-0 bg-transparent px-1.5 text-xs font-medium text-acc-ink shadow-none">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {RAW_LANGUAGES.map((l) => <SelectItem key={l.id} value={l.id}>{l.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      )}
+      {body.mode === 'json' && (
+        <button
+          type="button"
+          onClick={() => onChange({ body: { ...body, raw: prettyBody(body.raw, 'application/json') } })}
+          disabled={!body.raw.trim()}
+          className="ml-auto text-xs font-medium text-fg-mute transition-colors hover:text-fg disabled:pointer-events-none disabled:opacity-40"
+          title={`${t('req.formatJson')} (${isMac ? '⌘⌥B' : 'Ctrl+Alt+B'})`}
+        >
+          {t('req.beautify')}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -715,10 +817,8 @@ function BodyEditor({ request, onChange, vars }: { request: ApiRequest; onChange
 
   if (body.mode === 'none') {
     // A GET with no body is a perfectly finished state, so this is a neutral
-    // empty state, not a warning — but when a body IS wanted, pointing at a
-    // menu in the tab bar cost a hunt plus two clicks. The two types that
-    // cover almost every case get a button right here; the rest stay in the
-    // menu, named so the pointer knows where to go.
+    // empty state, not a warning. The two types that cover almost every case
+    // also get a button here.
     return (
       <EmptyState
         icon={FileQuestion}
@@ -740,7 +840,7 @@ function BodyEditor({ request, onChange, vars }: { request: ApiRequest; onChange
   if (body.mode === 'urlencoded') {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <KeyValueEditor rows={body.form} onChange={(form) => setBody({ form })} keyPlaceholder="Key" valueLabel="Value" vars={vars} />
+        <KeyValueEditor rows={body.form} onChange={(form) => setBody({ form })} vars={vars} />
       </div>
     );
   }
@@ -753,11 +853,11 @@ function BodyEditor({ request, onChange, vars }: { request: ApiRequest; onChange
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex min-h-0 flex-[2] flex-col gap-1.5">
-          <SectionLabel>{t('req.query')}</SectionLabel>
+          <SectionLabel>{t('req.gqlQuery')}</SectionLabel>
           <TextEditor value={g.query} onChange={(query) => setG({ query })} placeholder={'query {\n  field\n}'} vars={vars} />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-          <SectionLabel>{t('req.variables')}</SectionLabel>
+          <SectionLabel>{t('req.gqlVariables')}</SectionLabel>
           <JsonEditor value={g.variables} onChange={(variables) => setG({ variables })} placeholder={'{\n  "id": 1\n}'} vars={vars} />
         </div>
       </div>
