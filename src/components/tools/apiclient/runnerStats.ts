@@ -26,7 +26,14 @@ export interface RunRecord {
   sizeBytes: number;
   ttfbMs?: number;
   downloadMs?: number;
+  /** Wall-clock ms when the request finished (scripts and tests included). */
   at: number;
+  /**
+   * Wall-clock ms when the Runner began this request, before its scripts and
+   * the HTTP call. `ms` is only the network time, so `at - ms` would start the
+   * block late by however long the scripts took. Missing on older records.
+   */
+  startedAt?: number;
   passed: number;
   total: number;
   error?: string | null;
@@ -38,6 +45,9 @@ export interface RunRecord {
   // Set when a script steered the run from this request.
   jump?: JumpRequest;
 }
+
+/** When a record's work began on the wall clock; falls back to `at - ms` for older records. */
+export const recordStart = (r: RunRecord) => r.startedAt ?? r.at - r.ms;
 
 // A run counts as passed only when it got a 2xx/3xx response, raised no
 // transport or script error, and every assertion it ran passed.
