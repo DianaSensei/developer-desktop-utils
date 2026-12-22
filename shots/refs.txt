@@ -1,3 +1,4 @@
 before main
 pr1 feat/api-client-postman-import
 pr2 feat/api-client-postman-request-panel
+pr3 feat/api-client-postman-sidebar

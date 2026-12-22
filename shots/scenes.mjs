@@ -17,11 +17,14 @@ const postman = {
 };
 const importPostman = async (page) => {
   const chooser = page.waitForEvent('filechooser', { timeout: 8000 }); chooser.catch(() => {});
-  const direct = page.getByRole('button', { name: /^Import/ }).first();
-  if (await direct.count() && await direct.isVisible()) await direct.click();
-  else await page.locator('div:has(> div:text-is("Collections")) button[aria-label="More"]').first().click();
-  const item = page.getByRole('menuitem', { name: /import collection|collection or|file/i }).first();
-  await item.click({ timeout: 2000 }).catch(() => {});
+  const direct = page.getByRole('button', { name: 'Import', exact: true });
+  if (await direct.count()) {
+    await direct.first().click();
+    await page.getByRole('button', { name: /Choose file/ }).click();
+  } else {
+    await page.locator('div:has(> div:text-is("Collections")) button[aria-label="More"]').first().click();
+    await page.getByRole('menuitem', { name: /import collection/i }).first().click();
+  }
   await (await chooser).setFiles({ name: 'photo-api.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(postman)) });
   await page.getByText('Upload photo').first().click();
 };
@@ -35,6 +38,14 @@ export const scenes = [
   { name: '06-tests', run: async (p) => { await send(p); await p.getByText(/^(Test Results|Tests)/).last().click(); } },
   { name: '07-collection-menu', run: async (p) => { await p.locator('[data-tree-row]', { hasText: 'Shop API' }).first().click({ button: 'right' }); } },
   { name: '10-import', run: async (p) => { await importPostman(p); await tab(p, ['Body']); } },
+  { name: '11-import-dialog', only: 'pr3', run: async (p) => { await p.getByRole('button', { name: 'Import', exact: true }).first().click(); await p.getByText('Choose file').waitFor(); } },
+  { name: '12-new-menu', only: 'pr3', run: async (p) => { await p.getByTitle('Create new').click(); } },
+  { name: '13-collection-settings', only: 'pr3', run: async (p) => {
+    await p.locator('[data-tree-row]', { hasText: 'Shop API' }).first().click({ button: 'right' });
+    await p.getByText('Settings…').click();
+    await p.getByRole('dialog').getByRole('button', { name: /^Variables/ }).click();
+  } },
+  { name: '14-old-import-menu', only: 'before', run: async (p) => { await p.locator('div:has(> div:text-is("Collections")) button[aria-label="More"]').first().click(); } },
   { name: '08-dark', theme: 'dark', run: send },
   { name: '09-narrow', width: 900, height: 700, run: send },
 ];
