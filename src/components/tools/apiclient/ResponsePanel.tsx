@@ -287,8 +287,9 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
     ];
     return (
       <Centered>
-        <Send className="h-20 w-20 -rotate-12 stroke-[1] text-fg-mute/15" />
-        <div className="mt-6 grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-xs text-fg-mute">
+        {/* Small enough for the stacked layout, where this pane is short. */}
+        <Send className="h-10 w-10 shrink-0 -rotate-12 stroke-[1] text-fg-mute/15" />
+        <div className="mt-2 grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-1 text-xs text-fg-mute">
           {shortcuts.map(({ label, key, mod }) => (
             <Fragment key={label}>
               <span className="text-right">{label}</span>
@@ -680,7 +681,7 @@ function suggestedFileName(r: ApiResponse): string {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-2 motion-safe:animate-fade-in-up">{children}</div>;
+  return <div className="flex flex-1 min-h-0 flex-col items-center justify-center-safe gap-2 overflow-y-auto py-2 motion-safe:animate-fade-in-up">{children}</div>;
 }
 
 // The … menu holding the save / clear actions, so the status readout stays

@@ -226,7 +226,7 @@ function ScriptTabs({ request, value, onValueChange }: {
 }) {
   const option = (id: ScriptTab, label: string, filled: boolean) => ({
     value: id,
-    label: <>{label}{filled && <span className="h-1.5 w-1.5 rounded-full bg-ok" title={t('req.hasContent')} />}</>,
+    label: <>{label}{filled && <span className={cn('h-1.5 w-1.5 rounded-full', id === value ? 'bg-current' : 'bg-ok')} title={t('req.hasContent')} />}</>,
   });
   return (
     <div className="shrink-0 px-3 pt-3">
