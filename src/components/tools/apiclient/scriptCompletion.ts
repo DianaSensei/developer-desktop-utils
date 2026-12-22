@@ -27,7 +27,7 @@ const noop = () => {};
 // noise (hasOwnProperty, toString, …) alongside the real API members.
 const ns = <T extends object>(shape: T): T => Object.assign(Object.create(null), shape);
 
-const varBag = () => ns({ get: noop, set: noop, has: noop, unset: noop });
+const varBag = () => ns({ get: noop, set: noop, has: noop, unset: noop, clear: noop, toObject: noop });
 
 const reqShape = ns({
   url: '', method: '',
@@ -48,6 +48,8 @@ const resShape = ns({
 const dtShape = ns({
   getCollectionVar: noop, setCollectionVar: noop, hasCollectionVar: noop, deleteCollectionVar: noop,
   getEnvVar: noop, setEnvVar: noop, hasEnvVar: noop, deleteEnvVar: noop, getEnvName: noop,
+  getCollectionVars: noop, getEnvVars: noop,
+  getVar: noop, setVar: noop, hasVar: noop, deleteVar: noop,
   getIterationData: noop, interpolate: noop, getVars: noop,
   setNextRequest: noop, sleep: noop,
 });
@@ -61,10 +63,17 @@ const pmShape = ns({
   test: noop, expect: noop,
   info: ns({ requestName: '', requestId: '' }),
   environment: ns({ ...varBag(), name: '', replaceIn: noop }),
+  variables: ns({ get: noop, set: noop, has: noop, unset: noop, toObject: noop, replaceIn: noop }),
   collectionVariables: varBag(),
   globals: varBag(),
   iterationData: ns({ get: noop }),
-  request: reqShape,
+  request: ns({
+    ...reqShape,
+    headers: ns({ add: noop, upsert: noop, get: noop, has: noop, remove: noop, toObject: noop }),
+    body: ns({ raw: '', update: noop, toString: noop }),
+  }),
+  sendRequest: noop,
+  visualizer: ns({ set: noop }),
   execution: ns({ setNextRequest: noop }),
   response: ns({
     code: 0, status: '', responseTime: 0, responseSize: 0,

@@ -30,6 +30,12 @@ export interface ExecResult {
   collectionEnvChanged: boolean;
   globalEnvVars: VarMap;       // updated Global environment vars (to persist)
   globalEnvChanged: boolean;
+  // Names a script removed (pm.environment.unset, dt.deleteEnvVar, …). Listed
+  // rather than inferred from the maps above, so a variable the user added
+  // while the request was in flight is not mistaken for a removed one.
+  collectionVarsRemoved?: string[];
+  collectionEnvRemoved?: string[];
+  globalEnvRemoved?: string[];
   // Flow control from setNextRequest: a request name to jump to, null to end
   // the iteration, or undefined when no script asked for anything. Only the
   // Runner acts on it — a single Send has no sequence to steer.
@@ -78,7 +84,7 @@ export interface PreparedRequest {
 }
 
 // Combined substitution map. Precedence: vault < collection var < global env
-// < collection env < data-file row — a Collection Variable is a shared
+// < collection env < data-file row < request-local (pm.variables.set) — a Collection Variable is a shared
 // default either environment can still override, the Collection
 // environment (scoped, specific) wins over the Global one (cross-collection,
 // general) on a name collision, and a data file overrides both — matching
@@ -86,7 +92,7 @@ export interface PreparedRequest {
 // (`vault.<key>`) and merged only here — they never enter the script-visible
 // stores, so scripts can't read or persist them.
 const mergeVars = (vault: VarMap, stores: PhaseStores, dataVars: VarMap): VarMap => (
-  { ...vault, ...stores.collectionVar, ...stores.globalEnv, ...stores.collectionEnv, ...dataVars }
+  { ...vault, ...stores.collectionVar, ...stores.globalEnv, ...stores.collectionEnv, ...dataVars, ...stores.local }
 );
 
 // Most requests have no scripts, vars, or assertions at all. Skipping the
@@ -185,6 +191,7 @@ export async function executeRequest(
   const collectionVarBefore = JSON.stringify(collectionVarsIn);
   const collectionEnvBefore = JSON.stringify(envToMap(collectionEnv));
   const globalEnvBefore = JSON.stringify(envToMap(globalEnv));
+  const removed = (before: VarMap, after: VarMap) => Object.keys(before).filter((k) => !Object.hasOwn(after, k));
 
   // 1–2. resolve auth, run the pre-request scripts. Any failure cancels the send.
   const state = await prepareRequest(
@@ -202,6 +209,9 @@ export async function executeRequest(
     collectionEnvChanged: JSON.stringify(state.stores.collectionEnv) !== collectionEnvBefore,
     globalEnvVars: state.stores.globalEnv,
     globalEnvChanged: JSON.stringify(state.stores.globalEnv) !== globalEnvBefore,
+    collectionVarsRemoved: removed(collectionVarsIn, state.stores.collectionVar),
+    collectionEnvRemoved: removed(envToMap(collectionEnv), state.stores.collectionEnv),
+    globalEnvRemoved: removed(envToMap(globalEnv), state.stores.globalEnv),
     nextRequest: state.nextRequest,
   });
 

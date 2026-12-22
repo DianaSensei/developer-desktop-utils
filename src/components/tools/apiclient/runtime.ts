@@ -20,6 +20,7 @@ import type {
   ApiRequest, ApiResponse, Assertion, LogEntry, TestResult, VarMap,
 } from './types';
 import { substituteVars } from './vars';
+import { expandDynamicVars } from './dynamicVars';
 import { requireModule } from './modules';
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as
@@ -389,6 +390,9 @@ export interface VarStores {
   collectionEnvName: string | null;
   globalEnvName: string | null;
   data?: VarMap;     // current data-file row (read-only; data-driven runs)
+  // Variables that live for this one request (dt.setVar / pm.variables.set).
+  // They win over every other source and are never persisted.
+  local?: VarMap;
   // Mutated by setNextRequest; read by the Runner after the request finishes.
   // Ignored for a single Send, where there is no sequence to steer.
   control?: RunControl;
@@ -412,12 +416,17 @@ const hasOwn = (obj: VarMap, k: string): boolean => Object.prototype.hasOwnPrope
 export function makeDt(stores: VarStores) {
   // Same precedence as the {{substitution}} map in engine.ts (vault aside,
   // which never enters these stores — see engine.ts):
-  // collectionVar < globalEnv < collectionEnv < data.
+  // collectionVar < globalEnv < collectionEnv < data < local.
+  const local = (stores.local ??= {});
   const allVars = (): VarMap => ({
-    ...stores.collectionVar, ...stores.globalEnv, ...stores.collectionEnv, ...(stores.data ?? {}),
+    ...stores.collectionVar, ...stores.globalEnv, ...stores.collectionEnv, ...(stores.data ?? {}), ...local,
   });
   const envStore = (scope?: EnvScope) => (scope === 'global' ? stores.globalEnv : stores.collectionEnv);
   return {
+    getCollectionVars: (): VarMap => ({ ...stores.collectionVar }),
+    getEnvVars: (scope?: EnvScope): VarMap => (
+      scope ? { ...envStore(scope) } : { ...stores.globalEnv, ...stores.collectionEnv }
+    ),
     getCollectionVar: (k: string) => (hasOwn(stores.collectionVar, k) ? stores.collectionVar[k] : undefined),
     setCollectionVar: (k: string, v: unknown) => { if (isSafeKey(k)) stores.collectionVar[k] = v == null ? '' : String(v); },
     hasCollectionVar: (k: string) => hasOwn(stores.collectionVar, k),
@@ -436,10 +445,16 @@ export function makeDt(stores: VarStores) {
     deleteEnvVar: (k: string, scope: EnvScope = 'collection') => { delete envStore(scope)[k]; },
     getEnvName: (scope?: EnvScope) =>
       (scope === 'global' ? stores.globalEnvName : scope === 'collection' ? stores.collectionEnvName : (stores.collectionEnvName ?? stores.globalEnvName)),
+    // Request-local variables: available to {{name}} and to this request's
+    // later scripts, then gone.
+    getVar: (k: string) => (hasOwn(local, k) ? local[k] : undefined),
+    setVar: (k: string, v: unknown) => { if (isSafeKey(k)) local[k] = v == null ? '' : String(v); },
+    hasVar: (k: string) => hasOwn(local, k),
+    deleteVar: (k: string) => { delete local[k]; },
     // Postman parity: dt.getIterationData('x') reads the current data row.
     getIterationData: (k: string) => (stores.data && hasOwn(stores.data, k) ? stores.data[k] : undefined),
     // Expand {{tokens}} in a string exactly as the send pipeline would.
-    interpolate: (text: string) => substituteVars(String(text ?? ''), allVars()),
+    interpolate: (text: string) => expandDynamicVars(substituteVars(String(text ?? ''), allVars())),
     getVars: () => allVars(),
     // Runner flow control: jump to another request by name, or pass null to end
     // the iteration. Takes effect once the current request's scripts finish.
@@ -484,21 +499,98 @@ function safeStringify(v: unknown): string {
 
 // ─── pm.* (Postman) compatibility shim ──────────────────────────────────────
 
+interface PmVarBag {
+  get: (k: string) => unknown;
+  set: (k: string, v: unknown) => void;
+  unset: (k: string) => void;
+}
+
 interface PmDeps {
   dt?: ReturnType<typeof makeDt>;
   req?: ReturnType<typeof makeReq>;
   res?: ReturnType<typeof makeRes>;
   expect: ReturnType<typeof makeExpect>;
   test: (name: string, fn: () => unknown) => Promise<void>;
+  // Tells the user (in the Console tab) that a call had no effect here.
+  warn?: (text: string) => void;
+}
+
+// `pm.request.headers`: Postman's HeaderList over the draft's own headers.
+function pmHeaders(req: ReturnType<typeof makeReq>) {
+  // Postman takes {key, value}, a "Name: value" string, or (name, value).
+  const parse = (h: unknown, value?: unknown): [string, string] => {
+    if (typeof h === 'object' && h !== null) {
+      const o = h as { key?: unknown; value?: unknown };
+      return [String(o.key ?? ''), String(o.value ?? '')];
+    }
+    const text = String(h ?? '');
+    const colon = text.indexOf(':');
+    if (value !== undefined || colon === -1) return [text, String(value ?? '')];
+    return [text.slice(0, colon).trim(), text.slice(colon + 1).trim()];
+  };
+  const put = (h: unknown, value?: unknown) => {
+    const [k, v] = parse(h, value);
+    if (k) req.setHeader(k, v);
+  };
+  return {
+    add: put,
+    upsert: put,
+    get: (name: string) => req.getHeader(name),
+    has: (name: string) => req.getHeader(name) !== undefined,
+    remove: (name: string) => req.deleteHeader(name),
+    toObject: () => ({ ...req.getHeaders() }),
+  };
+}
+
+// `pm.request`: our own `req` methods plus the Postman members scripts use.
+function pmRequest(req: ReturnType<typeof makeReq>) {
+  const body = {
+    get raw() {
+      const b = req.getBody();
+      return typeof b === 'string' ? b : JSON.stringify(b);
+    },
+    update: (next: unknown) => {
+      const raw = typeof next === 'object' && next !== null && 'raw' in next ? (next as { raw: unknown }).raw : next;
+      // JSON text goes back in as JSON, so the body keeps its Content-Type.
+      let value: unknown = raw;
+      if (typeof raw === 'string') { try { value = JSON.parse(raw); } catch { value = raw; } }
+      req.setBody(typeof value === 'object' && value !== null ? value : raw);
+    },
+    toString() { return this.raw; },
+  };
+  return Object.defineProperties({}, {
+    ...Object.getOwnPropertyDescriptors(req),
+    headers: { value: pmHeaders(req), enumerable: true },
+    body: { value: body, enumerable: true },
+  }) as ReturnType<typeof makeReq> & { headers: ReturnType<typeof pmHeaders>; body: typeof body };
 }
 
 // Maps Postman's `pm` API onto our dt/req/res primitives.
-export function makePm({ dt, req, res, expect, test }: PmDeps) {
-  const varBag = (get: (k: string) => unknown, set: (k: string, v: unknown) => void) => ({
-    get, set,
+export function makePm({ dt, req, res, expect, test, warn = () => {} }: PmDeps) {
+  const varBag = (
+    get: (k: string) => unknown,
+    set: (k: string, v: unknown) => void,
+    unset: (k: string) => void,
+    all: () => VarMap,
+  ) => ({
+    get, set, unset,
     has: (k: string) => get(k) !== undefined,
-    unset: (k: string) => set(k, ''),
+    clear: () => { for (const k of Object.keys(all())) unset(k); },
+    toObject: () => all(),
   });
+  // Postman has one active environment. Here it may be the Collection one or
+  // the Global one, and an environment imported from Postman is always
+  // Global, so a write goes to whichever is active instead of being dropped
+  // when only a Global environment is.
+  const envScope = (): EnvScope => (
+    dt && dt.getEnvName('collection') === null && dt.getEnvName('global') !== null ? 'global' : 'collection'
+  );
+  const setEnv = (scope: EnvScope, api: string) => (k: string, v: unknown) => {
+    if (dt!.getEnvName(scope) === null) {
+      warn(`${api}.set("${k}") is not saved: no ${scope === 'global' ? 'Global ' : ''}environment is active.`);
+    }
+    dt!.setEnvVar(k, v, scope);
+  };
   const pm: Record<string, unknown> = {
     test,
     expect,
@@ -508,19 +600,52 @@ export function makePm({ dt, req, res, expect, test }: PmDeps) {
     // one-active-set-at-a-time notion, and Collection env is the closer
     // analog of the two.
     environment: dt
-      ? { ...varBag(dt.getEnvVar, dt.setEnvVar), name: dt.getEnvName(), replaceIn: (text: string) => dt.interpolate(text) }
+      ? {
+        ...varBag(
+          (k) => dt.getEnvVar(k),
+          setEnv(envScope(), 'pm.environment'),
+          (k) => dt.deleteEnvVar(k, envScope()),
+          () => dt.getEnvVars(envScope()),
+        ),
+        name: dt.getEnvName(),
+        replaceIn: (text: string) => dt.interpolate(text),
+      }
+      : undefined,
+    // Reads fall through every scope; writes last for this request only.
+    variables: dt
+      ? {
+        get: (k: string) => { const all = dt.getVars(); return hasOwn(all, k) ? all[k] : undefined; },
+        set: dt.setVar,
+        has: (k: string) => hasOwn(dt.getVars(), k),
+        unset: dt.deleteVar,
+        toObject: () => dt.getVars(),
+        replaceIn: (text: string) => dt.interpolate(text),
+      }
       : undefined,
     // Collection/global variables have their own persisted stores — route
     // each to its own bucket.
-    collectionVariables: dt ? { ...varBag(dt.getCollectionVar, dt.setCollectionVar) } : undefined,
+    collectionVariables: dt
+      ? varBag(dt.getCollectionVar, dt.setCollectionVar, dt.deleteCollectionVar, dt.getCollectionVars)
+      : undefined,
     globals: dt
-      ? { ...varBag((k) => dt.getEnvVar(k, 'global'), (k, v) => dt.setEnvVar(k, v, 'global')) }
+      ? varBag(
+        (k) => dt.getEnvVar(k, 'global'),
+        setEnv('global', 'pm.globals'),
+        (k) => dt.deleteEnvVar(k, 'global'),
+        () => dt.getEnvVars('global'),
+      )
       : undefined,
     iterationData: dt ? { get: (k: string) => dt.getIterationData(k) } : undefined,
-    request: req,
+    request: req ? pmRequest(req) : undefined,
     // Postman's current flow-control namespace. `skipRequest` isn't meaningful
     // once a request is already executing, so only setNextRequest is mapped.
     execution: dt ? { setNextRequest: (name: string | null) => dt.setNextRequest(name) } : undefined,
+    // Named so a script fails with the reason, not "is not a function".
+    sendRequest: () => {
+      throw new Error('pm.sendRequest is not supported here. Put the call in its own request and chain it with a variable or the Runner.');
+    },
+    // Display only, so it must not fail the tests written after it.
+    visualizer: { set: () => warn('pm.visualizer is not supported here; the response is shown as usual.') },
   };
   if (res) {
     const body = res.getBody();
@@ -659,11 +784,20 @@ export async function runScript(
     req: scope.req as ReturnType<typeof makeReq> | undefined,
     res: scope.res as ReturnType<typeof makeRes> | undefined,
     expect, test,
+    warn: (text) => out.logs.push({ level: 'warn', text }),
   });
-  // Postman's pre-pm global, still the form most collection scripts use for
-  // flow control: `postman.setNextRequest("Login")`.
+  // Postman's pre-pm global, still common in older collections.
+  const pm = globals.pm as { environment?: PmVarBag; globals?: PmVarBag };
+  const response = scope.res as ReturnType<typeof makeRes> | undefined;
   globals.postman = {
     setNextRequest: (name: string | null) => dt?.setNextRequest(name),
+    getEnvironmentVariable: (k: string) => pm.environment?.get(k),
+    setEnvironmentVariable: (k: string, v: unknown) => pm.environment?.set(k, v),
+    clearEnvironmentVariable: (k: string) => pm.environment?.unset(k),
+    getGlobalVariable: (k: string) => pm.globals?.get(k),
+    setGlobalVariable: (k: string, v: unknown) => pm.globals?.set(k, v),
+    clearGlobalVariable: (k: string) => pm.globals?.unset(k),
+    getResponseHeader: (name: string) => response?.getHeader(name),
   };
 
   const names = Object.keys(globals);

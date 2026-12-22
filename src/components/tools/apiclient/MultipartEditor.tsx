@@ -184,6 +184,13 @@ function MultipartRow({
           <>
             <FileIcon className="h-3.5 w-3.5 shrink-0 text-fg-mute" />
             <span className="flex-1 truncate" title={row.fileName}>{row.fileName}</span>
+            {/* Imported (Postman, cURL): the name came along, the bytes did
+                not, so the field would go out empty. */}
+            {!row.fileContent && (
+              <button type="button" onClick={onAttachFile} className="shrink-0 rounded px-1 text-[11px] font-medium text-warn hover:underline">
+                {t('kv.chooseFileAgain')}
+              </button>
+            )}
             <button type="button" onClick={onClearFile} title={t('kv.removeFile')} aria-label={t('kv.removeFile')} className="rounded p-0.5 text-fg-mute/60 hover:text-bad">
               <X className="h-3.5 w-3.5" />
             </button>

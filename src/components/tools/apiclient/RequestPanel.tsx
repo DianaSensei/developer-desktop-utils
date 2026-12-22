@@ -803,6 +803,7 @@ function FileBody({ body, setBody }: { body: ApiRequest['body']; setBody: (p: Pa
           <File className="h-4 w-4 shrink-0 text-fg-mute" />
           <span className="truncate font-medium">{body.fileName}</span>
           {body.fileType && <span className="text-fg-mute">{body.fileType}</span>}
+          {!body.fileContent && <span className="text-warn">{t('kv.chooseFileAgain')}</span>}
           <div className="ml-auto flex items-center gap-1">
             <Button variant="outline" size="sm" className="h-ctl" onClick={pick}>{t('req.change')}</Button>
             <button

@@ -11,6 +11,7 @@ import { getPluginSdk, type PluginFetchInit } from '@/platform';
 import type { ApiRequest, ApiResponse, KeyValue, OAuth2Auth, VarMap } from './types';
 import { newKeyValue } from './types';
 import { substituteVars } from './vars';
+import { expandRequest, expandRows } from './dynamicVars';
 import { buildDigestHeader, parseDigestChallenge } from './digest';
 import { type Cookie, cookieHeader } from './cookies';
 import { curlCommandGroups, sendViaTransport, transportMeta, transportOf, type Transport } from './nativeTransport';
@@ -352,16 +353,20 @@ function sentBody(req: ApiRequest, sub: Sub, body: BodyInit | undefined): SentBo
 }
 
 export async function sendRequest(
-  req: ApiRequest,
+  source: ApiRequest,
   vars: VarMap,
   signal?: AbortSignal,
   cookieJar: Cookie[] = [],
-  inheritedHeaders: KeyValue[][] = [],
+  sourceHeaders: KeyValue[][] = [],
   // Called with the command each send is about to run, before it goes out, so
   // it is available even when the send then fails.
   onCommand?: (command: string) => void,
 ): Promise<ApiResponse> {
   const sub: Sub = (s) => substituteVars(s, vars);
+  // Once, up front: everything below (URL, body, a digest retry, the Console's
+  // command) then agrees on the {{$guid}}-style values of this send.
+  const req = expandRequest(source);
+  const inheritedHeaders = sourceHeaders.map(expandRows);
   const url = buildUrl(req, sub);
   if (!url) throw new Error('Enter a request URL');
   // Default to http:// if the user omitted the scheme.
@@ -594,9 +599,11 @@ export interface ResolveContext {
 }
 
 export function resolveRequest(
-  req: ApiRequest, vars: VarMap, interpolate: boolean, inheritedHeaders: KeyValue[][] = [],
+  source: ApiRequest, vars: VarMap, interpolate: boolean, sourceHeaders: KeyValue[][] = [],
   context: ResolveContext = {},
 ): ResolvedRequest {
+  const req = interpolate ? expandRequest(source) : source;
+  const inheritedHeaders = interpolate ? sourceHeaders.map(expandRows) : sourceHeaders;
   const sub: Sub = interpolate ? (s) => substituteVars(s, vars) : (s) => s;
   const url = buildUrl(req, sub) || sub(req.url);
   const finalUrl = url && !/^https?:\/\//i.test(url) ? `http://${url}` : url;

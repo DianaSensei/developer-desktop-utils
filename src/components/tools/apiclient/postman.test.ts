@@ -144,7 +144,7 @@ describe('exportPostman — folder/collection auth', () => {
     const folder: import('./types').Folder = {
       type: 'folder', id: 'f', name: 'Users',
       auth: { ...newAuth(), type: 'bearer', token: '{{token}}' },
-      items: [newRequest({ name: 'Get', url: 'https://api.test/x' })],
+      items: [newRequest({ name: 'Get', url: 'https://api.test/x', auth: { ...newAuth(), type: 'inherit' } })],
     };
     const collection: Collection = { id: 'c', name: 'C', items: [folder] };
     const exported = JSON.stringify(exportPostman(collection));
@@ -222,5 +222,126 @@ describe('importPostman — auth inheritance', () => {
     const json = pmCollection([{ name: 'Get', request: { method: 'GET', url: 'https://api.test/x', auth: { type: 'bearer', bearer: [{ key: 'token', value: 't' }] } } }]);
     const { warnings } = importPostman(json);
     expect(warnings).toEqual([]);
+  });
+});
+
+const importItem = (item: unknown) => {
+  const { collection, warnings } = importPostman(pmCollection([item]));
+  const req = collection.items[0];
+  if (req.type !== 'request') throw new Error('expected a request');
+  return { req, warnings };
+};
+
+describe('importPostman — what a real workspace export carries', () => {
+  it('keeps collection variables, so {{baseUrl}} resolves after import', () => {
+    const { collection } = importPostman(JSON.stringify({
+      info: { name: 'Shop' },
+      variable: [{ key: 'baseUrl', value: 'https://api.test' }, { key: 'page', value: 2 }, { key: 'old', value: 'x', disabled: true }, { value: 'nameless' }],
+      item: [],
+    }));
+    expect(collection.variables).toEqual([
+      expect.objectContaining({ key: 'baseUrl', value: 'https://api.test', enabled: true }),
+      expect.objectContaining({ key: 'page', value: '2', enabled: true }),
+      expect.objectContaining({ key: 'old', enabled: false }),
+    ]);
+  });
+
+  it('keeps collection and folder scripts', () => {
+    const { collection } = importPostman(JSON.stringify({
+      info: { name: 'Shop' },
+      event: [{ listen: 'prerequest', script: { exec: ['const a = 1;', 'const b = 2;'] } }],
+      item: [{ name: 'Users', item: [], event: [{ listen: 'test', script: { exec: 'pm.test("ok", () => {});' } }] }, { name: 'Plain', item: [] }],
+    }));
+    expect(collection.script).toEqual({ req: 'const a = 1;\nconst b = 2;', res: '' });
+    const [users, plain] = collection.items;
+    if (users.type !== 'folder' || plain.type !== 'folder') throw new Error('expected folders');
+    expect(users.script).toEqual({ req: '', res: 'pm.test("ok", () => {});' });
+    expect(plain.script).toBeUndefined();
+  });
+
+  it('keeps form-data files as file fields and asks for the file once', () => {
+    const { req, warnings } = importItem({
+      name: 'Upload',
+      request: {
+        method: 'POST', url: 'https://api.test/f',
+        body: {
+          mode: 'formdata',
+          formdata: [
+            { key: 'avatar', type: 'file', src: '/Users/me/pics/avatar.png' },
+            { key: 'doc', type: 'file', src: ['C:\\tmp\\a.pdf'] },
+            { key: 'none', type: 'file', src: null },
+            { key: 'meta', type: 'text', value: '{}', contentType: 'application/json' },
+          ],
+        },
+      },
+    });
+    expect(req.body.form).toEqual([
+      expect.objectContaining({ key: 'avatar', kind: 'file', fileName: 'avatar.png' }),
+      expect.objectContaining({ key: 'doc', kind: 'file', fileName: 'a.pdf' }),
+      expect.objectContaining({ key: 'none', kind: 'file' }),
+      expect.objectContaining({ key: 'meta', value: '{}', contentType: 'application/json' }),
+    ]);
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('keeps a binary body as a file body', () => {
+    const { req } = importItem({ name: 'Put', request: { method: 'PUT', url: 'https://api.test/f', body: { mode: 'file', file: { src: '/tmp/data.bin' } } } });
+    expect(req.body).toMatchObject({ mode: 'file', fileName: 'data.bin' });
+  });
+
+  it('writes out the Content-Type of an HTML or JavaScript body, unless one is set', () => {
+    const raw = (header: unknown[]) => importItem({
+      name: 'Raw', request: { method: 'POST', url: 'https://api.test/', header, body: { mode: 'raw', raw: '<p>', options: { raw: { language: 'html' } } } },
+    }).req.headers.map((h) => `${h.key}: ${h.value}`);
+    expect(raw([])).toEqual(['Content-Type: text/html']);
+    expect(raw([{ key: 'content-type', value: 'text/x-custom' }])).toEqual(['content-type: text/x-custom']);
+  });
+
+  it('reads the v2.0 auth format, where parameters are an object', () => {
+    const { req } = importItem({ name: 'Get', request: { method: 'GET', url: 'https://api.test', auth: { type: 'basic', basic: { username: 'me', password: '{{pw}}' } } } });
+    expect(req.auth).toMatchObject({ type: 'basic', username: 'me', password: '{{pw}}' });
+  });
+
+  it('keeps redirect settings but never turns certificate checks off', () => {
+    const { req } = importItem({ name: 'Get', protocolProfileBehavior: { followRedirects: false, maxRedirects: 3, strictSSL: false }, request: { method: 'GET', url: 'https://api.test' } });
+    expect(req.settings).toMatchObject({ followRedirects: false, maxRedirects: 3, verifyTls: true });
+  });
+
+  it('says so when a method or saved examples are not kept', () => {
+    const { req, warnings } = importItem({ name: 'Purge', response: [{ name: 'OK' }], request: { method: 'PURGE', url: 'https://api.test' } });
+    expect(req.method).toBe('GET');
+    expect(warnings).toEqual([expect.stringContaining('PURGE'), expect.stringContaining('examples')]);
+  });
+});
+
+describe('Postman round-trip — nothing silently dropped', () => {
+  it('keeps variables, scripts, files, settings and an explicit No Auth', () => {
+    const source = JSON.stringify({
+      info: { name: 'Shop' },
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      variable: [{ key: 'baseUrl', value: 'https://api.test' }],
+      event: [{ listen: 'prerequest', script: { exec: ['one();', 'two();'] } }],
+      item: [{
+        name: 'Users',
+        event: [{ listen: 'test', script: { exec: ['after();'] } }],
+        item: [{
+          name: 'Login',
+          protocolProfileBehavior: { followRedirects: false },
+          request: {
+            method: 'POST', url: { raw: '{{baseUrl}}/login' }, auth: { type: 'noauth' },
+            body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: 'a.png' }, { key: 't', type: 'text', value: '1' }] },
+          },
+        }],
+      }],
+    });
+    const again = JSON.parse(JSON.stringify(exportPostman(importPostman(source).collection)));
+    const original = JSON.parse(source);
+    expect(again.variable).toEqual(original.variable);
+    expect(again.event).toEqual(original.event);
+    expect(again.item[0].event).toEqual(original.item[0].event);
+    const [login] = again.item[0].item;
+    expect(login.protocolProfileBehavior).toEqual({ followRedirects: false });
+    expect(login.request.auth).toEqual({ type: 'noauth' });
+    expect(login.request.body.formdata).toEqual(original.item[0].item[0].request.body.formdata);
   });
 });

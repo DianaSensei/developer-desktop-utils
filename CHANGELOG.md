@@ -6,6 +6,16 @@ the app.
 
 ## Unreleased
 
+### API Client: Postman collections import whole
+
+- **Variables, folder and collection scripts, and file fields now come along.** Before, `{{baseUrl}}` had no value after an import, scripts set on a folder or the collection were lost, and form-data files became empty text fields. Files themselves are not in a Postman export, so the field asks you to choose the file again.
+- **The older v2.0 export format works**, and redirect settings are kept. Anything that can't be carried over is listed after the import.
+- **Export keeps the same parts**, and a request set to No Auth no longer turns into "inherit from parent" in Postman.
+- **`{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}` and other generated values** work in the URL, params, headers, body and auth.
+- **More `pm.*` scripts run as they are:** `pm.variables`, `pm.request.headers` and `.body`, `clear()` / `toObject()` on variable scopes, and `postman.setEnvironmentVariable()`.
+- **Fixed:** `pm.environment.set()` was dropped when only a Global environment was active, which is always the case for an environment imported from Postman.
+- **Fixed:** a variable removed by a script (`pm.environment.unset()`, `dt.deleteEnvVar()`) stayed in the environment.
+
 ### API Client: tidier Runner results
 
 - **Layout:** Export / Run again sit in the same row as the stats, the result lists have a Method / Request / Tests / Status / Time header with aligned columns, and Passed and Failed share one tile. Run time, Waiting and Data moved into the summary line.
