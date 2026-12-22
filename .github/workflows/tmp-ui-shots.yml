@@ -1,0 +1,38 @@
+# Temporary: before/after pictures of the tools for PR 266.
+# Lives only on this branch and is never merged.
+name: tmp UI screenshots
+on:
+  push:
+    branches: [tmp/ui-shots]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
+      - run: cp -r shots /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+      - name: Build both versions and take pictures
+        run: |
+          for v in "before main" "after ui/tool-consistency"; do
+            set -- $v
+            git worktree add -q "/tmp/src-$1" "origin/$2"
+            ln -s "$PWD/node_modules" "/tmp/src-$1/node_modules"
+            (cd "/tmp/src-$1" && npx vite build --logLevel error)
+            node /tmp/shots/shots.mjs "/tmp/src-$1/dist" "/tmp/out/$1" "$1"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ui-shots
+          path: /tmp/out
+          retention-days: 7
