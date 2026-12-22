@@ -26,6 +26,40 @@ describe('buildTimeline', () => {
     expect(segs[1].state).toBe('bad');
   });
 
+  it('spans a request from when the Runner began it, scripts included, not just the network time', () => {
+    // Run 1000..1700. The request began at 1005, its scripts took 90 ms and the
+    // HTTP call 600 ms, so it finished at 1695. With `at - ms` the block would
+    // start at 1095 and leave a gap at the left of a one-request run.
+    const [seg] = buildTimeline([rec({ startedAt: 1005, at: 1695, ms: 600 })], 1000, 700);
+    expect(seg.left).toBeCloseTo((5 / 700) * 100);
+    expect(seg.left + seg.width).toBeCloseTo((695 / 700) * 100);
+    // The tooltip still reports the response time.
+    expect(seg.title).toBe('Login · 200 · 600 ms');
+  });
+
+  it('a single finished request fills the bar edge to edge', () => {
+    const [seg] = buildTimeline([rec({ startedAt: 1000, at: 1607, ms: 600 })], 1000, 607);
+    expect(seg.left).toBeCloseTo(0);
+    expect(seg.width).toBeCloseTo(100);
+  });
+
+  it('falls back to at - ms for records without a start time', () => {
+    const [seg] = buildTimeline([rec({ at: 1300, ms: 100 })], 1000, 1000);
+    expect(seg.left).toBeCloseTo(20);
+  });
+
+  it('lines up blocks for several requests by their real start, leaving only Delay gaps', () => {
+    const segs = buildTimeline([
+      rec({ startedAt: 1000, at: 1200, ms: 150 }),
+      rec({ startedAt: 1200, at: 1500, ms: 250 }),
+      rec({ startedAt: 1700, at: 2000, ms: 280 }),
+    ], 1000, 1000, { waits: [{ start: 1500, end: 1700 }] });
+    const req = segs.filter((s) => s.state === 'ok');
+    expect(req.map((s) => s.left)).toEqual([0, 20, 70].map((n) => expect.closeTo(n)));
+    expect(req[0].left + req[0].width).toBeCloseTo(req[1].left);
+    expect(req[2].left + req[2].width).toBeCloseTo(100);
+  });
+
   it('keeps an instant request visible', () => {
     const [seg] = buildTimeline([rec({ at: 1500, ms: 0 })], 1000, 1000);
     expect(seg.width).toBeGreaterThan(0);
@@ -101,6 +135,12 @@ describe('recordAt', () => {
     expect(recordAt(recs, 1050, 0)?.key).toBe('a');
     expect(recordAt(recs, 1600, 0)?.key).toBe('b');
     expect(recordAt(recs, 2250, 0)?.key).toBe('c');
+  });
+
+  it('counts the scripts before the HTTP call as part of the request', () => {
+    // Began at 1000, network 100 ms, finished 1500: hovering 1200 is still this request.
+    const r = [rec({ key: 'x', startedAt: 1000, at: 1500, ms: 100 })];
+    expect(recordAt(r, 1200, 0)?.key).toBe('x');
   });
 
   it('returns nothing for a gap between requests', () => {

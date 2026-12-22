@@ -318,7 +318,11 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
     req: ApiRequest, iter: number, step: number, dataVars: VarMap | undefined,
     names: string[],
   ): Promise<RunRecord | null> => {
-    setCurrent({ iter, name: req.name, method: req.method, since: Date.now() });
+    // The block on the timeline spans from here to when the record lands, so
+    // the scripts around the HTTP call count as part of the request and the
+    // only gaps left between blocks are the Delay pauses.
+    const since = Date.now();
+    setCurrent({ iter, name: req.name, method: req.method, since });
     let record: RunRecord;
     try {
       const raw = await runRequest(req, dataVars, abortRef.current?.signal, envId);
@@ -351,6 +355,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         ttfbMs: r.response?.timings?.ttfbMs,
         downloadMs: r.response?.timings?.downloadMs,
         at: Date.now(),
+        startedAt: since,
         passed,
         total: r.tests.length,
         error: r.error,
@@ -373,7 +378,7 @@ export function RunnerDialog({ title, requests, runRequest, knownVars = [], envi
         name: req.name,
         method: req.method,
         url: req.url,
-        status: 0, statusText: '', ms: 0, sizeBytes: 0, at: Date.now(),
+        status: 0, statusText: '', ms: 0, sizeBytes: 0, at: Date.now(), startedAt: since,
         passed: 0, total: tests.length,
         error,
         tests,

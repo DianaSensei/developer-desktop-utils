@@ -3,7 +3,7 @@
 // 100k-request run can be reduced to a bounded number of segments here.
 
 import { formatDuration } from './duration';
-import { isOk, type RunRecord } from './runnerStats';
+import { isOk, recordStart, type RunRecord } from './runnerStats';
 
 export type TimelineState = 'ok' | 'bad' | 'live' | 'wait';
 
@@ -59,7 +59,7 @@ export function buildTimeline(
       out.push({ left, width: Math.max(pos(w.end) - left, MIN_WIDTH), state: 'wait' });
     }
     for (const r of records) {
-      const left = pos(r.at - r.ms);
+      const left = pos(recordStart(r));
       const bad = !isOk(r);
       out.push({
         left,
@@ -79,7 +79,7 @@ export function buildTimeline(
       for (let c = c0; c <= c1; c++) cells[c] = 3;
     }
     for (const r of records) {
-      const c0 = Math.min(max - 1, Math.floor((pos(r.at - r.ms) / 100) * max));
+      const c0 = Math.min(max - 1, Math.floor((pos(recordStart(r)) / 100) * max));
       const c1 = Math.min(max - 1, Math.floor((pos(r.at) / 100) * max));
       const v = isOk(r) ? 1 : 2;
       for (let c = c0; c <= c1; c++) if (cells[c] === 3 || cells[c] < v) cells[c] = v;
@@ -122,7 +122,7 @@ export function recordAt(records: readonly RunRecord[], t: number, tolMs: number
   // First record that ends at or after t (give or take the tolerance).
   for (let i = lo; i < records.length && i < lo + 2; i++) {
     const r = records[i];
-    if (r.at - r.ms - tolMs <= t) return r;
+    if (recordStart(r) - tolMs <= t) return r;
   }
   return null;
 }

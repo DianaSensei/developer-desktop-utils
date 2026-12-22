@@ -13,6 +13,7 @@ the app.
 - **Progress bars:** an overall bar with the percentage, plus a bar for the iteration that is running (in the iteration list and above its results).
 - **Fixed:** an iteration with several requests only listed the first one until you switched away and back.
 - **Timeline bar:** the run laid out along its own clock. It fills from the left as the run goes; each finished request is a block at the moment and for the length it actually took (green passed, red failed, pulsing blue in flight) and Delay pauses are faint hatched grey. Hover anywhere to see what was running at that moment; click a request to narrow the list below to exactly it (clear it with the chip). Very large runs are folded to a bounded number of blocks.
+- **Fixed:** a timeline block started late, by however long the request's scripts took, so a one-request run left an empty strip at the left of the bar instead of lining up with the progress bar. A block now spans from when the Runner began the request to when it finished; the hover still shows the response time.
 
 ### API Client: "All" results in the Runner
 
