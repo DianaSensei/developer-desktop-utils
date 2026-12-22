@@ -20,10 +20,9 @@ existing `dist/` directory.
 
 CI (`.github/workflows/`): `tests.yml` (typecheck + vitest), `coverage.yml`
 (vitest and Rust tests with coverage), `security.yml`, `codeql.yml`,
-`scorecard.yml`, `release.yml` (signed builds and updater manifest),
-`build-cache.yml` (dependency cache; also receives
-`TAURI_SIGNING_PRIVATE_KEY`) and `pullfrog.yml` (a third-party AI agent
-action with `id-token: write` and API-key secrets).
+`scorecard.yml`, `release.yml` (signed builds and updater manifest)
+and `build-cache.yml` (dependency cache; also receives
+`TAURI_SIGNING_PRIVATE_KEY`).
 
 ## Code map
 
