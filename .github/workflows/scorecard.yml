@@ -24,7 +24,9 @@ on:
   # score. Run on demand via workflow_dispatch if the score needs a nudge.
   workflow_dispatch:
 
-permissions: read-all
+# No read-all: the job below lists the read scopes Scorecard needs.
+permissions:
+  contents: read
 
 jobs:
   analysis:
@@ -34,6 +36,11 @@ jobs:
     permissions:
       security-events: write  # upload the SARIF to the Code scanning dashboard
       id-token: write         # OIDC token, required by publish_results
+      contents: read          # read the repository
+      actions: read           # workflow runs (CI-Tests, Dangerous-Workflow)
+      checks: read            # check runs (CI-Tests)
+      issues: read            # Maintained
+      pull-requests: read     # Code-Review
 
     steps:
       - name: Checkout code

@@ -620,7 +620,9 @@ fn bundle_free_copy(exe: &std::path::Path, dir: &std::path::Path) -> std::io::Re
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(format!(".devtool-mcp-server.{}", std::process::id()));
     std::fs::write(&tmp, &bytes)?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
+    // Owner only: the copy lives in this user's app data and only this user
+    // (their MCP client) runs it.
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o700))?;
     std::fs::rename(&tmp, &target).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })?;
@@ -707,7 +709,7 @@ mod tests {
         let copy = bundle_free_copy(&exe, &dir).unwrap();
         assert_eq!(std::fs::read(&copy).unwrap(), b"v1");
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777, 0o700);
         let first_written = std::fs::metadata(&copy).unwrap().modified().unwrap();
 
         // Same binary: the copy is reused, not rewritten.

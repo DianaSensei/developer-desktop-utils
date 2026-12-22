@@ -54,7 +54,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
 
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Unit tests + coverage (lcov, vitest.config.ts's existing coverage block)
         run: npm run test:coverage
