@@ -69,18 +69,20 @@ await scene('app-1-long-numbers', async () => {
   await until(async () => /12345678901234567890[\s\S]*10000\.00/.test(await text()), 'the exact numbers');
   await shot('app-1-long-numbers');
 });
+// Tools stay mounted when another one is open, so pick the editor on screen.
+const mark = "const e=[...document.querySelectorAll('.cm-content')].find((x) => x.offsetParent && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden'); e?.setAttribute('data-shot', ''); return !!e";
 await scene('app-2-unsaved-edits', async () => {
   await go('/text-editor');
-  await until(() => js("return !!document.querySelector('.cm-content')"), 'the editor');
-  await type('.cm-content', '\uE009\uE010\uE000- Dòng này chưa lưu thì app bị tắt đột ngột\n');
+  await until(() => js(mark), 'the editor');
+  await type('[data-shot]', '\uE009\uE010\uE000- Dòng này chưa lưu thì app bị tắt đột ngột\n');
   await sleep(2500);
-  console.log('editor before the crash:', JSON.stringify(await js("return document.querySelector('.cm-content').innerText")));
+  console.log('editor before the crash:', JSON.stringify(await js("return document.querySelector('[data-shot]').innerText")));
   await shot('app-2-before-the-crash');
   await crash();
   console.log('on disk:', JSON.stringify(fs.readFileSync(todo, 'utf8')), 'backups:', fs.readdirSync(file('editor-backups')).join(' '));
   await launch();
   await go('/text-editor');
-  await until(async () => (await js("return document.querySelector('.cm-content')?.innerText ?? ''")).includes('chưa lưu'), 'the unsaved text');
+  await until(async () => (await js(mark)) && (await js("return document.querySelector('[data-shot]').innerText")).includes('chưa lưu'), 'the unsaved text');
   await shot('app-2-unsaved-edits');
 });
 await scene('app-3-vault', async () => {

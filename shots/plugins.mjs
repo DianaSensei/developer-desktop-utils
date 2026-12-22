@@ -172,6 +172,7 @@ await scene('redis-1-search', 'redis-client', inRedis({}), async (p) => {
   await p.getByPlaceholder(/Filter by prefix/).fill('invoice:');
   await p.getByText('invoice:2026-12').waitFor();
 });
+await scene('redis-1b-db0', 'redis-client', inRedis({ db: 0, view: 'overview' }), async (p) => { await p.waitForTimeout(2500); console.log('db box:', await p.locator('[role=combobox]').allInnerTexts()); });
 await scene('redis-2-binary-key-listed', 'redis-client', inRedis({ db: 1 }), async (p) => { await p.getByText(/\\xAC\\xED/).waitFor(); });
 await scene('redis-3-binary-key-open', 'redis-client', inRedis({ db: 1 }), async (p) => { await p.getByText(/\\xAC\\xED/).click(); await p.getByText('owner').waitFor(); });
 await scene('redis-4-ttl', 'redis-client', inRedis({ db: 1, view: 'key', selectedKey: 'greeting' }), async (p) => {
