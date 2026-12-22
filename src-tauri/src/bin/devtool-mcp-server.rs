@@ -214,7 +214,9 @@ post-response/test/assertion failure is recorded and everything after it
 still runs.
 
 ## Variable precedence (both {{var}} substitution and dt.getVars())
-collectionVar < globalEnv < collectionEnv < data-file row
+collectionVar < globalEnv < collectionEnv < data-file row < request-local (setVar)
+{{$guid}}, {{$timestamp}}, {{$isoTimestamp}}, {{$randomInt}}, {{$randomEmail}} and other
+Postman-style generated names get a new value for each use on every send.
 (Vault is intentionally excluded from this whole MCP surface.)
 
 ## dt.* — variables & flow control (available in both req/res scripts)
@@ -222,6 +224,8 @@ collectionVar < globalEnv < collectionEnv < data-file row
 - getEnvVar(k, scope?) / setEnvVar(k, v, scope='collection') / hasEnvVar(k, scope?) / deleteEnvVar(k, scope='collection')
   scope is 'collection' | 'global'; a read with no scope falls through collection -> global.
 - getEnvName(scope?)  — active environment's name
+- getCollectionVars() / getEnvVars(scope?) — every variable of that store
+- getVar(k) / setVar(k, v) / hasVar(k) / deleteVar(k) — for this request only, never saved
 - getIterationData(k) — current data-file row (data-driven runs only)
 - interpolate(text)   — expands {{tokens}} exactly like the send pipeline
 - getVars()           — merged VarMap at current precedence
@@ -256,11 +260,15 @@ lengthOf, typeOf
 
 ## pm.* / postman.* — Postman-compatibility shim (for imported Postman scripts)
 pm.test, pm.expect — same as test()/expect() above
-pm.environment.{get,set,has,unset,name,replaceIn(text)} — collection-scoped env
-pm.collectionVariables.{get,set,has,unset}
-pm.globals.{get,set,has,unset} — global env
+pm.environment.{get,set,has,unset,clear,toObject,name,replaceIn(text)} — the active Collection env,
+  or the active Global env when no Collection env is active
+pm.variables.{get,set,has,unset,toObject,replaceIn(text)} — reads every scope; writes last for this request only
+pm.collectionVariables.{get,set,has,unset,clear,toObject}
+pm.globals.{get,set,has,unset,clear,toObject} — global env
 pm.iterationData.get(k)
-pm.request — same as req.* (post-response scripts only)
+pm.request — same as req.*, plus headers.{add,upsert,get,has,remove,toObject} and body.{raw,update(v)}
+pm.sendRequest — not supported; throws with a message saying so
+postman.{get,set,clear}EnvironmentVariable, postman.{get,set,clear}GlobalVariable, postman.getResponseHeader (legacy form)
 pm.execution.setNextRequest(name)  |  postman.setNextRequest(name) (legacy form)
 pm.response — code, status, responseTime, responseSize, json(), text(), size(),
   headers.get(name)/has(name), to.have.status(n|text)/header(name, value?)/body(text?)/jsonBody(),

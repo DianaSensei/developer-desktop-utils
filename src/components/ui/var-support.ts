@@ -11,7 +11,8 @@ import {
 import { RangeSetBuilder } from '@codemirror/state';
 import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 
-const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
+// The optional `$` covers generated names such as {{$guid}} (API Client).
+const TOKEN = /\{\{\s*(\$?[\w.-]+)\s*\}\}/g;
 
 export const varTheme = EditorView.theme({
   // Known variables get a green pill, unknown ones a red pill (Postman-style),
@@ -68,7 +69,7 @@ export function varExtensions(getVars: () => Record<string, string>) {
     const before = ctx.state.sliceDoc(0, ctx.pos);
     const open = before.lastIndexOf('{{');
     if (open === -1 || before.slice(open + 2).includes('}}')) return null; // not inside an open {{
-    const word = /([\w.-]*)$/.exec(before.slice(open + 2))?.[1] ?? '';
+    const word = /(\$?[\w.-]*)$/.exec(before.slice(open + 2))?.[1] ?? '';
     const from = ctx.pos - word.length;
     if (!ctx.explicit && word === '' && before.slice(-2) !== '{{') return null;
     const options = Object.keys(getVars()).sort().map((name) => ({
@@ -82,7 +83,7 @@ export function varExtensions(getVars: () => Record<string, string>) {
         });
       },
     }));
-    return { from, options, validFor: /[\w.-]*/ };
+    return { from, options, validFor: /^\$?[\w.-]*$/ };
   };
 
   const tooltip = hoverTooltip((view, pos) => {

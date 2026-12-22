@@ -34,6 +34,7 @@ import { useApiClientRuntime } from './mcpRuntimeContext';
 import { isScriptSandboxDegraded, stopScriptSandbox, subscribeSandboxStatus } from './scriptHost';
 import type { ApiRequest, ApiResponse, LogEntry, TestResult, VarMap } from './types';
 import { buildResolvedVars } from './vars';
+import { DYNAMIC_VAR_HINTS } from './dynamicVars';
 import { t } from './i18n';
 import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 
@@ -429,7 +430,7 @@ export function ApiClient() {
   // Known variables (name → current value) for {{ }} highlighting, autocomplete,
   // and hover-value tooltips in inputs.
   const varMap = useMemo(() => {
-    const map: VarMap = { ...store.activeCollectionVars };
+    const map: VarMap = { ...DYNAMIC_VAR_HINTS, ...store.activeCollectionVars };
     foldEnvs(map);
     // Vault secrets and secret-flagged environment variables are recognized
     // (for highlight/autocomplete) but their values stay masked in the UI —

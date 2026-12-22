@@ -484,6 +484,7 @@ export default defineMessages({
   'kv.filterRows': { vi: 'Filter {{n}} rows…', en: 'Filter {{n}} rows…' },
   'kv.filterRowsLabel': { vi: 'Filter rows', en: 'Filter rows' },
   'kv.markedSecret': { vi: 'Marked as secret — masked here and excluded from generated code/export', en: 'Marked as secret — masked here and excluded from generated code/export' },
+  'kv.chooseFileAgain': { vi: 'Choose file again', en: 'Choose file again' },
   'kv.markSecret': { vi: 'Mark as secret', en: 'Mark as secret' },
 
   // ── Import cURL ────────────────────────────────────────────────────────

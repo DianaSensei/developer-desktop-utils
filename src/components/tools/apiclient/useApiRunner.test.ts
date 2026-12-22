@@ -62,6 +62,22 @@ describe('useApiRunner', () => {
     expect(Object.fromEntries(saved.variables.map((v) => [v.key, v.value]))).toMatchObject({ token: 'T1', userId: '42' });
   });
 
+  it('a variable a script removed is removed from the environment; a disabled row and one added meanwhile stay', async () => {
+    const { hook, envId } = await setup();
+    const req = hook.result.current.store.collections[0].items[0] as never;
+    act(() => hook.result.current.store.updateEnvironment(envId, {
+      variables: [
+        { id: '1', key: 'token', value: 'T', enabled: true },
+        { id: '2', key: 'token', value: 'off', enabled: false },
+        { id: '3', key: 'added', value: 'by the user', enabled: true },
+      ],
+    }));
+    executeRequest.mockResolvedValueOnce({ ...base, globalEnvChanged: true, globalEnvVars: {}, globalEnvRemoved: ['token'] });
+    await act(async () => { await hook.result.current.runner.runRequest(req); });
+    const saved = hook.result.current.store.environments.find((e) => e.id === envId)!;
+    expect(saved.variables.map((v) => v.id)).toEqual(['2', '3']);
+  });
+
   it('an unknown environment id is an error, not a silent run without one', async () => {
     const { hook } = await setup();
     const req = hook.result.current.store.collections[0].items[0] as never;

@@ -29,6 +29,7 @@ export interface PhaseStores {
   collectionEnvName: string | null;
   globalEnvName: string | null;
   data?: VarMap;
+  local?: VarMap;   // request-local variables, never persisted
 }
 
 export interface PrePhaseInput {
@@ -91,6 +92,7 @@ export async function runPhase(input: PhaseInput, signal?: AbortSignal): Promise
       collectionEnvName: stores.collectionEnvName,
       globalEnvName: stores.globalEnvName,
       data: stores.data,
+      local: stores.local,
     },
     tests: out.tests,
     logs: out.logs,
