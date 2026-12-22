@@ -176,11 +176,18 @@ function importAuth(auth: PmAuth | undefined, warn: Warn): Auth {
     };
   }
   if (type === 'oauth2') {
+    // Postman's own default is authorization_code, and it leaves an unset
+    // grant out of the file. That flow needs a browser sign-in, which isn't
+    // available here, so say so rather than quietly swap in another grant.
+    const grant = findKv(auth.oauth2, 'grant_type');
+    if (grant !== 'client_credentials' && grant !== 'password_credentials') {
+      warn(`OAuth 2.0 grant "${grant || 'authorization_code'}" isn't supported here. It was imported as Client Credentials. Check the Auth tab before sending.`);
+    }
     return {
       ...base, type,
       oauth2: {
         ...base.oauth2,
-        grantType: findKv(auth.oauth2, 'grant_type') === 'password_credentials' ? 'password' : 'client_credentials',
+        grantType: grant === 'password_credentials' ? 'password' : 'client_credentials',
         tokenUrl: findKv(auth.oauth2, 'accessTokenUrl'),
         clientId: findKv(auth.oauth2, 'clientId'),
         clientSecret: findKv(auth.oauth2, 'clientSecret'),

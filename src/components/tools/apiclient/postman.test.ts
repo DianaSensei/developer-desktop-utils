@@ -302,6 +302,16 @@ describe('importPostman — what a real workspace export carries', () => {
     expect(req.auth).toMatchObject({ type: 'basic', username: 'me', password: '{{pw}}' });
   });
 
+  it('says so when an OAuth 2.0 grant is swapped, and stays quiet for the supported ones', () => {
+    const grant = (value?: string) => importItem({
+      name: 'Get', request: { method: 'GET', url: 'https://api.test', auth: { type: 'oauth2', oauth2: value ? [{ key: 'grant_type', value }] : [] } },
+    }).warnings;
+    expect(grant('authorization_code_with_pkce')).toEqual([expect.stringContaining('authorization_code_with_pkce')]);
+    expect(grant()).toEqual([expect.stringContaining('authorization_code')]);
+    expect(grant('client_credentials')).toEqual([]);
+    expect(grant('password_credentials')).toEqual([]);
+  });
+
   it('keeps redirect settings but never turns certificate checks off', () => {
     const { req } = importItem({ name: 'Get', protocolProfileBehavior: { followRedirects: false, maxRedirects: 3, strictSSL: false }, request: { method: 'GET', url: 'https://api.test' } });
     expect(req.settings).toMatchObject({ followRedirects: false, maxRedirects: 3, verifyTls: true });
