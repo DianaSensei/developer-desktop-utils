@@ -67,7 +67,7 @@ export function VaultProblemDialog({ error, onClose }: { error: string; onClose:
         <DialogFooter>
           <Button variant="ghost" onClick={() => setConfirming(true)} disabled={busy}>{m('newVault')}</Button>
           <Button variant="outline" onClick={onClose} disabled={busy}>{m('later')}</Button>
-          <Button onClick={() => void retry()} disabled={busy}>{m('retry')}</Button>
+          <Button autoFocus onClick={() => void retry()} disabled={busy}>{m('retry')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
