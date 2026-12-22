@@ -25,7 +25,9 @@ let s;
 async function launch() {
   s = `/session/${(await wd('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: exe }, browserName: 'wry' } } })).sessionId}`;
   await until(() => js("return document.querySelector('#root')?.childElementCount > 0"), 'the window to show', 30000);
-  await sleep(2500);
+  // The build is older than the last release, so it offers the update.
+  await until(() => js("const b=[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Later'); b?.click(); return !!b"), 'the update note', 12000).catch((e) => console.log(e.message));
+  await sleep(1500);
 }
 const js = (script, ...args) => wd('POST', `${s}/execute/sync`, { script, args });
 const find = async (css) => Object.values(await wd('POST', `${s}/element`, { using: 'css selector', value: css }))[0];
@@ -53,7 +55,7 @@ const e = 'devtool:text-editor:';
 fs.writeFileSync(file('app-settings.json'), JSON.stringify({
   'devtool-onboarding-completed': 'true', 'devtool-theme': 'light', 'devtool-theme-shadow': 'light', 'devtool-locale': 'vi',
   [`${e}folders`]: JSON.stringify([notes]), [`${e}tabs`]: JSON.stringify([todo]), [`${e}active`]: JSON.stringify(todo),
-  'devtool:json:json:input': '{"orderId":12345678901234567890,"amount":10000.00,"rate":1.10,"customer":"Nguyễn An"}',
+  'devtool:json:json:input': JSON.stringify('{"orderId":12345678901234567890,"amount":10000.00,"rate":1.10,"customer":"Nguyễn An"}'),
 }));
 fs.writeFileSync(file('editor-roots.json'), JSON.stringify({ roots: [notes], files: [] }));
 // From before the encrypted vault; moved into it on the first start.
@@ -72,6 +74,8 @@ await scene('app-2-unsaved-edits', async () => {
   await until(() => js("return !!document.querySelector('.cm-content')"), 'the editor');
   await type('.cm-content', '\uE009\uE010\uE000- Dòng này chưa lưu thì app bị tắt đột ngột\n');
   await sleep(2500);
+  console.log('editor before the crash:', JSON.stringify(await js("return document.querySelector('.cm-content').innerText")));
+  await shot('app-2-before-the-crash');
   await crash();
   console.log('on disk:', JSON.stringify(fs.readFileSync(todo, 'utf8')), 'backups:', fs.readdirSync(file('editor-backups')).join(' '));
   await launch();

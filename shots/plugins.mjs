@@ -104,7 +104,7 @@ async function scene(name, plugin, settings, run) {
   await context.close();
 }
 const j = JSON.stringify;
-const inKafka = (over) => Object.fromEntries(Object.entries({ selectedBrokerId: 'k', connectedBrokerId: 'k', view: 'topics', ...over }).map(([k, v]) => [`devtool:kafka-explorer:${k}`, j(v)]));
+const inKafka = (over) => Object.fromEntries(Object.entries({ selectedBrokerId: 'k', connectedBrokerId: 'k', view: 'topics', 'info-dismissed': true, ...over }).map(([k, v]) => [`devtool:kafka-explorer:${k}`, j(v)]));
 const inRedis = (over) => Object.fromEntries(Object.entries({ selectedConnId: 'r', connectedConnId: 'r', view: 'keys', db: 0, ...over }).map(([k, v]) => [`devtool:redis-client:${k}`, j(v)]));
 const inDocker = (over) => Object.fromEntries(Object.entries({ selectedConnId: 'd', connectedConnId: 'd', view: 'containers', ...over }).map(([k, v]) => [`devtool:container-manager:${k}`, j(v)]));
 const topic = (name, tab) => inKafka({ view: 'topic', selectedTopic: name, selectedTab: tab });
@@ -148,7 +148,6 @@ await check('kafka: stop ends every partition', async () => {
 
 // ── Kafka ──
 await scene('kafka-1-produce-partition', 'kafka-explorer', inKafka({ view: 'produce' }), async (p) => {
-  await p.getByText('Produce', { exact: true }).last().click();
   const box = p.getByPlaceholder(/topic/i).first();
   await box.fill('orders'); await box.press('Enter');
   await p.locator('#pk-key').fill('order-1042');
@@ -160,10 +159,11 @@ await scene('kafka-1-produce-partition', 'kafka-explorer', inKafka({ view: 'prod
 await scene('kafka-2-groups', 'kafka-explorer', inKafka({ view: 'groups' }), async (p) => { await p.getByText('fraud-check').waitFor(); });
 await scene('kafka-3-config-kafka4', 'kafka-explorer', topic('orders', 'config'), async (p) => { await p.getByText('retention.ms').first().waitFor(); });
 await scene('kafka-4-latest-after-retention', 'kafka-explorer', topic('payments', 'data'), async (p) => {
-  await p.getByRole('button', { name: /fetch|load/i }).first().click();
+  await p.getByRole('button', { name: 'Fetch', exact: true }).click();
   await p.getByText('990', { exact: true }).first().waitFor();
 });
 await scene('kafka-5-consumers', 'kafka-explorer', topic('orders', 'consumers'), async (p) => { await p.getByText('billing').first().waitFor(); });
+await scene('kafka-7-access-note', 'kafka-explorer', inKafka({ 'info-dismissed': false }), async (p) => { await p.getByText('a partition\'s leader').first().waitFor(); });
 execSync('docker stop kafka3'); await sleep(12000);
 await scene('kafka-6-broker-down', 'kafka-explorer', topic('audit-log', 'properties'), async (p) => { await p.getByText(/No offsets for/).first().waitFor({ timeout: 20000 }); });
 
@@ -180,7 +180,7 @@ await scene('redis-4-ttl', 'redis-client', inRedis({ db: 1, view: 'key', selecte
   await p.waitForTimeout(800);
   await p.getByRole('button', { name: 'Refresh' }).click();
   await p.waitForTimeout(800);
-  await p.getByRole('button', { name: 'Edit', exact: true }).click();
+  await p.getByRole('button', { name: 'Edit', exact: true }).last().click();
   await p.getByPlaceholder('seconds').fill('0');
 });
 console.log('greeting:', execSync('docker exec redis redis-cli -n 1 GET greeting; docker exec redis redis-cli -n 1 TTL greeting').toString().trim().replace('\n', ', ttl '));
