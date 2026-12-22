@@ -280,9 +280,11 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
       { label: tr('res.sc.send'), key: '⏎', mod: true },
       { label: tr('res.sc.focusUrl'), key: 'L', mod: true },
       { label: tr('res.sc.goTo'), key: 'P', mod: true },
-      { label: tr('res.sc.new'), key: 'B', mod: true },
+      { label: tr('res.sc.new'), key: 'T', mod: true },
+      { label: tr('res.sc.duplicate'), key: 'D', mod: true },
       { label: tr('res.sc.switchTab'), key: 'Ctrl+Tab' },
       { label: tr('res.sc.closeTab'), key: 'W', mod: true },
+      { label: tr('res.sc.import'), key: 'O', mod: true },
       { label: tr('res.sc.envs'), key: 'E', mod: true },
     ];
     return (

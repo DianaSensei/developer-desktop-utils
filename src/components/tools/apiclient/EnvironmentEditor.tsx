@@ -35,6 +35,8 @@ interface Props {
   store: ApiStore;
   open: boolean;
   onClose: () => void;
+  // The environment to show when the dialog opens, e.g. one just created.
+  initialEnvId?: string | null;
 }
 
 type Tab = 'environments' | 'collectionVars';
@@ -46,7 +48,7 @@ type Tab = 'environments' | 'collectionVars';
 const varCount = (vars: KeyValue[] = []): number =>
   vars.filter((v) => v.enabled && v.key.trim() !== '').length;
 
-export function EnvironmentEditor({ store, open, onClose }: Props) {
+export function EnvironmentEditor({ store, open, onClose, initialEnvId }: Props) {
   const sdk = usePluginSdkFor('api-client');
   const { environments } = store;
   const [tab, setTab] = useState<Tab>('environments');
@@ -70,6 +72,12 @@ export function EnvironmentEditor({ store, open, onClose }: Props) {
     if (selectedEnvId && environments.some((e) => e.id === selectedEnvId)) return;
     setSelectedEnvId(environments[0]?.id ?? null);
   }, [environments, selectedEnvId]);
+
+  useEffect(() => {
+    if (!open || !initialEnvId) return;
+    setTab('environments');
+    setSelectedEnvId(initialEnvId);
+  }, [open, initialEnvId]);
 
   // Reset the list filter when the dialog reopens.
   useEffect(() => { if (open) setQuery(''); }, [open]);

@@ -171,11 +171,11 @@ function cloneTreeItem(item: TreeItem): TreeItem {
   return newRequest({ ...item });
 }
 
-// Append a fresh clone of `itemId` next to it (same parent list).
-function insertSiblingClone(items: TreeItem[], itemId: string): TreeItem[] {
-  const orig = items.find((i) => i.id === itemId);
-  if (orig) return [...items, cloneTreeItem(orig)];
-  return items.map((i) => (i.type === 'folder' ? { ...i, items: insertSiblingClone(i.items, itemId) } : i));
+// Insert `copy` right after `itemId`, in the same list.
+function insertAfter(items: TreeItem[], itemId: string, copy: TreeItem): TreeItem[] {
+  const at = items.findIndex((i) => i.id === itemId);
+  if (at !== -1) return [...items.slice(0, at + 1), copy, ...items.slice(at + 1)];
+  return items.map((i) => (i.type === 'folder' ? { ...i, items: insertAfter(i.items, itemId, copy) } : i));
 }
 
 function containsId(item: TreeItem, id: string): boolean {
@@ -780,12 +780,15 @@ export function useApiStore() {
     });
   }, [setCollections]);
 
-  // Clone a folder or request (deep, new ids) next to itself.
-  const cloneItem = useCallback((collectionId: string, itemId: string) => {
-    setCollections((prev) => prev.map((c) =>
-      c.id === collectionId ? { ...c, items: insertSiblingClone(c.items, itemId) } : c,
-    ));
-  }, [setCollections]);
+  // Clone a folder or request (deep, new ids) right after itself. Returns the
+  // copy's id, or null when there is nothing to copy.
+  const cloneItem = useCallback((collectionId: string, itemId: string): string | null => {
+    const source = findItem(collections.find((c) => c.id === collectionId)?.items ?? [], itemId);
+    if (!source) return null;
+    const copy = { ...cloneTreeItem(source), name: `${source.name} copy` };
+    setCollections((prev) => prev.map((c) => (c.id === collectionId ? { ...c, items: insertAfter(c.items, itemId, copy) } : c)));
+    return copy.id;
+  }, [collections, setCollections]);
 
   // Clone a whole collection (deep, new ids) right after it.
   const cloneCollection = useCallback((id: string) => {

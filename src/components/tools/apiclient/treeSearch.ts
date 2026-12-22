@@ -3,6 +3,23 @@
 
 import type { ApiRequest, Collection, TreeItem } from './types';
 
+/** The folder a request or folder sits in directly; undefined at the collection's root. */
+export function parentFolderId(collections: Collection[], id: string): string | undefined {
+  const find = (items: TreeItem[], folder?: string): { folder?: string } | null => {
+    for (const item of items) {
+      if (item.id === id) return { folder };
+      const hit = item.type === 'folder' ? find(item.items, item.id) : null;
+      if (hit) return hit;
+    }
+    return null;
+  };
+  for (const c of collections) {
+    const hit = find(c.items);
+    if (hit) return hit.folder;
+  }
+  return undefined;
+}
+
 export function requestMatches(r: Pick<ApiRequest, 'name' | 'url' | 'method'>, q: string): boolean {
   if (!q) return true;
   return r.name.toLowerCase().includes(q)

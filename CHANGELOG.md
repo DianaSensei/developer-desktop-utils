@@ -6,6 +6,16 @@ the app.
 
 ## Unreleased
 
+### API Client: New, Import and the shortcuts you know from Postman
+
+- **New and Import are buttons at the top of the sidebar.** New makes a request, a collection or an environment. Import takes a Postman collection or environment, an OpenAPI spec, a Bruno request or a cURL command, from a file or pasted text, and works out which it is.
+- **A new request goes into the collection and folder you are working in** instead of the first collection, and the cursor is in the URL field.
+- **Shortcuts:** `⌘T` or `⌘N` new request, `⌘D` duplicate, `⌘O` import, `⌘S` confirms that edits are already saved (`Ctrl` on Windows and Linux). `⌘B` and the other shortcuts still work.
+- **The sidebar works from the keyboard:** arrows move, open and close, Enter opens, F2 renames, Delete deletes after asking. Collections and folders have a `+` to add a request.
+- **Duplicate** puts the copy right after the original, names it "… copy" and opens it. It is also in a tab's right-click menu.
+- **Collection settings** have a Variables tab and open on Authorization. A dot marks the tabs that have something in them.
+- **The sidebar can be hidden** from the button at the bottom left.
+
 ### API Client: request and response laid out like Postman
 
 - **Request tabs are now Params, Authorization, Headers, Body, Scripts and Settings.** Headers has a tab of its own, and the pre-request script, post-response script and tests (with the assertions) are together under Scripts. A dot marks the ones that have content.
