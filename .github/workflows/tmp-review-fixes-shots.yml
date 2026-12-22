@@ -6,7 +6,7 @@ on:
   push:
     branches: [tmp/review-fixes-shots]
 permissions:
-  contents: read
+  contents: write # stores the pictures on this branch
 jobs:
   plugins:
     if: contains(github.event.head_commit.message, '[plugins]')
@@ -46,9 +46,9 @@ jobs:
           cd tmp/shots && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
       - name: Pictures
         run: node tmp/shots/plugins.mjs "$PWD" "$PWD/out"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: plugins, path: out, if-no-files-found: ignore }
+      - name: Store the pictures on this branch
+        if: always()
+        run: bash tmp/shots/store.sh plugins "$PWD/out"
 
   app:
     if: contains(github.event.head_commit.message, '[app]')
@@ -67,6 +67,6 @@ jobs:
         run: npx tauri build --debug --no-bundle
       - name: Pictures
         run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x860x24" node tmp/shots/app.mjs "$PWD/src-tauri/target/debug" "$PWD/out"
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: app, path: out, if-no-files-found: ignore }
+      - name: Store the pictures on this branch
+        if: always()
+        run: bash tmp/shots/store.sh app "$PWD/out"

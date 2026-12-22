@@ -55,16 +55,19 @@ const sidecars = [kafka, redis, docker];
 
 const browser = await chromium.launch({ channel: 'chrome' });
 let failed = 0;
+const seen = new Set();
 async function scene(name, plugin, settings, run) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 780 }, deviceScaleFactor: 1.5, colorScheme: 'light' });
   const page = await context.newPage();
-  page.on('pageerror', (e) => console.log(name, 'PAGE ERROR', e.message));
+  page.on('pageerror', (e) => console.log(name, 'PAGE ERROR', (e.stack ?? e.message).slice(0, 400)));
   page.on('console', (m) => { if (m.type() === 'error') console.log(name, 'console', m.text().slice(0, 300)); });
   page.setDefaultTimeout(8000);
   const store = { 'devtool-onboarding-completed': 'true', 'devtool-theme': 'light', 'devtool-theme-shadow': 'light', 'devtool-locale': 'en', ...settings };
   await page.exposeFunction('__host', async (cmd, args) => {
     if (cmd === 'settings_load') return { entries: store, recovered: null };
     if (cmd === 'settings_legacy_secrets') return {};
+    if (cmd === 'mock_status') return { running: false, host: '', port: 0 };
+    if (cmd === 'plugin:event|listen') return 1;
     if (cmd === 'secret_vault_status') return { encrypted: true, keyMode: 'keychain', readable: true, error: null };
     if (cmd === 'secret_vault_keys') return [];
     if (cmd === 'artifact_installer_list') return sidecars.map((s) => ({ kind: 'plugin', manifest: { ...s.manifest, version: '0.0.1' }, source_url: 'https://example.com/m.json', bundle_path: '', installed_at: 1, market_id: null }));
@@ -76,7 +79,7 @@ async function scene(name, plugin, settings, run) {
       let index = 0;
       s.streams.set(args.request.id, (message) => page.evaluate(([i, m]) => window.__TAURI_INTERNALS__.runCallback(i, m), [id, { index: index++, message }]).catch(() => {}));
       s.send(args.request);
-    }
+    } else if (!seen.has(cmd)) { seen.add(cmd); console.log('answered null:', cmd); }
     return null;
   });
   await page.addInitScript(() => {
