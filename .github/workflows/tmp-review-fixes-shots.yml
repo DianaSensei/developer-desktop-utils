@@ -1,0 +1,70 @@
+# Temporary: runs the fixes of PR 268 (app) and developer-desktop-miniapp
+# 121-123 (plugins) for real and takes pictures for the merge report.
+# Lives only on this branch and is never merged.
+name: tmp review fixes screenshots
+on:
+  push:
+    branches: [tmp/review-fixes-shots]
+permissions:
+  contents: read
+jobs:
+  plugins:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: tmp }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: app, ref: fix/data-safety-and-exact-numbers }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: kafka, repository: DianaSensei/developer-desktop-miniapp, ref: fix/kafka-correct-partitions-and-clusters }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: redis, repository: DianaSensei/developer-desktop-miniapp, ref: fix/redis-search-binary-keys-ttl }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: containers, repository: DianaSensei/developer-desktop-miniapp, ref: fix/containers-slow-operations }
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with: { node-version: lts/* }
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable branch
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            kafka/plugins/kafka-explorer/sidecar -> target
+            redis/plugins/redis-client/sidecar -> target
+            containers/plugins/container-manager/sidecar -> target
+      - name: Servers
+        run: bash tmp/shots/servers.sh
+      - name: Build the app's window and the three plugins
+        run: |
+          set -e
+          ci="npm ci --prefer-offline --no-audit --no-fund --ignore-scripts"
+          (cd app && $ci && npx vite build --logLevel error) & a=$!
+          for p in kafka:kafka-explorer redis:redis-client containers:container-manager; do
+            (cd "${p%%:*}" && $ci && npm run build && cd "plugins/${p##*:}/sidecar" && cargo build)
+          done
+          wait $a
+          cd tmp/shots && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+      - name: Pictures
+        run: node tmp/shots/plugins.mjs "$PWD" "$PWD/out"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: plugins, path: out, if-no-files-found: ignore }
+
+  app:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: fix/data-safety-and-exact-numbers }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: tmp }
+      - uses: ./.github/actions/setup-tauri-env
+        with: { cache-shared-key: review-shots }
+      - run: sudo apt-get install -y webkit2gtk-driver xvfb dbus-x11 fonts-noto-core
+      - run: cargo install tauri-driver --locked
+      - name: Build the app
+        run: npx tauri build --debug --no-bundle
+      - name: Pictures
+        run: dbus-run-session -- xvfb-run -a -s "-screen 0 1280x860x24" node tmp/shots/app.mjs "$PWD/src-tauri/target/debug" "$PWD/out"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: app, path: out, if-no-files-found: ignore }
