@@ -27,6 +27,8 @@ export interface NodeSettingsTarget {
   script: RequestScript;
   auth: Auth;
   headers: KeyValue[];
+  // Collection variables; a folder has none.
+  variables?: KeyValue[];
 }
 
 interface Props {
@@ -34,24 +36,30 @@ interface Props {
   onSave: (collectionId: string, nodeId: string | null, script: RequestScript) => void;
   onSaveAuth: (collectionId: string, nodeId: string | null, auth: Auth) => void;
   onSaveHeaders: (collectionId: string, nodeId: string | null, headers: KeyValue[]) => void;
+  onSaveVariables: (collectionId: string, variables: KeyValue[]) => void;
   onClose: () => void;
   vars?: VarMap;
 }
 
-type NodeTab = 'scripts' | 'auth' | 'headers';
+type NodeTab = 'auth' | 'scripts' | 'variables' | 'headers';
 type ScriptPhase = 'req' | 'res';
 
-export function NodeSettingsDialog({ target, onSave, onSaveAuth, onSaveHeaders, onClose, vars }: Props) {
-  const [tab, setTab] = useState<NodeTab>('scripts');
+export function NodeSettingsDialog({ target, onSave, onSaveAuth, onSaveHeaders, onSaveVariables, onClose, vars }: Props) {
+  const [tab, setTab] = useState<NodeTab>('auth');
   const [phase, setPhase] = useState<ScriptPhase>('req');
   const [script, setScript] = useState<RequestScript>(target.script);
   const [auth, setAuth] = useState<Auth>(target.auth ?? newAuth());
   const [headers, setHeaders] = useState<KeyValue[]>(target.headers);
 
+  const [variables, setVariables] = useState<KeyValue[]>(target.variables ?? []);
+  const dot = (on: boolean) => (on ? <span className="inline-block h-1.5 w-1.5 rounded-full bg-ok" /> : undefined);
+
   const save = () => {
     onSave(target.collectionId, target.nodeId, script);
     onSaveAuth(target.collectionId, target.nodeId, auth);
     onSaveHeaders(target.collectionId, target.nodeId, headers);
+    // Only when edited: a running script can change these while the dialog is open.
+    if (variables !== target.variables && target.variables) onSaveVariables(target.collectionId, variables);
     onClose();
   };
 
@@ -69,14 +77,19 @@ export function NodeSettingsDialog({ target, onSave, onSaveAuth, onSaveHeaders, 
             collection's tabs behave (and collapse into ») like every other
             tab strip in the tool. */}
         <Tabs
-          tabs={[{ id: 'scripts', label: t('node.scripts') }, { id: 'auth', label: t('req.tab.auth') }, { id: 'headers', label: t('headers') }]}
+          tabs={[
+            { id: 'auth', label: t('req.tab.auth'), badge: dot(auth.type !== 'none') },
+            { id: 'scripts', label: t('node.scripts'), badge: dot(!!(script.req.trim() || script.res.trim())) },
+            ...(target.variables ? [{ id: 'variables', label: t('node.variables'), badge: dot(variables.some((v) => v.key)) }] : []),
+            { id: 'headers', label: t('headers'), badge: dot(headers.some((h) => h.enabled && h.key)) },
+          ]}
           active={tab}
           onSelect={(id) => setTab(id as NodeTab)}
           className="px-4"
         />
 
         {tab === 'scripts' ? (
-          // One full-height editor with a phase switch, like the request's Script tab.
+          // One full-height editor with a phase switch, like the request's Scripts tab.
           <ScriptPane
             kind={target.kind}
             phase={phase}
@@ -87,9 +100,14 @@ export function NodeSettingsDialog({ target, onSave, onSaveAuth, onSaveHeaders, 
         ) : tab === 'auth' ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             <p className="text-[11px] text-fg-mute">
-              Requests with “Inherit” auth use this {target.kind.toLowerCase()}’s authorization.
+              Requests set to “Inherit auth from parent” use this {target.kind.toLowerCase()}’s authorization.
             </p>
             <AuthEditor auth={auth} onChange={setAuth} allowInherit={false} vars={vars} />
+          </div>
+        ) : tab === 'variables' ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+            <p className="text-[11px] text-fg-mute">{t('node.variablesDesc', { name: '{{name}}' })}</p>
+            <KeyValueEditor rows={variables} onChange={setVariables} nameLabel={t('env.variable')} keyPlaceholder={t('env.variable')} />
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
@@ -97,7 +115,7 @@ export function NodeSettingsDialog({ target, onSave, onSaveAuth, onSaveHeaders, 
               Added to every request inside this {target.kind.toLowerCase()}. A request's own header
               with the same name overrides it.
             </p>
-            <KeyValueEditor rows={headers} onChange={setHeaders} keyPlaceholder="Header" valuePlaceholder="Value" vars={vars} />
+            <KeyValueEditor rows={headers} onChange={setHeaders} vars={vars} />
           </div>
         )}
 
@@ -147,7 +165,7 @@ function ScriptPane({ kind, phase, onPhaseChange, script, onScriptChange }: {
           key={phase}
           value={value}
           onChange={(v) => onScriptChange((s) => (isReq ? { ...s, req: v } : { ...s, res: v }))}
-          placeholder={isReq ? "dt.setEnvVar('base', 'https://api.example.com');" : "console.log('done', res.getStatus());"}
+          placeholder={isReq ? "pm.environment.set('timestamp', Date.now());" : "console.log('done', pm.response.code);"}
           extraExtensions={scriptApiExtensions}
         />
       </div>
