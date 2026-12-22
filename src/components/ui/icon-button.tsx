@@ -11,11 +11,7 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
    * beside an 11px `SectionLabel` rather than beside other controls; at 34px
    * such a button drives the caption row taller than the list rows under it.
    *
-   * Set the size through this prop, never with an `h-*`/`w-*` class: `cn()`
-   * cannot tell that `h-6` and `h-ctl` are the same property (`h-ctl` is a
-   * preset utility outside tailwind-merge's height scale), so both survive the
-   * merge and stylesheet order decides — which is why an `h-6 w-6` override
-   * here silently rendered at 34px.
+   * Prefer this prop to an `h-*`/`w-*` class.
    */
   size?: 'xs' | 'sm' | 'md';
   /**
@@ -28,7 +24,7 @@ export interface IconButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEl
 
 /**
  * Icon-only action button — the `rounded p-1.5 text-fg-mute
- * hover:bg-acc hover:text-fg` pattern that was hand-rolled at
+ * hover:bg-fg/[0.07] hover:text-fg` pattern that was hand-rolled at
  * every call site (sidebars, tab bars, panel headers). Always pass a `title`
  * for accessibility since there is no visible label.
  */
@@ -45,7 +41,8 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         'inline-flex shrink-0 items-center justify-center rounded-sm text-fg-mute',
         'transition-[color,background-color,transform] duration-fast ease-out-soft',
         'motion-safe:active:scale-90 motion-safe:active:duration-press',
-        'hover:bg-acc hover:text-fg active:bg-acc/80',
+        // A neutral wash: solid accent under dark text reads as "selected".
+        'hover:bg-fg/[0.07] hover:text-fg active:bg-fg/[0.12]',
         'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
         'disabled:pointer-events-none disabled:opacity-50',
         size === 'xs' ? 'h-6 w-6' : 'h-ctl w-ctl',

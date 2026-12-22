@@ -14,15 +14,30 @@ export interface SegmentedProps<T extends string> {
   onValueChange: (value: T) => void;
   options: SegmentedOption<T>[];
   size?: 'sm' | 'md';
+  /**
+   * `solid` (default) for a tool's main mode switch. `quiet` (raised card
+   * thumb, no accent fill) for switches below it, so one screen has one
+   * solid pill and the main action button still stands out.
+   */
+  tone?: 'solid' | 'quiet';
   className?: string;
   'aria-label'?: string;
+}
+
+/** Fades the side that has more options, so a clipped row looks scrollable. */
+function fadeEdges({ start, end }: { start: boolean; end: boolean }): React.CSSProperties | undefined {
+  if (!start && !end) return undefined;
+  const mask = `linear-gradient(to right, ${start ? 'transparent, #000 28px' : '#000 0'}, ${end ? '#000 calc(100% - 28px), transparent' : '#000 100%'})`;
+  return { maskImage: mask, WebkitMaskImage: mask };
 }
 
 /**
  * Pill / segmented toggle, the standard mode switch for tools.
  *
  * - The selected item is a solid accent thumb with inverted text, which is
- *   unambiguous in both themes and every accent tone.
+ *   unambiguous in both themes and every accent tone (`tone="quiet"` for
+ *   secondary switches).
+ * - Options that do not fit scroll sideways; a fade marks the hidden side.
  * - The track is sunk (`bg-sunk` plus an inset shadow) so the thumb reads
  *   as moving inside a groove.
  * - One thumb sits under the buttons, measured from the selected button and
@@ -34,6 +49,7 @@ export function Segmented<T extends string>({
   onValueChange,
   options,
   size = 'md',
+  tone = 'solid',
   className,
   ...props
 }: SegmentedProps<T>) {
@@ -45,6 +61,16 @@ export function Segmented<T extends string>({
   // separates the first placement (no animation) from later moves.
   const [thumb, setThumb] = React.useState<{ x: number; w: number } | null>(null);
   const ready = React.useRef(false);
+
+  // Which sides have options scrolled out of view, for the edge fade.
+  const [more, setMore] = React.useState({ start: false, end: false });
+  const updateMore = React.useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const start = track.scrollLeft > 1;
+    const end = track.scrollLeft + track.clientWidth < track.scrollWidth - 1;
+    setMore((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
+  }, []);
 
   React.useLayoutEffect(() => {
     const track = trackRef.current;
@@ -59,6 +85,7 @@ export function Segmented<T extends string>({
       else if (el.offsetLeft + el.offsetWidth > track.scrollLeft + track.clientWidth) {
         track.scrollLeft = el.offsetLeft + el.offsetWidth - track.clientWidth;
       }
+      updateMore();
     };
     measure();
     // Re-measure when button widths change (language switch, badge,
@@ -67,7 +94,7 @@ export function Segmented<T extends string>({
     ro.observe(track);
     for (const b of refs.current) if (b) ro.observe(b);
     return () => ro.disconnect();
-  }, [activeIndex, options.length]);
+  }, [activeIndex, options.length, updateMore]);
 
   React.useEffect(() => {
     if (thumb) {
@@ -101,6 +128,8 @@ export function Segmented<T extends string>({
       ref={trackRef}
       role="tablist"
       aria-label={props['aria-label']}
+      onScroll={updateMore}
+      style={fadeEdges(more)}
       className={cn(
         // max-w-full + overflow-x-auto: a narrow window or split pane scrolls
         // the options instead of pushing them off-screen.
@@ -115,7 +144,8 @@ export function Segmented<T extends string>({
           aria-hidden="true"
           className={cn(
             // rounded-md: the app's shape for "selected" (design/RULES.md).
-            'pointer-events-none absolute inset-y-0.5 left-0 rounded-md bg-acc shadow-btn',
+            'pointer-events-none absolute inset-y-0.5 left-0 rounded-md',
+            tone === 'quiet' ? 'border border-line bg-card shadow-soft' : 'bg-acc shadow-btn',
             ready.current && 'motion-safe:transition-transform motion-safe:duration-base motion-safe:ease-spring',
           )}
           style={{ width: thumb.w, transform: `translateX(${thumb.x}px)` }}
@@ -143,7 +173,7 @@ export function Segmented<T extends string>({
               'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
               textSize,
               active
-                ? 'font-semibold text-acc-fg'
+                ? tone === 'quiet' ? 'font-semibold text-fg' : 'font-semibold text-acc-fg'
                 : 'font-medium text-fg-mute hover:text-fg'
             )}
           >
