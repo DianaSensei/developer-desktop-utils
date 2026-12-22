@@ -25,6 +25,7 @@ import {
   newCollection,
   newEnvironment,
   newFolder,
+  newAuth,
   newRequest,
   normalizeRequest,
   uid,
@@ -599,7 +600,9 @@ export function useApiStore() {
 
   // Add a request (or folder) to a collection root, or into a folder by parentId.
   const addItem = useCallback((collectionId: string, kind: 'request' | 'folder', parentId?: string) => {
-    const child: TreeItem = kind === 'request' ? newRequest() : newFolder();
+    // A request added inside a collection starts with the auth set above it, as
+    // in Postman. With none set there, it sends none, same as before.
+    const child: TreeItem = kind === 'request' ? newRequest({ auth: { ...newAuth(), type: 'inherit' } }) : newFolder();
     setCollections((prev) => prev.map((c) => {
       if (c.id !== collectionId) return c;
       if (!parentId) return { ...c, items: [...c.items, child], collapsed: false };

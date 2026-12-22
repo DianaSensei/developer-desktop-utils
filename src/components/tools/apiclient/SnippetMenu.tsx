@@ -13,7 +13,7 @@ export function SnippetMenu({ snippets, onInsert }: { snippets: ScriptSnippet[];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex items-center gap-1 text-[11px] font-medium text-fg-mute transition-colors hover:text-fg">
-        <Sparkles className="h-3 w-3" /> Snippet
+        <Sparkles className="h-3 w-3" /> Snippets
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {snippets.map((s) => (

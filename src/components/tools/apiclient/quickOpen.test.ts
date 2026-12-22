@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listRequests, searchRequests } from './quickOpen';
+import { listRequests, requestPath, searchRequests } from './quickOpen';
 import { newCollection, newFolder, newRequest } from './types';
 
 function fixture() {
@@ -67,5 +67,15 @@ describe('searchRequests', () => {
   it('returns nothing when a token matches nowhere', () => {
     const { shop, admin } = fixture();
     expect(searchRequests([shop, admin], 'zzz')).toEqual([]);
+  });
+});
+
+describe('requestPath', () => {
+  it('gives the collection and folders, outermost first, and nothing for an unknown id', () => {
+    const { shop, admin } = fixture();
+    for (const hit of searchRequests([shop, admin], '')) {
+      expect(requestPath([shop, admin], hit.request.id)).toEqual(hit.path);
+    }
+    expect(requestPath([shop, admin], 'gone')).toEqual([]);
   });
 });

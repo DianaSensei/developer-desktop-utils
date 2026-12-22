@@ -1,41 +1,59 @@
-// Static one-click snippets for the script editors — Postman/Bruno both ship
-// a "add test" style snippet menu; this editor had none. Purely an authoring
-// aid: no new engine capability, just template text against the real dt/req/
-// res API these scripts already run with (see runtime.ts).
+// One-click snippets for the script editors, written with the `pm.*` API that
+// people coming from Postman already know. `dt`/`req`/`res` do the same things
+// (see runtime.ts); both run in every script here.
 
 export interface ScriptSnippet {
   label: string;
   code: string;
 }
 
+const GET_VARIABLE: ScriptSnippet = {
+  label: 'Get an environment variable',
+  code: `const token = pm.environment.get('token');`,
+};
+
 export const PRE_REQUEST_SNIPPETS: ScriptSnippet[] = [
+  GET_VARIABLE,
   {
-    label: 'Set a header',
-    code: `req.setHeader('X-Trace-Id', Date.now().toString());`,
+    label: 'Set an environment variable',
+    code: `pm.environment.set('timestamp', Date.now());`,
   },
   {
-    label: 'Read an environment variable',
-    code: `const token = dt.getEnvVar('token');`,
+    label: 'Set a collection variable',
+    code: `pm.collectionVariables.set('name', 'value');`,
+  },
+  {
+    label: 'Set a request header',
+    code: `pm.request.headers.upsert({ key: 'X-Trace-Id', value: Date.now().toString() });`,
   },
 ];
 
 export const POST_RESPONSE_SNIPPETS: ScriptSnippet[] = [
   {
-    label: 'Assert status code',
-    code: `test('status code is 200', () => {\n  expect(res.getStatus()).to.equal(200);\n});`,
+    label: 'Status code is 200',
+    code: `pm.test('Status code is 200', () => {\n  pm.response.to.have.status(200);\n});`,
   },
   {
-    label: 'Assert response time',
-    code: `test('response time is below 500ms', () => {\n  expect(res.getResponseTime()).to.be.below(500);\n});`,
+    label: 'Response time is below 500 ms',
+    code: `pm.test('Response time is below 500 ms', () => {\n  pm.expect(pm.response.responseTime).to.be.below(500);\n});`,
   },
   {
-    label: 'Assert a JSON body field',
-    code: `test('response has expected field', () => {\n  expect(res.getBody()).to.have.property('id');\n});`,
+    label: 'JSON body has a value',
+    code: `pm.test('id is 1', () => {\n  const json = pm.response.json();\n  pm.expect(json.id).to.eql(1);\n});`,
   },
   {
-    label: 'Set an environment variable from the response',
-    code: `dt.setEnvVar('token', res.getBody().token);`,
+    label: 'Body contains text',
+    code: `pm.test('Body contains text', () => {\n  pm.expect(pm.response.text()).to.include('text to find');\n});`,
   },
+  {
+    label: 'Content-Type header is present',
+    code: `pm.test('Content-Type is present', () => {\n  pm.response.to.have.header('Content-Type');\n});`,
+  },
+  {
+    label: 'Save a value from the response',
+    code: `pm.environment.set('token', pm.response.json().token);`,
+  },
+  GET_VARIABLE,
 ];
 
 // Appends a snippet to the current script text (a blank line between them if

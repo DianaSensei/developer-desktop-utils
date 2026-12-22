@@ -36,6 +36,11 @@ export function listRequests(collections: Collection[]): Omit<QuickOpenHit, 'sco
   return out;
 }
 
+/** The collection and folders a request sits in, outermost first. */
+export function requestPath(collections: Collection[], id: string): string[] {
+  return listRequests(collections).find((r) => r.request.id === id)?.path ?? [];
+}
+
 const scoreToken = (hit: Omit<QuickOpenHit, 'score'>, token: string): number => {
   const name = hit.request.name.toLowerCase();
   const url = hit.request.url.toLowerCase();

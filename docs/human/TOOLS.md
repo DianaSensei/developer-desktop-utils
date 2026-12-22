@@ -518,7 +518,7 @@ The API endpoint is undocumented and may change or refuse; using a personal plan
 
 ### API Client
 
-A Postman/Bruno-style HTTP request workbench: organize requests into collections and folders, set query params, headers, body (JSON, raw, form-data, x-www-form-urlencoded), and auth (Bearer/Basic), then send and inspect the status, timing, size, headers, and pretty-printed body.
+A Postman/Bruno-style HTTP request workbench: organize requests into collections and folders, set query params, headers, body (form-data, x-www-form-urlencoded, raw, binary, GraphQL), and authorization, then send and inspect the status, timing, size, headers, and pretty-printed body.
 
 **What leaves the machine:** exactly the HTTP request you build and click **Send** on — to whatever URL you type. Nothing is sent in the background; there is no polling and no telemetry. Variables in the active environment (`{{var}}`) are substituted into the outgoing request locally before it is sent.
 

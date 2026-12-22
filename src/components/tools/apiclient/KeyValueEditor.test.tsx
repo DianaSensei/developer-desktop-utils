@@ -26,17 +26,17 @@ const headers = () =>
 describe('KeyValueEditor — Resolved column', () => {
   it('is absent when no row uses a {{token}}', () => {
     render(<KeyValueEditor rows={[row('page', '1')]} onChange={() => {}} vars={vars} />);
-    expect(headers()).toEqual(['Name', 'Value']);
+    expect(headers()).toEqual(['Key', 'Value']);
   });
 
   it('is absent entirely when the editor has no variables to resolve against', () => {
     render(<KeyValueEditor rows={[row('page', '{{userId}}')]} onChange={() => {}} />);
-    expect(headers()).toEqual(['Name', 'Value']);
+    expect(headers()).toEqual(['Key', 'Value']);
   });
 
   it('appears once a row uses a token, and shows the current value', () => {
     render(<KeyValueEditor rows={[row('user', '{{userId}}')]} onChange={() => {}} vars={vars} />);
-    expect(headers()).toEqual(['Name', 'Value', 'Resolved']);
+    expect(headers()).toEqual(['Key', 'Value', 'Resolved']);
     // The whole point: the value is readable without hovering the token.
     expect(screen.getByText('42')).toBeTruthy();
   });
@@ -96,7 +96,7 @@ describe('KeyValueEditor — filter for long tables', () => {
   // The rows actually rendered, read off the Name inputs — the filter box is
   // itself a text input, so a document-wide display-value query would match it.
   const renderedNames = () =>
-    screen.getAllByPlaceholderText('Name').map((el) => (el as HTMLInputElement).value);
+    screen.getAllByPlaceholderText('Key').map((el) => (el as HTMLInputElement).value);
 
   it('narrows the rendered rows and reports how many matched', () => {
     render(<KeyValueEditor rows={many(10)} onChange={() => {}} />);

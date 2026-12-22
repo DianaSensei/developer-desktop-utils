@@ -27,6 +27,7 @@ export function VaultManager({ store, open, onClose }: { store: ApiStore; open: 
           <KeyValueEditor
             rows={store.vault}
             onChange={store.setVault}
+            nameLabel={t('name')}
             keyPlaceholder="Secret name"
             valuePlaceholder="Secret value"
             bulkEdit={false}

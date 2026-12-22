@@ -76,11 +76,11 @@ export function MultipartEditor({ rows, onChange, vars }: Readonly<Props>) {
     <div className="overflow-x-auto overflow-y-hidden rounded-sm border border-line text-xs">
       <div className={showResolved ? 'min-w-[34rem]' : 'min-w-[26rem]'}>
       {/* Header and grid match KeyValueEditor: muted uppercase caption,
-          "Name", and a leading 2rem toggle column so Name lines up with
+          "Key", and a leading 2rem toggle column so Key lines up with
           the Query/Headers/Path tables. */}
       <div className={cn('grid border-b border-line bg-chrome text-[11px] font-semibold uppercase tracking-wider text-fg-mute', gridCols)}>
         <div />
-        <div className="border-r px-3 py-1.5">{t('name')}</div>
+        <div className="border-r px-3 py-1.5">{t('key')}</div>
         <div className="border-r px-3 py-1.5">{t('value')}</div>
         {showResolved && <div className="border-r px-3 py-1.5">{t('req.resolved')}</div>}
         <div className="border-r px-3 py-1.5">Content-Type</div>
@@ -172,7 +172,7 @@ function MultipartRow({
         <Input
           value={row.key}
           onChange={(e) => onEdit({ key: e.target.value })}
-          placeholder={t('name')}
+          placeholder={t('key')}
           className={cn(inputCls, dim)}
           spellCheck={false}
         />
