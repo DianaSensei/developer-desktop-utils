@@ -24,7 +24,7 @@ class Sidecar {
     this.id = id; this.bin = bin;
     const base = path.join(root, dir, 'plugins', id);
     this.manifest = JSON.parse(fs.readFileSync(path.join(base, 'manifest.plugin.json')));
-    const built = execSync(`find ${path.join(root, dir)} -name '*.js' -path '*dist*' -not -path '*/node_modules/*'`).toString().trim().split('\n');
+    const built = execSync(`ls ${path.join(root, dir)}/plugins/*/dist/bundle.mjs`).toString().trim().split('\n');
     console.log(id, 'bundle', built.join(' '));
     this.bundle = fs.readFileSync(built[0], 'utf8');
     const data = path.join('/tmp/data', bin);
