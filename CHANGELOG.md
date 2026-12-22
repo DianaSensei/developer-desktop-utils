@@ -6,6 +6,16 @@ the app.
 
 ## Unreleased
 
+### Your data is safer
+
+- **Numbers are no longer rounded.** Long ids such as `12345678901234567890` and amounts such as `10000.00` stay exactly as written in API Client responses, the request body's Format button, GraphQL variables, Pipeline steps (so signatures match), the Mock Server's Format button and the JSON Formatter.
+- **Text Editor keeps unsaved edits.** Quitting, updating or a crash no longer loses changes to open files: they come back unsaved in the same tab. If the file changed on disk meanwhile, saving asks first.
+- **The app always opens.** When the secret vault can't be opened (the keychain is locked, or access was denied after an update), DevTool starts anyway, explains why and offers to try again. It never replaces the key of an existing vault, so allowing access later brings everything back.
+- **Settings survive a crash.** The settings file is replaced in one step, with the last good copy kept as a backup.
+- **Exported settings hold no credentials.** API Client cookies, history, and tokens or passwords typed straight into a request are now left out, as the export screen says.
+- **Fixed:** Basic auth failed when the user name or password had characters such as `ậ`.
+- **Security:** code in the app window can no longer reach the app's own data folder, including the list of folders the Text Editor may open.
+
 ### API Client: tidier Runner results
 
 - **Layout:** Export / Run again sit in the same row as the stats, the result lists have a Method / Request / Tests / Status / Time header with aligned columns, and Passed and Failed share one tile. Run time, Waiting and Data moved into the summary line.

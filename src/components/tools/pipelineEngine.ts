@@ -13,6 +13,7 @@ import {
   type AlgoId, type CryptoJsAlgo, type EncryptAlgo,
 } from './encodeCore';
 import { decryptAesGcm, encryptAesGcm } from '@/lib/aesGcm';
+import { ExactNumber, parseExact, reformatJson, stringifyExact } from '@/lib/exactJson';
 import {
   JWT_ALGORITHMS, decodeSecret, normalizeToken, resolveKey, signToken, verifyToken,
   type JwtAlgorithm, type SecretEncoding,
@@ -230,7 +231,7 @@ export function flattenJson(value: unknown, prefix = ''): Record<string, string>
   const out: Record<string, string> = {};
   if (value === null || value === undefined) {
     if (prefix) out[prefix] = '';
-  } else if (typeof value !== 'object') {
+  } else if (typeof value !== 'object' || value instanceof ExactNumber) {
     if (prefix) out[prefix] = String(value);
   } else if (Array.isArray(value)) {
     if (value.length === 0 && prefix) { out[prefix] = '[]'; }
@@ -244,21 +245,31 @@ export function flattenJson(value: unknown, prefix = ''): Record<string, string>
   return out;
 }
 
-function parseJson(text: string, what: string): unknown {
-  try { return JSON.parse(text); }
+function jsonOr<T>(what: string, read: () => T): T {
+  try { return read(); }
   catch (e) { throw new Error(`${what} is not valid JSON: ${(e as Error).message}`); }
 }
 
+const parseJson = (text: string, what: string): unknown => jsonOr(what, () => JSON.parse(text));
+
+/** The step input as a tree. A pipeline signs and hashes what it is given, so
+ *  numbers a double would change (long ids, `10000.00`) stay as written. */
+const parseInputJson = (text: string): unknown => jsonOr('Input', () => parseExact(text));
+
+/** The fields of a JSON text, as the JSON input step lists them. */
+export const flattenJsonText = (text: string): Record<string, string> => flattenJson(parseExact(text));
+
+const INDENT_UNIT: Record<JsonIndent, string> = { minify: '', tab: '\t', pretty4: '    ', pretty: '  ' };
+
 /** JSON text in the chosen layout. */
 export function formatJson(value: unknown, indent: JsonIndent): string {
-  if (indent === 'minify') return JSON.stringify(value);
-  return JSON.stringify(value, null, indent === 'tab' ? '\t' : indent === 'pretty4' ? 4 : 2);
+  return stringifyExact(value, INDENT_UNIT[indent]);
 }
 
 /** Object keys sorted at every depth (arrays keep their order). */
 export function sortKeysDeep(value: unknown, order: 'asc' | 'desc' = 'asc'): unknown {
   if (Array.isArray(value)) return value.map((v) => sortKeysDeep(v, order));
-  if (value === null || typeof value !== 'object') return value;
+  if (value === null || typeof value !== 'object' || value instanceof ExactNumber) return value;
   const keys = Object.keys(value).sort(compareCodeUnits);
   if (order === 'desc') keys.reverse();
   const out: Record<string, unknown> = {};
@@ -272,7 +283,7 @@ export function sortKeysDeep(value: unknown, order: 'asc' | 'desc' = 'asc'): unk
 export function jsonStringLiteral(input: string, opts: { minify: boolean; quotes: boolean }): string {
   let text = input;
   if (opts.minify) {
-    try { text = JSON.stringify(JSON.parse(input)); } catch { /* not JSON: escape as is */ }
+    try { text = reformatJson(input, ''); } catch { /* not JSON: escape as is */ }
   }
   const literal = JSON.stringify(text);
   return opts.quotes ? literal : literal.slice(1, -1);
@@ -290,14 +301,32 @@ export function parseJsonStringLiteral(input: string, pretty: boolean): string {
   }
   if (typeof text !== 'string') throw new Error('Input is not a JSON string');
   if (!pretty) return text;
-  try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
+  try { return reformatJson(text, '  '); } catch { return text; }
+}
+
+/** js-yaml writes only what a double holds, so exact numbers go through it as
+ *  plain words that appear nowhere in the input, then get their digits back. */
+function holdExactNumbers(root: unknown, input: string): { value: unknown; restore: (yaml: string) => string } {
+  let mark = 'exactnum';
+  while (input.includes(mark)) mark += 'x';
+  const held: string[] = [];
+  const hold = (v: unknown): unknown => {
+    if (v instanceof ExactNumber) return `${mark}_${held.push(v.text) - 1}_`;
+    if (Array.isArray(v)) return v.map(hold);
+    if (v === null || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, hold(x)]));
+  };
+  return {
+    value: hold(root),
+    restore: (yaml) => yaml.replace(new RegExp(`${mark}_(\\d+)_`, 'g'), (_m, i: string) => held[Number(i)]),
+  };
 }
 
 /** A value as the next step should see it: strings raw, everything else as JSON. */
 function stringify(value: unknown): string {
   if (typeof value === 'string') return value;
   if (value === undefined) return '';
-  return typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : String(value);
+  return typeof value === 'object' && value !== null ? stringifyExact(value, '  ') : String(value);
 }
 
 /**
@@ -321,7 +350,7 @@ export function readJsonPath(root: unknown, path: string): unknown {
       const idx = t < 0 ? cur.length + t : t;
       if (idx < 0 || idx >= cur.length) throw new Error(`Path not found: index ${t} is out of range (length ${cur.length}).`);
       cur = cur[idx];
-    } else if (cur !== null && typeof cur === 'object' && String(t) in (cur as object)) {
+    } else if (cur !== null && typeof cur === 'object' && !(cur instanceof ExactNumber) && String(t) in (cur as object)) {
       cur = (cur as Record<string, unknown>)[String(t)];
     } else {
       throw new Error(`Path not found: no "${t}" in ${Array.isArray(cur) ? 'array' : cur === null ? 'null' : typeof cur}.`);
@@ -364,15 +393,15 @@ export function decodeCompact(token: string, part: JwtPart): string {
   const parts = t.split('.');
   if (parts.length === 5) throw new Error('This is an encrypted token (JWE, 5 parts); only signed tokens (3 parts) can be decoded.');
   if (parts.length !== 3) throw new Error(`A JWT/JWS has 3 parts separated by dots; this has ${parts.length}.`);
-  const header = parseJson(decodeSegment(parts[0], 'header'), 'Header');
+  const header = jsonOr('Header', () => parseExact(decodeSegment(parts[0], 'header')));
   const payloadText = decodeSegment(parts[1], 'payload');
   let payload: unknown = payloadText;
-  try { payload = JSON.parse(payloadText); } catch { /* a JWS payload may be any bytes */ }
+  try { payload = parseExact(payloadText); } catch { /* a JWS payload may be any bytes */ }
   switch (part) {
-    case 'header':    return JSON.stringify(header, null, 2);
+    case 'header':    return stringifyExact(header, '  ');
     case 'payload':   return stringify(payload);
     case 'signature': return parts[2];
-    case 'all':       return JSON.stringify({ header, payload, signature: parts[2] }, null, 2);
+    case 'all':       return stringifyExact({ header, payload, signature: parts[2] }, '  ');
   }
 }
 
@@ -517,7 +546,7 @@ async function partValue(part: ComposePart, input: string, json: () => unknown, 
  */
 async function compose(step: PipelineStep, input: string, ctx: RunContext): Promise<string> {
   let parsed: { value: unknown } | undefined;
-  const json = () => (parsed ??= { value: parseJson(input, 'Input') }).value;
+  const json = () => (parsed ??= { value: parseInputJson(input) }).value;
 
   let parts = (step.composeParts ?? []).filter((p) => p.enabled);
   // Byte order, as in the JSON Input step: what gateways sign by.
@@ -552,7 +581,7 @@ async function run(step: PipelineStep, input: string, ctx: RunContext = {}): Pro
       return step.textValue ?? '';
     case 'json-input': {
       let flatMap: Record<string, string> = {};
-      try { flatMap = flattenJson(JSON.parse(step.jsonText ?? '')); } catch { /* empty */ }
+      try { flatMap = flattenJsonText(step.jsonText ?? ''); } catch { /* empty */ }
       let active = (step.jsonFields ?? []).filter((f) => f.enabled);
       const sort = step.jsonSort ?? 'none';
       // Byte (ASCII) order, as payment gateways sign it (OnePay vpc_*,
@@ -614,7 +643,7 @@ async function run(step: PipelineStep, input: string, ctx: RunContext = {}): Pro
     case 'jwt-verify': {
       const outcome = await verifyToken({ token: input, algorithm: step.jwtAlg ?? 'HS256', key: await verifyKeyInput(step, input) });
       if (!outcome.valid) throw new Error(outcome.message);
-      return JSON.stringify(outcome.payload, null, 2);
+      return decodeCompact(input, 'payload');
     }
     case 'jws-sign':
       return jwsSign(step, input);
@@ -623,7 +652,7 @@ async function run(step: PipelineStep, input: string, ctx: RunContext = {}): Pro
 
     // Extract
     case 'json-path':
-      return stringify(readJsonPath(parseJson(input, 'Input'), step.path ?? ''));
+      return stringify(readJsonPath(parseInputJson(input), step.path ?? ''));
     case 'regex-extract': {
       if (!step.pattern) return input;
       const flags = (step.regexFlags ?? '').replace(/[^dimsuvy]/g, '');
@@ -660,19 +689,19 @@ async function run(step: PipelineStep, input: string, ctx: RunContext = {}): Pro
       if (step.regex) return step.find ? input.replace(new RegExp(step.find, 'g'), step.replacement ?? '') : input;
       return input.split(step.find ?? '').join(step.replacement ?? '');
     case 'json-format':
-      return formatJson(parseJson(input, 'Input'), step.jsonIndent ?? 'pretty');
+      return jsonOr('Input', () => reformatJson(input, INDENT_UNIT[step.jsonIndent ?? 'pretty']));
     case 'json-minify':
-      return JSON.stringify(parseJson(input, 'Input'));
+      return jsonOr('Input', () => reformatJson(input, ''));
     case 'json-stringify':
       return jsonStringLiteral(input, { minify: step.stringifyMinify ?? true, quotes: step.stringifyQuotes ?? true });
     case 'json-parse-string':
       return parseJsonStringLiteral(input, step.unescapePretty ?? true);
     case 'json-sort-keys':
-      return formatJson(sortKeysDeep(parseJson(input, 'Input'), step.jsonSort === 'desc' ? 'desc' : 'asc'), step.jsonIndent ?? 'pretty');
+      return formatJson(sortKeysDeep(parseInputJson(input), step.jsonSort === 'desc' ? 'desc' : 'asc'), step.jsonIndent ?? 'pretty');
     case 'json-to-yaml': {
-      const value = parseJson(input, 'Input');
+      const { value, restore } = holdExactNumbers(parseInputJson(input), input);
       const { dump } = await import('js-yaml');
-      return dump(value, { indent: 2, lineWidth: -1, noRefs: true }).replace(/\n$/, '');
+      return restore(dump(value, { indent: 2, lineWidth: -1, noRefs: true }).replace(/\n$/, ''));
     }
     case 'yaml-to-json': {
       const { load, CORE_SCHEMA, mergeTag } = await import('js-yaml');

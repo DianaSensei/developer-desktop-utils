@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseExact, stringifyExact } from '@/lib/exactJson';
 import { queryJson } from './jsonpath';
 
 const data = {
@@ -42,5 +43,15 @@ describe('queryJson', () => {
 
   it('a missing key yields no match', () => {
     expect(queryJson(data, '$.store.missing')).toEqual([]);
+  });
+});
+
+describe('queryJson on numbers kept as text', () => {
+  const exact = parseExact('{"items":[{"id":12345678901234567890}],"n":1.50}');
+
+  it('returns them whole and never looks inside them', () => {
+    expect(stringifyExact(queryJson(exact, '$.items[0].id'), '')).toBe('12345678901234567890');
+    expect(stringifyExact(queryJson(exact, '$.*'), '')).toBe('[[{"id":12345678901234567890}],1.50]');
+    expect(queryJson(exact, '$..text')).toEqual([]);
   });
 });

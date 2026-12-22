@@ -26,6 +26,11 @@ describe('JSON Formatter — formatting keeps the data', () => {
     expect(minify('[0.12345678901234567890123, 1e999]')).toBe('[0.12345678901234567890123,1e999]');
   });
 
+  it('trailing zeros and exponents stay as typed', () => {
+    expect(minify('{"amount": 10000.00, "rate": 1.10, "e": 1e5}')).toBe('{"amount":10000.00,"rate":1.10,"e":1e5}');
+    expect(minify('[007, 5.]')).toBe('[7,5]');
+  });
+
   it('a lenient leading + is dropped so the output is valid JSON', () => {
     expect(minify('{a: +5}')).toBe('{"a":5}');
   });

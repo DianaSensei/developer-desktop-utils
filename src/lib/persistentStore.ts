@@ -1,16 +1,15 @@
 // Tauri-backed replacement for localStorage with the same synchronous API.
 //
-// The store plugin is async, but usePersistentState and other callers read
-// synchronously, so the whole store is loaded into an in-memory string cache
-// at boot (initPersistentStore, awaited in main.tsx) and every read is served
-// from it. Writes update the cache immediately and are saved by the store's
-// autoSave debounce, with an explicit flush when the app is hidden or closed.
-// Values are opaque strings, as with localStorage.
+// Tauri commands are async, but usePersistentState and other callers read
+// synchronously, so all settings are loaded into an in-memory string cache at
+// boot (initPersistentStore, awaited in main.tsx) and every read is served
+// from it. Writes update the cache immediately and go to the Rust side
+// (src-tauri/src/settings.rs) in batches; it saves the file shortly after, on
+// an explicit flush, and when the app exits. Values are opaque strings, as
+// with localStorage.
 
-import { load, type Store } from '@tauri-apps/plugin-store';
 import { isTauri } from '@/lib/platform';
 
-const STORE_FILE = 'app-settings.json';
 const MIGRATION_FLAG = '__migratedFromLocalStorage';
 const THEME_MIGRATION_FLAG = '__migratedThemeKey_v1';
 const OLD_DARK_MODE_KEY = 'devtool-dark-mode';
@@ -20,15 +19,60 @@ const THEME_SHADOW_KEY = 'devtool-theme-shadow';
 export type ThemePreference = 'light' | 'dark' | 'system';
 const VALID_THEME_VALUES: ThemePreference[] = ['light', 'dark', 'system'];
 
-let store: Store | null = null;
 const cache = new Map<string, string>();
+
+/** What the Rust side had to do about a damaged settings file. */
+export type SettingsRecovery = 'backup' | 'lost';
+let recovery: SettingsRecovery | null = null;
+/** Set when this launch could not read the settings file as it was. */
+export function settingsRecovery(): SettingsRecovery | null {
+  return recovery;
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(command, args);
+}
+
+/** Changes not handed to the Rust side yet; `null` removes the key. */
+let pending: Record<string, unknown> = {};
+let sending: Promise<void> | null = null;
+
+/** Hands over everything pending, one batch at a time so that a later value
+ *  can never be overtaken by an earlier one. */
+async function send(): Promise<void> {
+  await Promise.resolve(); // let the current burst of changes finish
+  while (Object.keys(pending).length > 0) {
+    const changes = pending;
+    pending = {};
+    try {
+      await call<void>('settings_apply', { changes });
+    } catch (e) {
+      // Kept for the next change or flush to send again.
+      pending = { ...changes, ...pending };
+      console.error('[settings] could not save', e);
+      break;
+    }
+  }
+  sending = null;
+}
+
+function sendSoon(): Promise<void> {
+  sending ??= send();
+  return sending;
+}
+
+function queue(key: string, value: unknown): void {
+  pending[key] = value;
+  void sendSoon();
+}
 
 // Set once at the end of initPersistentStore, before any provider writes
 // its defaults: `true` means the store was empty at boot (a new install).
 let freshInstall = false;
 
-async function migrateFromLocalStorage(s: Store): Promise<void> {
-  if (await s.get(MIGRATION_FLAG)) return;
+async function migrateFromLocalStorage(saved: Record<string, unknown>): Promise<void> {
+  if (saved[MIGRATION_FLAG]) return;
 
   const keys = Object.keys(localStorage).filter(
     (k) => k.startsWith('devtool-') || k.startsWith('devtool:')
@@ -36,18 +80,18 @@ async function migrateFromLocalStorage(s: Store): Promise<void> {
   for (const key of keys) {
     const value = localStorage.getItem(key);
     if (value === null) continue;
-    cache.set(key, value);
-    await s.set(key, value);
+    saved[key] = value;
+    queue(key, value);
   }
-  await s.set(MIGRATION_FLAG, true);
-  await s.save();
+  queue(MIGRATION_FLAG, true);
+  await flushPersistentStore();
   for (const key of keys) localStorage.removeItem(key);
 }
 
 // One-time migration of the boolean `devtool-dark-mode` key to the
 // three-state `devtool-theme` key.
-async function migrateThemeKey(s: Store): Promise<void> {
-  if (await s.get(THEME_MIGRATION_FLAG)) return;
+async function migrateThemeKey(saved: Record<string, unknown>): Promise<void> {
+  if (saved[THEME_MIGRATION_FLAG]) return;
 
   const old = cache.get(OLD_DARK_MODE_KEY);
   const mapped: ThemePreference =
@@ -64,8 +108,8 @@ async function migrateThemeKey(s: Store): Promise<void> {
 
   storageRemove(OLD_DARK_MODE_KEY);
 
-  await s.set(THEME_MIGRATION_FLAG, true);
-  await s.save();
+  queue(THEME_MIGRATION_FLAG, true);
+  await flushPersistentStore();
 }
 
 export async function initPersistentStore(): Promise<void> {
@@ -82,19 +126,21 @@ export async function initPersistentStore(): Promise<void> {
     return;
   }
 
-  const s = await load(STORE_FILE, { defaults: {}, autoSave: 100 });
-  store = s;
-  await migrateFromLocalStorage(s);
+  const { entries: saved, recovered } = await call<{
+    entries: Record<string, unknown>;
+    recovered: SettingsRecovery | null;
+  }>('settings_load');
+  recovery = recovered;
+  await migrateFromLocalStorage(saved);
 
-  const entries = await s.entries<string>();
-  for (const [key, value] of entries) {
+  for (const [key, value] of Object.entries(saved)) {
     if (key === MIGRATION_FLAG || key === THEME_MIGRATION_FLAG) continue;
     if (typeof value === 'string') cache.set(key, value);
   }
 
   freshInstall = cache.size === 0;
 
-  await migrateThemeKey(s);
+  await migrateThemeKey(saved);
 }
 
 // True only for a new install. Use it for one-time defaults (onboarding,
@@ -123,27 +169,32 @@ export function freezeWrites(): void {
 export function storageSet(key: string, value: string): void {
   if (frozen) return;
   cache.set(key, value);
-  if (isTauri) void store?.set(key, value);
+  if (isTauri) queue(key, value);
   else try { localStorage.setItem(key, value); } catch { /* unavailable — cache is still authoritative for this session */ }
 }
 
 export function storageRemove(key: string): void {
   if (frozen) return;
   cache.delete(key);
-  if (isTauri) void store?.delete(key);
+  if (isTauri) queue(key, null);
   else try { localStorage.removeItem(key); } catch { /* unavailable */ }
 }
 
 export async function flushPersistentStore(): Promise<void> {
-  if (isTauri) await store?.save();
+  if (isTauri) {
+    await sendSoon();
+    await call<void>('settings_flush');
+  }
   // Web: storageSet already writes localStorage synchronously — nothing to flush.
 }
 
 export async function clearPersistentStore(): Promise<void> {
   cache.clear();
   if (isTauri) {
-    await store?.clear();
-    await store?.save();
+    await sending;
+    pending = {};
+    await call<void>('settings_clear');
+    await call<void>('settings_flush');
   } else {
     try { localStorage.clear(); } catch { /* unavailable */ }
   }

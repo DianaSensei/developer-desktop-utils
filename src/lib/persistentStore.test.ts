@@ -1,44 +1,37 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// In-memory stand-in for a `@tauri-apps/plugin-store` Store instance, backed
-// by whatever `fakeStoreData` the test sets before calling
-// `initPersistentStore()`. Mirrors just the subset of the real Store API
-// persistentStore.ts actually uses.
-class FakeStore {
-  data: Map<string, unknown>;
-  constructor(initial: Record<string, unknown> = {}) {
-    this.data = new Map(Object.entries(initial));
-  }
-  async get(key: string) {
-    return this.data.has(key) ? this.data.get(key) : undefined;
-  }
-  async set(key: string, value: unknown) {
-    this.data.set(key, value);
-  }
-  async delete(key: string) {
-    this.data.delete(key);
-  }
-  async save() {}
-  async clear() {
-    this.data.clear();
-  }
-  async entries() {
-    return Array.from(this.data.entries());
-  }
-}
-
+// Stand-in for the Rust side (src-tauri/src/settings.rs), seeded by whatever
+// `fakeStoreData` the test sets before calling `initPersistentStore()`.
 let fakeStoreData: Record<string, unknown> = {};
+let recovered: string | null = null;
+let failApply = false;
+let commands: string[] = [];
 
-vi.mock('@tauri-apps/plugin-store', () => ({
-  load: vi.fn(async () => new FakeStore(fakeStoreData)),
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(async (command: string, args?: { changes: Record<string, unknown> }) => {
+    commands.push(command);
+    if (command === 'settings_load') return { entries: { ...fakeStoreData }, recovered };
+    if (command === 'settings_clear') fakeStoreData = {};
+    if (command === 'settings_apply') {
+      if (failApply) throw new Error('disk full');
+      for (const [key, value] of Object.entries(args!.changes)) {
+        if (value === null) delete fakeStoreData[key];
+        else fakeStoreData[key] = value;
+      }
+    }
+    return undefined;
+  }),
 }));
 
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
   fakeStoreData = {};
+  recovered = null;
+  failApply = false;
+  commands = [];
   // This file exercises persistentStore.ts's Tauri code path (the mocked
-  // plugin-store above) — `@/lib/platform`'s `isTauri` reads
+  // commands above) — `@/lib/platform`'s `isTauri` reads
   // `window.__TAURI_INTERNALS__` once at import time, so it has to be set
   // before the `import('./persistentStore')` in each test, and `platform.ts`
   // has to be freshly re-evaluated (via the vi.resetModules() above) to
@@ -161,8 +154,45 @@ describe('wasFreshInstall', () => {
   });
 });
 
-// The `npm run dev`/`vite preview` path — no Tauri IPC bridge, so the store
-// plugin's `load()` would throw before ever resolving (confirmed live: it
+describe('saving', () => {
+  it('hands a burst of changes over as one batch with the latest values', async () => {
+    const mod = await import('./persistentStore');
+    await mod.initPersistentStore();
+    commands = [];
+    mod.storageSet('devtool:a', '1');
+    mod.storageSet('devtool:a', '2');
+    mod.storageSet('devtool:b', 'x');
+    mod.storageRemove('devtool:b');
+    await mod.flushPersistentStore();
+    expect(commands).toEqual(['settings_apply', 'settings_flush']);
+    expect(fakeStoreData['devtool:a']).toBe('2');
+    expect('devtool:b' in fakeStoreData).toBe(false);
+  });
+
+  it('keeps changes that could not be handed over and sends them again', async () => {
+    const mod = await import('./persistentStore');
+    await mod.initPersistentStore();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    failApply = true;
+    mod.storageSet('devtool:a', '1');
+    await mod.flushPersistentStore();
+    expect(fakeStoreData['devtool:a']).toBeUndefined();
+    failApply = false;
+    mod.storageSet('devtool:b', '2');
+    await mod.flushPersistentStore();
+    expect(fakeStoreData).toMatchObject({ 'devtool:a': '1', 'devtool:b': '2' });
+  });
+
+  it('says when the settings file had to be recovered', async () => {
+    recovered = 'backup';
+    const mod = await import('./persistentStore');
+    await mod.initPersistentStore();
+    expect(mod.settingsRecovery()).toBe('backup');
+  });
+});
+
+// The `npm run dev`/`vite preview` path — no Tauri IPC bridge, so the
+// `settings_load` command would throw before ever resolving (confirmed live: it
 // blocked the whole app from rendering). Falls back to plain `localStorage`
 // instead, which already works natively in a real browser.
 describe('web mode (no Tauri)', () => {

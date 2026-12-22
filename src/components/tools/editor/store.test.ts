@@ -574,3 +574,103 @@ describe('EditorStore — large files', () => {
     expect(small.getSnapshot().notice?.code).toBe('tooLargeToEdit');
   });
 });
+
+describe('EditorStore — unsaved edits of files', () => {
+  beforeEach(async () => { await store.openFolder(); });
+
+  async function restart() {
+    store.flushPersist();
+    await store.flushBackups();
+    store = makeStore();
+    await store.hydrate();
+  }
+  const tabOf = (name: string) => snap().tabs.find((t) => t.name === name)!;
+
+  it('come back after a restart, in tabs that are not in front too', async () => {
+    await store.openFile(`${R}/a.txt`);
+    type('unsaved');
+    await store.openFile(`${R}/src/main.ts`);
+    await restart();
+
+    expect(tabOf('a.txt')).toMatchObject({ dirty: true, status: 'ready', external: null });
+    expect(tabOf('main.ts').dirty).toBe(false);
+    expect(store.currentState(tabOf('a.txt').id)!.doc.toString()).toBe('alpha\nunsaved');
+    // The file itself was not touched, and saving works as usual.
+    expect((await fs.readFile(`${R}/a.txt`)).content).toBe('alpha\n');
+    expect(await store.save(tabOf('a.txt').id)).toBe('saved');
+    expect((await fs.readFile(`${R}/a.txt`)).content).toBe('alpha\nunsaved');
+    expect(await fs.backups.list()).toEqual([]);
+  });
+
+  it('survive several restarts', async () => {
+    await store.openFile(`${R}/a.txt`);
+    type('1');
+    await restart();
+    await restart();
+    type('2');
+    await restart();
+    expect(view.state.doc.toString()).toBe('alpha\n12');
+  });
+
+  it('ask before saving over a file that changed meanwhile', async () => {
+    await store.openFile(`${R}/a.txt`);
+    type('mine');
+    store.flushPersist();
+    await store.flushBackups();
+    await fs.writeFile(`${R}/a.txt`, 'theirs\n');
+    store = makeStore();
+    await store.hydrate();
+
+    expect(activeTab()).toMatchObject({ dirty: true, external: 'changed' });
+    expect(view.state.doc.toString()).toBe('alpha\nmine');
+    expect(await store.save(activeTab().id)).toBe('conflict');
+  });
+
+  it('are kept when the file was deleted; saving creates it again', async () => {
+    await store.openFile(`${R}/a.txt`);
+    type('mine');
+    store.flushPersist();
+    await store.flushBackups();
+    await fs.delete(`${R}/a.txt`);
+    store = makeStore();
+    await store.hydrate();
+
+    expect(activeTab()).toMatchObject({ dirty: true, external: 'deleted' });
+    expect(await store.save(activeTab().id)).toBe('saved');
+    expect((await fs.readFile(`${R}/a.txt`)).content).toBe('alpha\nmine');
+  });
+
+  it('become an untitled tab when the folder is no longer open', async () => {
+    await store.openFile(`${R}/a.txt`);
+    type('mine');
+    store.flushPersist();
+    await store.flushBackups();
+    storage.set('folders', '[]');
+    store = makeStore();
+    await store.hydrate();
+    expect(snap().tabs.map((t) => t.kind)).toEqual(['untitled']);
+    expect(view.state.doc.toString()).toBe('alpha\nmine');
+  });
+
+  it('leave no backup behind once saved, undone, reloaded or closed', async () => {
+    const edit = async () => {
+      type('x');
+      await store.flushBackups();
+      expect(await fs.backups.list()).toHaveLength(1);
+    };
+    await store.openFile(`${R}/a.txt`);
+    const { id } = activeTab();
+    await edit();
+    view.dispatch({ changes: { from: view.state.doc.length - 1, to: view.state.doc.length } });
+    expect(await fs.backups.list()).toEqual([]);
+    await edit();
+    await store.reload(id);
+    expect(await fs.backups.list()).toEqual([]);
+    await edit();
+    await store.save(id);
+    expect(await fs.backups.list()).toEqual([]);
+    await edit();
+    store.closeTab(id);
+    expect(await fs.backups.list()).toEqual([]);
+  });
+});

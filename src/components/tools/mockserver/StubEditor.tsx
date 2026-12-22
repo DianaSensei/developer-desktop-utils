@@ -11,6 +11,7 @@ import { KeyValueEditor } from '../apiclient/KeyValueEditor';
 import { newKeyValue, type KeyValue } from '../apiclient/types';
 import { MatcherEditor } from './MatcherEditor';
 import { STUB_METHODS, type BodyType, type ResponseMode, type ScriptResult, type Stub, type StubMethod } from './types';
+import { reformatJson } from '@/lib/exactJson';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/mockserver/MockServer.messages';
 
@@ -51,7 +52,7 @@ export function StubEditor({ stub, onChange, testScript }: Props) {
 
   const formatJson = () => {
     try {
-      onChange({ body: JSON.stringify(JSON.parse(stub.body), null, 2) });
+      onChange({ body: reformatJson(stub.body, '  ') });
       setJsonError(false);
     } catch {
       setJsonError(true);

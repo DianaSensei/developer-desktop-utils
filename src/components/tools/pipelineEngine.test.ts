@@ -310,3 +310,34 @@ describe('JSON steps', () => {
     expect(r[1].error).toMatch(/Input is not valid JSON/);
   });
 });
+
+describe('Pipeline engine — numbers stay as written', () => {
+  const ORDER = '{"orderId":12345678901234567890,"amount":10000.00,"rate":1.10}';
+
+  it('in the string a gateway signs', async () => {
+    const fields = ['amount', 'orderId'].map((key) => ({ id: key, type: 'json' as const, key, enabled: true }));
+    const r = await final([step({ op: 'json-input', jsonText: ORDER, jsonFields: fields })]);
+    expect(r.output).toBe('amount=10000.00&orderId=12345678901234567890');
+  });
+
+  it.each([
+    ['json-minify', ORDER],
+    ['json-stringify', JSON.stringify(ORDER)],
+    ['json-to-yaml', 'orderId: 12345678901234567890\namount: 10000.00\nrate: 1.10'],
+  ] as const)('through %s', async (op, expected) => {
+    expect(await final([text(ORDER), step({ op })])).toEqual({ output: expected });
+  });
+
+  it('through sort, path and compose', async () => {
+    expect((await final([text(ORDER), step({ op: 'json-sort-keys', jsonIndent: 'minify' })])).output)
+      .toBe('{"amount":10000.00,"orderId":12345678901234567890,"rate":1.10}');
+    expect((await final([text(ORDER), step({ op: 'json-path', path: 'orderId' })])).output).toBe('12345678901234567890');
+    const part: ComposePart = { id: 'p', enabled: true, source: 'json-path', value: 'amount', label: 'amt' };
+    expect((await final([text(ORDER), step({ op: 'compose', composeParts: [part] })])).output).toBe('amt=10000.00');
+  });
+
+  it('in a decoded token', async () => {
+    const token = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(ORDER).toString('base64url')}.`;
+    expect((await final([text(token), step({ op: 'jwt-decode' })])).output).toContain('"orderId": 12345678901234567890');
+  });
+});

@@ -5,17 +5,18 @@
 // macOS, Credential Manager on Windows, Secret Service on Linux), not next
 // to the data.
 //
-// Fallback (fails open): when no keychain is available (e.g. Linux without
-// Secret Service), the key is stored in `<app_data>/secrets.key` with mode
-// 0600. Anyone who can read the app data directory can then read the
-// secrets, including code in the webview (its fs scope covers app data); it
-// only protects a copied `secrets.enc`. Failing closed would
-// break 2FA and JWT tools on those machines. The active mode is reported by
-// `secret_vault_status` and shown in Settings.
+// Fallback (fails open): when no keychain is available on first use (e.g. Linux
+// without Secret Service), the key is stored in `<app_data>/secrets.key` with mode
+// 0600. Anyone who can read the app data directory can then read the secrets
+// (code in the webview cannot: it has no fs scope there); it only protects a
+// copied `secrets.enc`. Failing closed would break 2FA and JWT tools on those
+// machines. The active mode is reported by `secret_vault_status` and shown in
+// Settings.
 //
 // The vault is never re-initialized automatically when it cannot be
-// decrypted (e.g. the keychain entry was deleted); commands return an error
-// instead. `secret_vault_reset` discards it on explicit user request.
+// decrypted (e.g. the keychain entry was deleted, or access to it denied): no
+// new key is made while a vault exists, and commands return an error instead.
+// `secret_vault_reset` discards it on explicit user request.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -51,9 +52,11 @@ pub enum KeyMode {
 pub struct VaultStatus {
     pub encrypted: bool,
     pub key_mode: KeyMode,
-    /// `false` when a vault exists but the current key cannot open it, which
-    /// usually means the keychain entry was deleted or replaced.
+    /// `false` when a vault exists but cannot be opened: the keychain is
+    /// locked or denied, or its entry was deleted or replaced.
     pub readable: bool,
+    /// Why it cannot be opened.
+    pub error: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -63,9 +66,12 @@ struct VaultFile {
     ciphertext: String,
 }
 
+type ResolvedKey = ([u8; KEY_LEN], KeyMode);
+
 #[derive(Default)]
 pub struct VaultState {
-    key: Mutex<Option<([u8; KEY_LEN], KeyMode)>>,
+    /// `None` until first use; see `key_for` for why a failure is kept.
+    key: Mutex<Option<Result<ResolvedKey, String>>>,
     // Held for the whole command, including key resolution: two first-time
     // writes racing could otherwise each create a different key and leave
     // `secrets.enc` encrypted with a key that no longer matches.
@@ -94,54 +100,117 @@ fn decode_key(raw: &str) -> Option<[u8; KEY_LEN]> {
 }
 
 /// Returns the key, creating it if needed. Cached in state because keychain
-/// access can be slow and the vault is used on every tool operation.
-fn key_for(app: &AppHandle, state: &VaultState) -> Result<([u8; KEY_LEN], KeyMode), String> {
-    if let Some(cached) = *state.key.lock().map_err(|e| e.to_string())? {
-        return Ok(cached);
+/// access can be slow and the vault is used on every tool operation. A failure
+/// is cached too: on macOS each keychain read may show a password prompt, and
+/// the app reads many secrets at startup. `secret_vault_status` tries again.
+fn key_for(app: &AppHandle, state: &VaultState) -> Result<ResolvedKey, String> {
+    let mut slot = state.key.lock().map_err(|e| e.to_string())?;
+    if slot.is_none() {
+        *slot = Some(load_or_create_key(app));
     }
-
-    let resolved = load_or_create_key(app)?;
-    *state.key.lock().map_err(|e| e.to_string())? = Some(resolved);
-    Ok(resolved)
+    slot.clone().unwrap_or_else(|| Err("Kho bí mật chưa có khoá".into()))
 }
 
-fn load_or_create_key(app: &AppHandle) -> Result<([u8; KEY_LEN], KeyMode), String> {
-    if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER) {
-        match entry.get_password() {
-            Ok(existing) => {
-                if let Some(key) = decode_key(&existing) {
-                    return Ok((key, KeyMode::Keychain));
-                }
-                // A malformed keychain entry is reported rather than overwritten,
-                // which would make existing data unreadable.
-                return Err(
-                    "Mục khoá trong keychain không hợp lệ. Xoá mục \"devtool / secret-vault-key\" \
-                     rồi mở lại app để tạo kho mới (dữ liệu bí mật cũ sẽ không đọc lại được)."
-                        .to_string(),
-                );
-            }
-            Err(keyring::Error::NoEntry) => {
-                let key = random_bytes(KEY_LEN)?;
-                if entry.set_password(&BASE64.encode(&key)).is_ok() {
-                    return Ok((<[u8; KEY_LEN]>::try_from(key.as_slice()).unwrap(), KeyMode::Keychain));
-                }
-                // Keychain write failed; fall back to the key file.
-            }
-            Err(_) => {
-                // No Secret Service, locked, or denied; fall back to the key file.
-            }
-        }
-    }
+/// What the keychain answered.
+enum KeychainRead {
+    Found([u8; KEY_LEN]),
+    /// The entry exists but does not hold a key.
+    Malformed,
+    /// The keychain works and has no entry.
+    Missing,
+    /// No Secret Service, locked, or access denied.
+    Unavailable(String),
+}
 
-    let path = app_data(app)?.join(KEY_FILE);
-    if let Ok(existing) = std::fs::read_to_string(&path) {
-        if let Some(key) = decode_key(&existing) {
-            return Ok((key, KeyMode::File));
-        }
+/// What is on disk under `VAULT_FILE`.
+enum VaultOnDisk {
+    None,
+    Sealed(VaultFile),
+    /// Present but unreadable or not a vault file; it must not be replaced.
+    Unreadable,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum KeyChoice {
+    Use([u8; KEY_LEN], KeyMode),
+    CreateInKeychain,
+    CreateInFile,
+}
+
+/// Decides which key to use. A new key is only ever made when there is no
+/// vault yet: with one on disk, a new key would leave its contents unreadable
+/// for good, while the old key may only be locked away for the moment.
+fn choose_key(keychain: KeychainRead, file_key: Option<[u8; KEY_LEN]>, vault: &VaultOnDisk) -> Result<KeyChoice, String> {
+    let opens = |key: &[u8; KEY_LEN]| matches!(vault, VaultOnDisk::Sealed(file) if open(key, file).is_ok());
+    let file_choice = file_key.map(|key| KeyChoice::Use(key, KeyMode::File));
+    let no_vault = matches!(vault, VaultOnDisk::None);
+
+    match keychain {
+        KeychainRead::Found(key) => match file_key {
+            // The vault was written while the keychain was out of reach.
+            Some(from_file) if !opens(&key) && opens(&from_file) => Ok(KeyChoice::Use(from_file, KeyMode::File)),
+            _ => Ok(KeyChoice::Use(key, KeyMode::Keychain)),
+        },
+        // Reported rather than overwritten, which would make existing data
+        // unreadable.
+        KeychainRead::Malformed => Err(
+            "Mục khoá trong keychain không hợp lệ. Xoá mục \"devtool / secret-vault-key\" \
+             rồi mở lại app để tạo kho mới (dữ liệu bí mật cũ sẽ không đọc lại được)."
+                .to_string(),
+        ),
+        KeychainRead::Missing if no_vault => Ok(KeyChoice::CreateInKeychain),
+        KeychainRead::Missing => file_choice.ok_or_else(|| {
+            "Có kho bí mật trên máy nhưng khoá của nó không còn trong keychain. \
+             Dữ liệu cũ được giữ nguyên, app không tạo khoá mới đè lên."
+                .to_string()
+        }),
+        KeychainRead::Unavailable(_) if no_vault => Ok(file_choice.unwrap_or(KeyChoice::CreateInFile)),
+        KeychainRead::Unavailable(reason) => file_choice.ok_or_else(|| {
+            format!(
+                "Không đọc được khoá của kho bí mật từ keychain ({reason}). \
+                 Mở khoá keychain hoặc cho phép DevTool truy cập rồi thử lại."
+            )
+        }),
     }
-    let key = random_bytes(KEY_LEN)?;
-    write_key_file(&path, &key)?;
-    Ok((<[u8; KEY_LEN]>::try_from(key.as_slice()).unwrap(), KeyMode::File))
+}
+
+fn read_keychain(entry: &Result<keyring::Entry, keyring::Error>) -> KeychainRead {
+    match entry.as_ref().map(keyring::Entry::get_password) {
+        Ok(Ok(raw)) => decode_key(&raw).map_or(KeychainRead::Malformed, KeychainRead::Found),
+        Ok(Err(keyring::Error::NoEntry)) => KeychainRead::Missing,
+        Ok(Err(e)) => KeychainRead::Unavailable(e.to_string()),
+        Err(e) => KeychainRead::Unavailable(e.to_string()),
+    }
+}
+
+fn read_vault_file(path: &Path) -> VaultOnDisk {
+    match std::fs::read_to_string(path) {
+        Ok(raw) => serde_json::from_str(&raw).map_or(VaultOnDisk::Unreadable, VaultOnDisk::Sealed),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => VaultOnDisk::None,
+        Err(_) => VaultOnDisk::Unreadable,
+    }
+}
+
+fn load_or_create_key(app: &AppHandle) -> Result<ResolvedKey, String> {
+    let dir = app_data(app)?;
+    let key_path = dir.join(KEY_FILE);
+    let entry = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER);
+    let file_key = std::fs::read_to_string(&key_path).ok().and_then(|raw| decode_key(&raw));
+
+    let choice = choose_key(read_keychain(&entry), file_key, &read_vault_file(&dir.join(VAULT_FILE)))?;
+    if let KeyChoice::Use(key, mode) = choice {
+        return Ok((key, mode));
+    }
+    let raw = random_bytes(KEY_LEN)?;
+    let key = <[u8; KEY_LEN]>::try_from(raw.as_slice()).map_err(|e| e.to_string())?;
+    if choice == KeyChoice::CreateInKeychain
+        && entry.is_ok_and(|e| e.set_password(&BASE64.encode(key)).is_ok())
+    {
+        return Ok((key, KeyMode::Keychain));
+    }
+    // No keychain, or it refused the write.
+    write_key_file(&key_path, &key)?;
+    Ok((key, KeyMode::File))
 }
 
 fn cipher(key: &[u8; KEY_LEN]) -> Result<Aes256Gcm, String> {
@@ -193,7 +262,10 @@ fn read_entries(app: &AppHandle, key: &[u8; KEY_LEN]) -> Result<Entries, String>
     let path = app_data(app)?.join(VAULT_FILE);
     let raw = match std::fs::read_to_string(&path) {
         Ok(raw) => raw,
-        Err(_) => return Ok(Entries::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Entries::new()),
+        // Not "empty": the next write would replace a vault that is only
+        // unreadable right now.
+        Err(e) => return Err(format!("Không đọc được kho bí mật: {e}")),
     };
     let file: VaultFile = serde_json::from_str(&raw).map_err(|e| format!("Kho bí mật hỏng: {e}"))?;
     open(key, &file)
@@ -201,12 +273,8 @@ fn read_entries(app: &AppHandle, key: &[u8; KEY_LEN]) -> Result<Entries, String>
 
 fn write_entries(app: &AppHandle, key: &[u8; KEY_LEN], entries: &Entries) -> Result<(), String> {
     let json = serde_json::to_string(&seal(key, entries)?).map_err(|e| e.to_string())?;
-    let dir = app_data(app)?;
-    // Atomic write (temp file, then rename) so a crash cannot leave a
-    // truncated vault.
-    let tmp_path = dir.join(format!("{VAULT_FILE}.tmp"));
-    crate::private_file::write(&tmp_path, json).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp_path, dir.join(VAULT_FILE)).map_err(|e| e.to_string())
+    // Atomic, so a crash cannot leave a truncated vault.
+    crate::private_file::replace(&app_data(app)?.join(VAULT_FILE), json).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -279,14 +347,22 @@ pub fn secret_vault_reset(app: AppHandle, state: tauri::State<'_, VaultState>) -
     Ok(())
 }
 
+/// Also how the app tries again after a failure: the key is looked up anew
+/// when the vault could not be opened (see `key_for`).
 #[tauri::command]
 pub fn secret_vault_status(app: AppHandle, state: tauri::State<'_, VaultState>) -> Result<VaultStatus, String> {
     let _guard = state.write_lock.lock().map_err(|e| e.to_string())?;
-    let (k, mode) = key_for(&app, &state)?;
+    let read = |resolved: &ResolvedKey| read_entries(&app, &resolved.0).map(|_| resolved.1);
+    let mut result = key_for(&app, &state).and_then(|k| read(&k));
+    if result.is_err() {
+        *state.key.lock().map_err(|e| e.to_string())? = None;
+        result = key_for(&app, &state).and_then(|k| read(&k));
+    }
     Ok(VaultStatus {
         encrypted: true,
-        key_mode: mode,
-        readable: read_entries(&app, &k).is_ok(),
+        key_mode: *result.as_ref().unwrap_or(&KeyMode::Keychain),
+        readable: result.is_ok(),
+        error: result.err(),
     })
 }
 
@@ -361,6 +437,61 @@ mod tests {
         let mut file = seal(&k, &Entries::new()).unwrap();
         file.version = FORMAT_VERSION + 1;
         assert!(open(&k, &file).is_err());
+    }
+
+    fn vault_sealed_with(k: &[u8; KEY_LEN]) -> VaultOnDisk {
+        let mut entries = Entries::new();
+        entries.insert("a".into(), "b".into());
+        VaultOnDisk::Sealed(seal(k, &entries).unwrap())
+    }
+
+    fn unavailable() -> KeychainRead {
+        KeychainRead::Unavailable("denied".into())
+    }
+
+    #[test]
+    fn a_first_run_creates_a_key() {
+        assert_eq!(choose_key(KeychainRead::Missing, None, &VaultOnDisk::None), Ok(KeyChoice::CreateInKeychain));
+        assert_eq!(choose_key(unavailable(), None, &VaultOnDisk::None), Ok(KeyChoice::CreateInFile));
+    }
+
+    #[test]
+    fn an_existing_vault_never_gets_a_new_key() {
+        // The keychain entry is gone, or the user pressed Deny after an
+        // update: both used to make a new key and strand the vault.
+        for vault in [vault_sealed_with(&key()), VaultOnDisk::Unreadable] {
+            assert!(choose_key(KeychainRead::Missing, None, &vault).is_err());
+            assert!(choose_key(unavailable(), None, &vault).is_err());
+            assert!(choose_key(KeychainRead::Malformed, None, &vault).is_err());
+        }
+    }
+
+    #[test]
+    fn the_key_that_opens_the_vault_is_used() {
+        let (from_keychain, from_file) = (key(), key());
+        let keychain = || KeychainRead::Found(from_keychain);
+        assert_eq!(
+            choose_key(keychain(), Some(from_file), &vault_sealed_with(&from_file)),
+            Ok(KeyChoice::Use(from_file, KeyMode::File))
+        );
+        assert_eq!(
+            choose_key(keychain(), Some(from_file), &vault_sealed_with(&from_keychain)),
+            Ok(KeyChoice::Use(from_keychain, KeyMode::Keychain))
+        );
+        // The keychain became available after the vault was made without it.
+        assert_eq!(
+            choose_key(KeychainRead::Missing, Some(from_file), &vault_sealed_with(&from_file)),
+            Ok(KeyChoice::Use(from_file, KeyMode::File))
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_vault_is_not_taken_for_no_vault() {
+        let path = std::env::temp_dir().join(format!("devtool-vault-{}", uuid::Uuid::new_v4()));
+        assert!(matches!(read_vault_file(&path), VaultOnDisk::None));
+        std::fs::write(&path, "{").unwrap();
+        assert!(matches!(read_vault_file(&path), VaultOnDisk::Unreadable));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

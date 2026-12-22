@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useAppConfig } from '@/contexts/AppConfigContext';
-import { storageGet, storageRemove, storageSet } from '@/lib/persistentStore';
+import { flushPersistentStore, storageGet, storageRemove, storageSet } from '@/lib/persistentStore';
 import { isTauri } from '@/lib/platform';
 
 export type UpdateStatus =
@@ -274,6 +274,7 @@ export function UpdateProvider({ children }: { children: React.ReactNode }) {
       ]);
 
       cleanup();
+      await flushPersistentStore();
       await relaunch();
     } catch (e) {
       cleanup();

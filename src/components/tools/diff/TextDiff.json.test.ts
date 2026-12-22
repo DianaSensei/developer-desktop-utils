@@ -21,6 +21,10 @@ describe('Diff — JSON mode', () => {
     ]);
   });
 
+  it('the same value written differently is not a change', () => {
+    expect(computeJsonDiff('{"price": 1.10, "n": 1e3}', '{"price": 1.1, "n": 1000}').changes).toEqual([]);
+  });
+
   it('a key named like an Object.prototype member is an addition, not a change', () => {
     const result = computeJsonDiff('{}', '{"toString": 1}');
     expect(result.changes).toEqual([expect.objectContaining({ path: 'toString', kind: 'added' })]);

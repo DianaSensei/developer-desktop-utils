@@ -24,7 +24,7 @@ import MESSAGES from '@/components/tools/EncodeHashEncrypt.messages';
 import {
   ENCRYPT_ALGOS, HASH_ALGORITHMS, HMAC_ALGORITHMS, JWS_ALGORITHMS, JWT_ALGORITHMS,
   KEY_REQUIRED, PIPELINE_CODECS, SECRET_OPS, STEP_FAILED, StepCache,
-  executePipeline, flattenJson,
+  executePipeline, flattenJsonText,
   type DigestFormat, type FieldConfig, type JsonIndent, type JwtPart, type PipelineStep, type StepOp, type StepResult,
 } from './pipelineEngine';
 import { SECRET_ENCODINGS, isAsymmetric, isHmac, type AlgorithmSpec, type JwtAlgorithm, type SecretEncoding } from './jwt/jwtCrypto';
@@ -311,7 +311,7 @@ function JsonInputSection({
   // Flat map for the field-value preview column
   const flatMap = useMemo<Record<string, string> | null>(() => {
     if (!jsonText.trim()) return null;
-    try { return flattenJson(JSON.parse(jsonText)); }
+    try { return flattenJsonText(jsonText); }
     catch { return null; }
   }, [jsonText]);
 
@@ -328,7 +328,7 @@ function JsonInputSection({
       merged = jsonFields.filter((f) => f.type === 'custom');
     } else {
       try {
-        merged = mergeJsonFields(jsonFields, flattenJson(JSON.parse(text)));
+        merged = mergeJsonFields(jsonFields, flattenJsonText(text));
       } catch { /* invalid mid-edit — keep current rows */ }
     }
     onJsonTextChange(text);
@@ -1308,7 +1308,7 @@ export function PipelineTab({ active }: { active: boolean }) {
         if (s.op === 'json-input') {
           let merged = s.jsonFields ?? [];
           if (!text.trim()) { merged = merged.filter((f) => f.type === 'custom'); }
-          else { try { merged = mergeJsonFields(merged, flattenJson(JSON.parse(text))); } catch { /* keep */ } }
+          else { try { merged = mergeJsonFields(merged, flattenJsonText(text)); } catch { /* keep */ } }
           return { ...s, jsonText: text, jsonFields: merged };
         }
         return { ...s, textValue: text };

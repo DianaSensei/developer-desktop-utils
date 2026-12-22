@@ -6,13 +6,16 @@
 //
 // What survives an app restart goes through `sdk.storage`: the open folders,
 // the open tab paths, the active tab, expanded folders, word wrap, and the
-// list of untitled / recently closed tabs. Unsaved edits to *files* do not —
-// the tab strip's dot is the reminder to save.
+// list of untitled / recently closed tabs.
 //
-// Untitled tabs (⌘N) are the exception, VS Code's "hot exit": their text is
-// backed up continuously to `fs.backups` (one file per tab in the app data
-// folder, see editor_backup.rs), so it survives closing the app. Closing an
-// untitled tab with text in it never asks — it moves to Recently closed
+// Unsaved text survives too, VS Code's "hot exit": untitled tabs (⌘N) and
+// files with unsaved edits are backed up continuously to `fs.backups` (one
+// file per tab in the app data folder, see editor_backup.rs), so nothing is
+// lost by quitting, updating or crashing. A file's edits come back as unsaved
+// edits on top of what is on disk by then; saving, reloading or closing the
+// tab drops the backup.
+//
+// Closing an untitled tab with text in it never asks — it moves to Recently closed
 // (`snap.closed`), backup and all, and can be restored from there.
 
 import { EditorView, basicSetup } from 'codemirror';
@@ -140,12 +143,23 @@ const KEYS = {
   expanded: 'expanded',
   wrap: 'wrap',
   untitled: 'untitled',
+  unsaved: 'unsaved',
   closed: 'closed',
   formatOnSave: 'formatOnSave',
   history: 'localHistory',
   viewerTabs: 'viewerTabs',
   appearance: 'appearance',
 } as const;
+
+/** Unsaved edits of a file, kept in `fs.backups` under `key`. */
+interface UnsavedEdit {
+  path: string;
+  key: string;
+  /** mtime of the version that was being edited. */
+  modified: number;
+  eol: '\n' | '\r\n';
+  bom: boolean;
+}
 
 const DEFAULT_INDENT: DetectedIndent = { useTabs: false, size: 4 };
 
@@ -321,6 +335,12 @@ export class EditorStore {
       [KEYS.untitled]: s.tabs
         .filter((t) => t.kind === 'untitled')
         .map((t) => ({ key: t.path.slice(UNTITLED_PREFIX.length), no: t.untitledNo, lang: t.languageOverride })),
+      [KEYS.unsaved]: s.tabs.flatMap((t): UnsavedEdit[] => {
+        const waiting = this.toRestore.get(t.id);
+        if (waiting) return [{ ...waiting, path: t.path }];
+        const key = this.unsavedKeys.get(t.id);
+        return key ? [{ path: t.path, key, modified: t.modified, eol: t.eol, bom: t.bom }] : [];
+      }),
       [KEYS.closed]: s.closed,
       [KEYS.formatOnSave]: s.formatOnSave,
       [KEYS.history]: s.historyEnabled,
@@ -336,7 +356,32 @@ export class EditorStore {
     void this.flushBackups();
   }
 
-  // ── untitled backups ───────────────────────────────────────────────────
+  // ── backups of unsaved text ────────────────────────────────────────────
+
+  /** Backup key of each file tab with unsaved edits. */
+  private unsavedKeys = new Map<string, string>();
+  /** Edits from the last session, until their file has been read. */
+  private toRestore = new Map<string, UnsavedEdit>();
+
+  private backupKey(tab: Tab): string | null {
+    return tab.kind === 'untitled' ? tab.path.slice(UNTITLED_PREFIX.length) : this.unsavedKeys.get(tab.id) ?? null;
+  }
+
+  /** Starts, or drops, the backup of a file tab as it turns dirty or clean. */
+  private trackUnsaved(id: string, dirty: boolean) {
+    if (dirty === this.unsavedKeys.has(id)) return;
+    if (dirty) this.unsavedKeys.set(id, newKey());
+    else this.dropUnsaved(id);
+    this.persist();
+  }
+
+  private dropUnsaved(id: string) {
+    const key = this.unsavedKeys.get(id) ?? this.toRestore.get(id)?.key;
+    this.unsavedKeys.delete(id);
+    this.toRestore.delete(id);
+    this.pendingBackups.delete(id);
+    if (key) void this.fs.backups.delete(key).catch(() => {});
+  }
 
   private pendingBackups = new Set<string>();
   private backupTimer: ReturnType<typeof setTimeout> | null = null;
@@ -349,7 +394,7 @@ export class EditorStore {
     this.backupTimer = setTimeout(() => void this.flushBackups(), 400);
   }
 
-  /** Writes every pending untitled backup now. */
+  /** Writes every pending backup now. */
   async flushBackups(): Promise<void> {
     if (this.backupTimer) clearTimeout(this.backupTimer);
     this.backupTimer = null;
@@ -358,9 +403,10 @@ export class EditorStore {
     await Promise.all(ids.map(async (id) => {
       const tab = this.tab(id);
       const state = this.currentState(id);
-      if (!tab || tab.kind !== 'untitled' || !state) return;
+      const key = tab && this.backupKey(tab);
+      if (!tab || !key || !state) return;
       try {
-        await this.fs.backups.write(tab.path.slice(UNTITLED_PREFIX.length), state.doc.toString());
+        await this.fs.backups.write(key, state.doc.toString());
       } catch (e) {
         // Say it once per session; the tab itself keeps working.
         if (!this.backupWarned) {
@@ -388,6 +434,7 @@ export class EditorStore {
     const expanded = readJson<string[]>(this.storage, KEYS.expanded, []);
     const wrap = readJson<boolean>(this.storage, KEYS.wrap, false);
     const untitledMeta = readJson<{ key: string; no: number | null; lang?: string | null }[]>(this.storage, KEYS.untitled, []);
+    const unsaved = readJson<UnsavedEdit[]>(this.storage, KEYS.unsaved, []);
     const formatOnSave = readJson<boolean>(this.storage, KEYS.formatOnSave, false);
     const historyEnabled = readJson<boolean>(this.storage, KEYS.history, false);
     const appearance = normalizeAppearance(readJson<unknown>(this.storage, KEYS.appearance, null));
@@ -429,6 +476,23 @@ export class EditorStore {
       }
     }
     tabs.push(...untitled.values());
+    for (const edit of unsaved) {
+      if (!backupKeys.includes(edit.key)) continue;
+      const tab = tabs.find((t) => t.path === edit.path && t.kind === 'file');
+      if (tab) {
+        this.toRestore.set(tab.id, edit);
+        continue;
+      }
+      // Its folder is no longer open to the editor: keep the text as an
+      // untitled tab rather than losing it with the tab.
+      let content = '';
+      try { content = (await this.fs.backups.read(edit.key)) ?? ''; } catch { /* nothing to keep */ }
+      if (!content) continue;
+      const used = new Set(tabs.map((t) => t.untitledNo));
+      let no = 1;
+      while (used.has(no)) no++;
+      tabs.push(this.makeUntitled(edit.key, no, content));
+    }
     const active = tabs.find((t) => t.path === activePath) ?? tabs[tabs.length - 1] ?? null;
     const closed = closedSaved.filter((c) => c.kind === 'file' || backupKeys.includes(c.key)).slice(0, MAX_CLOSED);
 
@@ -437,6 +501,7 @@ export class EditorStore {
     const keep = new Set([
       ...tabs.filter((t) => t.kind === 'untitled').map((t) => t.path.slice(UNTITLED_PREFIX.length)),
       ...closed.filter((c) => c.kind === 'untitled').map((c) => c.key),
+      ...[...this.toRestore.values()].map((e) => e.key),
     ]);
     for (const key of backupKeys) if (!keep.has(key)) void this.fs.backups.delete(key).catch(() => {});
     this.set({
@@ -457,7 +522,8 @@ export class EditorStore {
     this.syncView(true);
     for (const t of tabs) if (t.kind === 'untitled') void this.applyLanguage(t.id);
     await Promise.all(Object.keys(this.snap.expanded).map((p) => this.loadDir(p)));
-    if (active) await this.ensureLoaded(active.id);
+    // Tabs with unsaved edits load now, so the strip shows them as unsaved.
+    await Promise.all([...new Set([active?.id, ...this.toRestore.keys()])].map((id) => id && this.ensureLoaded(id)));
   }
 
   // ── folders ────────────────────────────────────────────────────────────
@@ -929,8 +995,11 @@ export class EditorStore {
           void this.fs.backups.delete(key).catch(() => {});
         }
         this.pendingBackups.delete(t.id);
-      } else if (remember && t.status !== 'error') {
-        closedNow.push({ kind: 'file', key: `f${now}-${t.id}`, path: t.path, name: t.name, closedAt: now });
+      } else {
+        this.dropUnsaved(t.id);
+        if (remember && t.status !== 'error') {
+          closedNow.push({ kind: 'file', key: `f${now}-${t.id}`, path: t.path, name: t.name, closedAt: now });
+        }
       }
     }
     if (closedNow.length) {
@@ -1014,11 +1083,61 @@ export class EditorStore {
       });
       this.syncView(true);
       this.langApplied.delete(id); // a fresh state has no grammar yet
+      await this.restoreUnsaved(id);
       await this.applyLanguage(id);
     } catch (e) {
       const err = toFsError(e);
+      if (err.code === 'not_found' && await this.restoreDeleted(id)) return;
       this.patchTab(id, { status: 'error', error: err.message, errorCode: err.code });
     }
+  }
+
+  /** Puts last session's unsaved edits back on top of the file just read, as
+   *  one undoable change. */
+  private async restoreUnsaved(id: string) {
+    const edit = this.toRestore.get(id);
+    if (!edit) return;
+    let text: string | null;
+    try {
+      text = await this.fs.backups.read(edit.key);
+    } catch (e) {
+      this.fail(e); // still in `toRestore`, so its backup is kept
+      return;
+    }
+    const tab = this.tab(id);
+    const state = this.currentState(id);
+    if (!tab || !state) return;
+    this.toRestore.delete(id);
+    this.unsavedKeys.set(id, edit.key);
+    const before = state.doc.toString();
+    if (text === null || text === before) {
+      this.trackUnsaved(id, false);
+      return;
+    }
+    const changedOnDisk = tab.modified !== edit.modified;
+    this.dispatchSpec(id, { changes: minimalChange(before, text), userEvent: 'restore' });
+    // Saving over a version these edits were not based on must ask first.
+    if (changedOnDisk) this.patchTab(id, { external: 'changed', modified: edit.modified });
+  }
+
+  /** The file is gone but its unsaved edits are not: show them, ready to be
+   *  saved again. */
+  private async restoreDeleted(id: string): Promise<boolean> {
+    const edit = this.toRestore.get(id);
+    const text = edit ? await this.fs.backups.read(edit.key).catch(() => null) : null;
+    if (!edit || text === null || !this.tab(id)) return false;
+    this.toRestore.delete(id);
+    this.unsavedKeys.set(id, edit.key);
+    const indent = detectIndent(text, DEFAULT_INDENT);
+    this.states.set(id, this.createState(id, text, indent));
+    this.saved.set(id, Text.empty);
+    this.patchTab(id, {
+      status: 'ready', dirty: true, eol: edit.eol, bom: edit.bom, indent, size: text.length, modified: 0, external: 'deleted',
+    });
+    this.syncView(true);
+    this.langApplied.delete(id);
+    await this.applyLanguage(id);
+    return true;
   }
 
   /** Picks the grammar: the user's choice, else the file name, else (for an
@@ -1189,6 +1308,7 @@ export class EditorStore {
         dirty: false, eol: detectEol(file.content), bom: file.bom, size: file.size,
         modified: file.modified, external: null,
       });
+      this.trackUnsaved(id, false);
     } catch (e) {
       const err = toFsError(e);
       if (err.code === 'not_found') this.patchTab(id, { external: 'deleted' });
@@ -1248,6 +1368,7 @@ export class EditorStore {
         saving: false, modified: stat.modified, size: stat.size, external: null,
         dirty: now ? !now.doc.eq(live.doc) : false,
       });
+      this.trackUnsaved(id, !!this.tab(id)?.dirty);
       if (recordHistory) await this.snapshot(tab.path, content, 'save');
       return 'saved';
     } catch (e) {
@@ -1301,6 +1422,8 @@ export class EditorStore {
       this.pendingBackups.delete(id);
       void this.fs.backups.delete(tab.path.slice(UNTITLED_PREFIX.length)).catch(() => {});
     }
+    this.trackUnsaved(id, !!this.tab(id)?.dirty);
+    if (this.tab(id)?.dirty) this.scheduleBackup(id);
     this.persist();
     this.fileCache.clear();
     if (this.rootOf(path)) {
@@ -1523,6 +1646,9 @@ export class EditorStore {
       if (name !== tab.name) patch.name = name;
       this.scheduleBackup(id);
       if (!tab.languageOverride) this.scheduleGuess(id);
+    } else if (tab) {
+      this.trackUnsaved(id, dirty);
+      if (dirty) this.scheduleBackup(id);
     }
     if (Object.keys(patch).length) this.patchTab(id, patch);
   }

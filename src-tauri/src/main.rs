@@ -24,6 +24,7 @@ mod private_file;
 mod secrets_vault;
 mod service_host;
 mod service_trust;
+mod settings;
 mod artifact_installer;
 
 use tauri::Manager;
@@ -123,6 +124,7 @@ fn main() {
         .manage(editor::ViewerRegistry::default())
         .manage(service_host::ServiceRegistry::default())
         .manage(secrets_vault::VaultState::default())
+        .manage(settings::SettingsState::default())
         .manage(artifact_installer::InstalledIndex::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -131,7 +133,6 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         // Do not restore `DECORATIONS`: older installs saved `decorated: true`
         // in `.window-state.json`, which would override `decorations: false`
@@ -181,6 +182,12 @@ fn main() {
             secrets_vault::secret_vault_clear,
             secrets_vault::secret_vault_reset,
             secrets_vault::secret_vault_status,
+            settings::settings_load,
+            settings::settings_apply,
+            settings::settings_flush,
+            settings::settings_clear,
+            settings::settings_legacy_secrets,
+            settings::settings_legacy_secrets_done,
             artifact_installer::artifact_installer_current_target_triple,
             artifact_installer::artifact_installer_fetch_manifest,
             artifact_installer::artifact_installer_install,
@@ -230,6 +237,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_app, _event| {
+            if let tauri::RunEvent::Exit = _event {
+                if let Err(e) = settings::save_now(_app) {
+                    eprintln!("could not save the settings on exit: {e}");
+                }
+            }
             #[cfg(target_os = "macos")]
             match _event {
                 // The last window closing (`code: None`) does not quit on

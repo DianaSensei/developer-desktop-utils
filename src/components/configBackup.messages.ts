@@ -58,8 +58,8 @@ export default defineMessages({
   undoButton: { vi: 'Hoàn tác và tải lại', en: 'Undo and reload' },
 
   notIncluded: {
-    vi: 'Không bao giờ có trong file: bí mật trong kho mã hoá (mã 2FA, token, mật khẩu, token Jira) và file trên ổ đĩa (thư mục mở trong Text Editor, Local History). Sau khi nhập trên máy mới, hãy nhập lại các bí mật đó.',
-    en: 'Never in the file: secrets in the encrypted vault (2FA seeds, tokens, passwords, the Jira token) and files on disk (folders opened in the Text Editor, Local History). On a new machine, enter those secrets again after importing.',
+    vi: 'Không bao giờ có trong file: bí mật trong kho mã hoá (mã 2FA, token, mật khẩu, token Jira); cookie, lịch sử, token và mật khẩu gõ thẳng trong request của API Client (được để trống); và file trên ổ đĩa (thư mục mở trong Text Editor, Local History). Sau khi nhập, hãy nhập lại các bí mật đó.',
+    en: 'Never in the file: secrets in the encrypted vault (2FA seeds, tokens, passwords, the Jira token); the API Client’s cookies, history, and tokens or passwords typed straight into a request (left blank); and files on disk (folders opened in the Text Editor, Local History). Enter those secrets again after importing.',
   },
 
   // Labels stored with an import / reset (shown in the notice and Undo).

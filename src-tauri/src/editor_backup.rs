@@ -1,8 +1,8 @@
-// Backups of the Text Editor's untitled tabs ("hot exit"): every untitled
-// buffer — open, or closed but kept under Recently closed — lives in its own
-// file in `<app_data>/editor-backups/<key>.txt`, so it survives closing the
-// tab, the app, or a crash, without bloating the shared settings store (the
-// store plugin rewrites its whole JSON file on every change).
+// Backups of the Text Editor's unsaved text ("hot exit"): every untitled
+// buffer — open, or closed but kept under Recently closed — and the unsaved
+// edits of every open file live in their own file in
+// `<app_data>/editor-backups/<key>.txt`, so they survive closing the app or a
+// crash, without bloating the settings file (settings.rs rewrites it whole).
 //
 // The webview only ever names a *key*; the directory is fixed here and the
 // key is restricted to `[A-Za-z0-9_-]{1,64}`, so these commands cannot reach
@@ -41,9 +41,7 @@ pub fn write(dir: &Path, key: &str, content: &str) -> FsResult<()> {
     }
     let target = file_for(dir, key)?;
     std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!(".{key}.tmp"));
-    crate::private_file::write(&tmp, content)?;
-    std::fs::rename(&tmp, &target)?;
+    crate::private_file::replace(&target, content)?;
     Ok(())
 }
 

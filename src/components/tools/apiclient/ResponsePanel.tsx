@@ -28,6 +28,7 @@ import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { ApiRequest, ApiResponse, LogEntry, TestResult } from './types';
 import { formatBytes, prettyBody, statusColor } from './request';
+import { parseExact, stringifyExact } from '@/lib/exactJson';
 import { saveBinaryFile, saveTextFile } from '@/lib/fileio';
 import { usePluginSdkFor } from '@/platform';
 import { queryJson } from './jsonpath';
@@ -193,8 +194,8 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
   const filterResult = useMemo(() => {
     if (!response || big || kind !== 'json' || !filter.trim()) return null;
     try {
-      const out = queryJson(JSON.parse(response.body), filter);
-      return { ok: true as const, text: JSON.stringify(out, null, 2) };
+      const out = queryJson(parseExact(response.body), filter);
+      return { ok: true as const, text: stringifyExact(out, '  ') };
     } catch {
       return { ok: false as const, text: '' };
     }
