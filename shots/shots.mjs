@@ -32,7 +32,7 @@ const state = {
   'data-converter': { 'dataConverter:input': order },
   base64: { 'codec:input': 'Xin chào DevTool', 'hash:hashInput': 'hello' },
   'cron-generator': { 'cron:expression': '*/15 9-18 * * 1-5', 'cron:fields': { seconds: '0', minute: '*/15', hour: '9-18', dayOfMonth: '*', month: '*', dayOfWeek: '1-5', year: '' } },
-  'unix-time': { 'datetime:input': '1766400000', 'datetime:inputTz': 'Asia/Ho_Chi_Minh', 'datetime:outputTz': 'UTC', 'datetime:diffA': '2026-01-01T00:00:00', 'datetime:diffB': '2026-12-22T09:30:00' },
+  'unix-time': { 'datetime:input': '1766400000', 'datetime:inputTz': 'UTC', 'datetime:outputTz': 'Asia/Tokyo', 'datetime:diffA': '2026-01-01T00:00:00', 'datetime:diffB': '2026-12-22T09:30:00' },
   qrcode: { 'qrcode:text': 'https://example.com/hello' },
   'mock-server': { 'mockServer:config': { stubs: [stub('a', 'List users', 'GET', '/users', '{\n  "users": []\n}'), stub('b', 'Create user', 'POST', '/users', '{\n  "id": 1\n}'), stub('c', 'Delete user', 'DELETE', '/users/:id', '{}')], host: '127.0.0.1', port: 8787, notFoundStatus: 404, notFoundBody: 'Not found', notFoundContentType: 'text/plain' } },
   'task-tracker': {
@@ -63,7 +63,7 @@ const scenes = [
 ];
 
 const seed = (theme, empty, extra) => {
-  const data = { 'devtool-onboarding-completed': 'true', 'devtool-theme': theme, 'devtool-theme-shadow': theme, 'devtool-locale': 'vi' };
+  const data = { 'devtool-onboarding-completed': 'true', 'devtool-theme': theme, 'devtool-theme-shadow': theme, 'devtool-locale': 'vi', 'devtool-features': JSON.stringify(Object.fromEntries(['regex', 'sql-formatter', 'markdown', 'deduplicate', 'color-picker', 'network', 'diff', 'lucky-wheel', 'text-editor'].map((id) => [id, true]))) };
   if (!empty) for (const [id, keys] of Object.entries(state)) for (const [k, v] of Object.entries(keys)) data[`devtool:${id}:${k}`] = JSON.stringify(v);
   for (const [id, keys] of Object.entries(extra ?? {})) for (const [k, v] of Object.entries(keys)) data[`devtool:${id}:${k}`] = JSON.stringify(v);
   return data;
