@@ -74,7 +74,8 @@ const mark = "const e=[...document.querySelectorAll('.cm-content')].find((x) => 
 await scene('app-2-unsaved-edits', async () => {
   await go('/text-editor');
   await until(() => js(mark), 'the editor');
-  await type('[data-shot]', '\uE009\uE010\uE000- Dòng này chưa lưu thì app bị tắt đột ngột\n');
+  await type('[data-shot]', '\uE015\uE015\uE015\uE015');
+  await js("document.querySelector('[data-shot]').focus(); document.execCommand('insertText', false, arguments[0])", '- Dòng này chưa lưu thì app bị tắt đột ngột');
   await sleep(2500);
   console.log('editor before the crash:', JSON.stringify(await js("return document.querySelector('[data-shot]').innerText")));
   await shot('app-2-before-the-crash');
