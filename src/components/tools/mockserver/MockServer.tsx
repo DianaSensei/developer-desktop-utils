@@ -200,8 +200,9 @@ export function MockServer() {
               </span>
             </button>
             <div className={cn(
-              'flex shrink-0 items-center transition-opacity',
-              s.id !== selectedId && 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+              'shrink-0 items-center',
+              // Out of the layout until needed, so names get the full width.
+              s.id === selectedId ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
             )}>
               <IconBtn label={m('moveUp')} title={m('moveUp')} disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveStub(s.id, -1); }}>
                 <ChevronUp className="h-3.5 w-3.5" />

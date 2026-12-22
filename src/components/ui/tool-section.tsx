@@ -46,7 +46,7 @@ ToolContent.displayName = 'ToolContent';
 const ToolForm = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => (
     <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" {...props}>
-      <div className={cn('mx-auto w-full max-w-5xl space-y-5 p-4 @lg:p-5', className)}>{children}</div>
+      <div className={cn('mx-auto w-full max-w-6xl space-y-5 p-4', className)}>{children}</div>
     </div>
   )
 );

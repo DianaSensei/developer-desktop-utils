@@ -327,7 +327,7 @@ function InfoTip({ text, label }: { text: string; label: string }) {
 function CopyValue({ value, dim = false }: { value: string; dim?: boolean }) {
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <span className={cn('font-mono text-xs truncate flex-1', dim && 'text-fg-mute')}>{value}</span>
+      <span className={cn('min-w-0 font-mono text-xs break-words', dim && 'text-fg-mute')}>{value}</span>
       {!dim && (
         <CopyButton
           value={value}
@@ -659,7 +659,7 @@ export function DateTimeTool() {
           </div>
         </div>
 
-        <div className="grid gap-5 @4xl:grid-cols-2 @4xl:items-start">
+        <div className="grid gap-5 @4xl:grid-cols-[1.15fr_1fr] @4xl:items-start">
           {/* ── Formats ── */}
           <CollapsibleSection variant="bordered" eyebrow title={m('formats')} open={showFormats} onOpenChange={setShowFormats}>
             <div className="grid grid-cols-2 gap-x-4">

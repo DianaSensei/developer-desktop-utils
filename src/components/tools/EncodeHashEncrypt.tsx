@@ -364,12 +364,9 @@ export function EncodeHashEncrypt() {
                       <p className="text-xs font-semibold text-fg leading-none mb-0.5">{label}</p>
                       <p className="text-[11px] text-fg-mute">{m('bits', { n: bits })}</p>
                     </div>
-                    <Input
-                      value={value}
-                      readOnly
-                      className="flex-1 h-ctl font-mono text-xs border-0 bg-transparent p-0 focus-visible:ring-0 text-fg-mute"
-                      placeholder={m('hexChars', { n: chars })}
-                    />
+                    <p className={cn('min-w-0 flex-1 select-all break-all font-mono text-xs', value ? 'text-fg' : 'text-fg-mute')}>
+                        {value || m('hexChars', { n: chars })}
+                      </p>
                     <PaneActions>
                       <PaneButton disabled={!value} onClick={() => toggleVerify(id)} title={m('verifyHash')} aria-pressed={isVerifying} className={cn(isVerifying && 'bg-acc-tint text-acc-ink')}>
                         <Check className="h-3.5 w-3.5" />
@@ -445,12 +442,9 @@ export function EncodeHashEncrypt() {
                         <p className="text-xs font-semibold text-fg leading-none mb-0.5">HMAC-{label}</p>
                         <p className="text-[11px] text-fg-mute">{m('bits', { n: bits })}</p>
                       </div>
-                      <Input
-                        value={value}
-                        readOnly
-                        className="flex-1 h-ctl font-mono text-xs border-0 bg-transparent p-0 focus-visible:ring-0 text-fg-mute"
-                        placeholder={m('hexChars', { n: chars })}
-                      />
+                      <p className={cn('min-w-0 flex-1 select-all break-all font-mono text-xs', value ? 'text-fg' : 'text-fg-mute')}>
+                        {value || m('hexChars', { n: chars })}
+                      </p>
                       <PaneCopyButton value={value} disabled={!value} />
                     </div>
                   );
