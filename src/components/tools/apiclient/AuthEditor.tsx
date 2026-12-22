@@ -15,14 +15,15 @@ import type { ApiKeyAuth, Auth, AuthType, OAuth2Auth, VarMap } from './types';
 import { t } from './i18n';
 
 const AUTH_TYPES: { id: AuthType; label: string }[] = [
-  { id: 'none', label: 'No Auth' },
-  { id: 'inherit', label: 'Inherit' },
+  { id: 'inherit', label: t('auth.inherit') },
+  { id: 'none', label: t('auth.none') },
   { id: 'basic', label: 'Basic Auth' },
-  { id: 'digest', label: 'Digest Auth' },
   { id: 'bearer', label: 'Bearer Token' },
-  { id: 'apikey', label: 'API Key' },
+  { id: 'digest', label: 'Digest Auth' },
   { id: 'oauth2', label: 'OAuth 2.0' },
+  { id: 'apikey', label: 'API Key' },
 ];
+const authLabel = (type: AuthType) => AUTH_TYPES.find((a) => a.id === type)?.label ?? type;
 
 // A labelled text field that becomes {{variable}}-aware when `vars` is given.
 //
@@ -74,8 +75,10 @@ function AuthField({ label, value, onValue, placeholder, vars, masked }: {
   );
 }
 
-export function AuthEditor({ auth, onChange, allowInherit = true, vars }: {
+export function AuthEditor({ auth, onChange, allowInherit = true, vars, inheritedAuth }: {
   auth: Auth; onChange: (a: Auth) => void; allowInherit?: boolean; vars?: VarMap;
+  // What `inherit` resolves to (null: nothing set above), so it can be named.
+  inheritedAuth?: Auth | null;
 }) {
   const set = (patch: Partial<Auth>) => onChange({ ...auth, ...patch });
   const setApiKey = (patch: Partial<ApiKeyAuth>) => set({ apiKey: { ...auth.apiKey, ...patch } });
@@ -93,16 +96,29 @@ export function AuthEditor({ auth, onChange, allowInherit = true, vars }: {
   };
 
   return (
-    <div className="max-w-lg space-y-3">
+    // The type on the left and its fields on the right, as in Postman; one
+    // column when the pane is narrow.
+    <div className="@container">
+    <div className="grid max-w-3xl gap-x-6 gap-y-3 @lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="space-y-1.5">
+      <Label className="text-xs">{t('auth.type')}</Label>
       <Select value={auth.type} onValueChange={(v) => set({ type: v as AuthType })}>
-        <SelectTrigger className="h-ctl w-48 text-xs"><SelectValue /></SelectTrigger>
+        <SelectTrigger aria-label={t('auth.type')} className="h-ctl w-full max-w-64 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent>
-          {types.map((a) => <SelectItem key={a.id} value={a.id}>{a.id === 'none' ? t('auth.none') : a.id === 'inherit' ? t('auth.inherit') : a.label}</SelectItem>)}
+          {types.map((a) => <SelectItem key={a.id} value={a.id}>{a.label}</SelectItem>)}
         </SelectContent>
       </Select>
+      </div>
 
-      {auth.type === 'none' && <p className="py-4 text-center text-xs text-fg-mute">{t('auth.noneDesc')}</p>}
-      {auth.type === 'inherit' && <p className="py-4 text-center text-xs text-fg-mute">{t('auth.inheritDesc')}</p>}
+      <div className="min-w-0 @lg:border-l @lg:border-line @lg:pl-6">
+      {auth.type === 'none' && <p className="py-2 text-xs text-fg-mute">{t('auth.noneDesc')}</p>}
+      {auth.type === 'inherit' && (
+        <p className="py-2 text-xs text-fg-mute">
+          {inheritedAuth === undefined ? t('auth.inheritDesc')
+            : inheritedAuth && inheritedAuth.type !== 'none' ? t('auth.inheritFrom', { type: authLabel(inheritedAuth.type) })
+            : t('auth.inheritNone')}
+        </p>
+      )}
 
       {auth.type === 'bearer' && (
         <AuthField vars={vars} masked label={t('auth.token')} value={auth.token} onValue={(v) => set({ token: v })} placeholder={t('auth.tokenPh')} />
@@ -181,6 +197,8 @@ export function AuthEditor({ auth, onChange, allowInherit = true, vars }: {
           </div>
         </div>
       )}
+      </div>
+    </div>
     </div>
   );
 }

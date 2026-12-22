@@ -34,6 +34,10 @@ import { useApiClientRuntime } from './mcpRuntimeContext';
 import { isScriptSandboxDegraded, stopScriptSandbox, subscribeSandboxStatus } from './scriptHost';
 import type { ApiRequest, ApiResponse, LogEntry, TestResult, VarMap } from './types';
 import { buildResolvedVars } from './vars';
+import { DYNAMIC_VAR_HINTS } from './dynamicVars';
+import { requestPath } from './quickOpen';
+import { parentFolderId } from './treeSearch';
+import { prettyBody } from './request';
 import { t } from './i18n';
 import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 
@@ -74,18 +78,23 @@ export function ApiClient() {
   // overwrite the result of the one the user is actually waiting on.
   const runTokens = useRef<Map<string, number>>(new Map());
   const [envOpen, setEnvOpen] = useState(false);
+  const [newEnvId, setNewEnvId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [cookiesOpen, setCookiesOpen] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [runTarget, setRunTarget] = useState<{ title: string; requests: ApiRequest[]; collectionId: string } | null>(null);
-  const [direction, setDirection] = usePluginState<SplitDirection>(sdk, 'apiclient:layout:v2', 'horizontal', { legacyKey: 'devtool:apiclient:layout:v2' });
+  // Stacked, the response under the request, unless the user has switched it: the
+  // Postman default, and it leaves the header and body tables their full width.
+  const [direction, setDirection] = usePluginState<SplitDirection>(sdk, 'apiclient:layout:v2', 'vertical', { legacyKey: 'devtool:apiclient:layout:v2' });
   // Split sizes are persisted per axis, so toggling the layout (or reopening the
   // tool) restores the proportions the user set rather than resetting to 50/50.
   const [splitH, setSplitH] = usePluginState(sdk, 'apiclient:split:horizontal', 50, { legacyKey: 'devtool:apiclient:split:horizontal' });
   const [splitV, setSplitV] = usePluginState(sdk, 'apiclient:split:vertical', 50, { legacyKey: 'devtool:apiclient:split:vertical' });
   const [sidebarWidth, setSidebarWidth] = usePluginState(sdk, 'apiclient:sidebarWidth', 288, { legacyKey: 'devtool:apiclient:sidebarWidth' });
+  const [sidebarHidden, setSidebarHidden] = usePluginState(sdk, 'apiclient:sidebarHidden', false);
   // Below this the collections sidebar turns into a drawer (see the layout).
   const bodyRef = useRef<HTMLDivElement>(null);
   const bodyWidth = useElementWidth(bodyRef);
@@ -291,13 +300,49 @@ export function ApiClient() {
   const quickOpenRef = useRef(quickOpen);
   quickOpenRef.current = quickOpen;
 
-  // New request in the first collection, creating a collection first when
-  // there is none, so ⌘B / + / the empty state always do something.
+  // Set by a new request; focuses the URL field once its tab is on screen.
+  const focusUrlOf = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusUrlOf.current || focusUrlOf.current !== store.activeRequestId) return;
+    focusUrlOf.current = null;
+    urlFieldRef.current?.focus();
+  }, [store.activeRequestId]);
+
+  // New request beside the open one: same collection, same folder. With no
+  // collection yet, one is created first, so ⌘T / + / the empty state always
+  // do something.
   const newRequest = useCallback(() => {
     const s = storeRef.current;
-    const collectionId = s.collections[0]?.id ?? s.addCollection();
+    const collectionId = s.activeCollectionId ?? s.addCollection();
     setShowHistory(false);
-    s.addItem(collectionId, 'request');
+    focusUrlOf.current = s.addItem(
+      collectionId, 'request', s.activeRequestId ? parentFolderId(s.collections, s.activeRequestId) : undefined,
+    );
+  }, []);
+
+  const duplicateRequest = useCallback((id: string) => {
+    const s = storeRef.current;
+    const collectionId = s.getOwningCollectionId(id);
+    const copy = collectionId ? s.cloneItem(collectionId, id) : null;
+    if (!copy) return;
+    setShowHistory(false);
+    s.selectRequest(copy);
+  }, []);
+
+  const newEnvironment = useCallback(() => {
+    setNewEnvId(storeRef.current.addEnvironment(null));
+    setEnvOpen(true);
+  }, []);
+
+  // ⌘S has nothing to do here, since every edit is saved as it is made. Say so,
+  // because the habit is strong and silence reads as "it didn't work".
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current); }, []);
+  const confirmSaved = useCallback(() => {
+    setNote(t('shell.autosaved'));
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote(null), 2500);
   }, []);
 
   // Open a request in a tab from anywhere (⌘P, the empty state) and leave the
@@ -307,13 +352,16 @@ export function ApiClient() {
     storeRef.current.selectRequest(id);
   }, []);
 
-  // Global keyboard shortcuts (Bruno parity plus the browser-tab set):
+  // Global keyboard shortcuts (Postman's, plus the browser-tab set):
   //   ⌘/Ctrl+Enter  send          ⌘/Ctrl+L      focus the URL field
-  //   ⌘/Ctrl+B      new request   ⌘/Ctrl+P      go to request (quick open)
+  //   ⌘/Ctrl+T/N/B  new request   ⌘/Ctrl+P      go to request (quick open)
   //   ⌘/Ctrl+E      environments  ⌘/Ctrl+W      close tab (or History)
   //   ⌘/Ctrl+⇧T     reopen tab    ⌘/Ctrl+1…9    jump to the Nth tab (9 = last)
   //   Ctrl+Tab / Ctrl+⇧Tab        next / previous tab
   //   ⌘/Ctrl+F      focus the collection search (outside a code editor)
+  //   ⌘/Ctrl+⌥B     beautify the JSON body
+  //   ⌘/Ctrl+D      duplicate     ⌘/Ctrl+O      import
+  //   ⌘/Ctrl+S      says that edits are already saved
   // ⌘K is the app-wide tool palette (CommandPalette.tsx) and stays untouched.
   // Every one is a no-op while a dialog is open — sending the request behind
   // the Environments dialog because ⌘Enter fell through was a real footgun.
@@ -353,6 +401,15 @@ export function ApiClient() {
       }
       if (dialogOpen()) return;
 
+      // By code, not key: ⌥B types "∫" on a Mac.
+      if (e.altKey && e.code === 'KeyB') {
+        if (req?.body.mode === 'json' && !showHistoryRef.current) {
+          e.preventDefault();
+          s.updateRequest(req.id, { body: { ...req.body, raw: prettyBody(req.body.raw, 'application/json') } });
+        }
+        return;
+      }
+
       if (e.key === 'Enter') {
         // Only with something to send, and only when the request is actually
         // on screen — History overlays it, so a send from there would be blind.
@@ -362,9 +419,16 @@ export function ApiClient() {
         }
       } else if (key === 'l') {
         if (req && !showHistoryRef.current) { e.preventDefault(); urlFieldRef.current?.focus(); }
-      } else if (key === 'b') {
+      } else if ((key === 'b' || key === 't' || key === 'n') && !e.shiftKey) {
         e.preventDefault();
         newRequest();
+      } else if (key === 'd' && !e.shiftKey) {
+        // A code editor uses ⌘D itself (select the next match).
+        if (req && !showHistoryRef.current && !e.defaultPrevented) { e.preventDefault(); duplicateRequest(req.id); }
+      } else if (key === 'o' && !e.shiftKey) {
+        e.preventDefault(); setNavOpen(true); setSidebarHidden(false); setImportOpen(true);
+      } else if (key === 's' && !e.shiftKey) {
+        e.preventDefault(); confirmSaved();
       } else if (key === 'e') {
         e.preventDefault(); setEnvOpen(true);
       } else if (key === 'f') {
@@ -397,7 +461,7 @@ export function ApiClient() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [newRequest, openRequest]);
+  }, [newRequest, openRequest, duplicateRequest, confirmSaved, setSidebarHidden]);
 
   // Stable so the Sidebar's memoized tree nodes aren't invalidated each render.
   const handleRun = useCallback((title: string, requests: ApiRequest[], collectionId: string) => {
@@ -429,7 +493,7 @@ export function ApiClient() {
   // Known variables (name → current value) for {{ }} highlighting, autocomplete,
   // and hover-value tooltips in inputs.
   const varMap = useMemo(() => {
-    const map: VarMap = { ...store.activeCollectionVars };
+    const map: VarMap = { ...DYNAMIC_VAR_HINTS, ...store.activeCollectionVars };
     foldEnvs(map);
     // Vault secrets and secret-flagged environment variables are recognized
     // (for highlight/autocomplete) but their values stay masked in the UI —
@@ -448,6 +512,19 @@ export function ApiClient() {
   const resolvedVars = useMemo(
     () => buildResolvedVars(store.activeCollectionVars, store.activeCollectionEnv, store.activeGlobalEnv, store.vault),
     [store.activeCollectionVars, store.activeCollectionEnv, store.activeGlobalEnv, store.vault],
+  );
+
+  // Find the open request in the sidebar, bringing the sidebar back if it is hidden.
+  const revealActive = () => {
+    if (narrow) setNavOpen(true);
+    else setSidebarHidden(false);
+    setRevealTick((n) => n + 1);
+  };
+
+  const requestCrumbs = useMemo(
+    () => (activeRequest ? requestPath(store.collections, activeRequest.id) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store.collections, activeRequest?.id],
   );
 
   const run = activeRequest ? (runs[activeRequest.id] ?? EMPTY_RUN) : EMPTY_RUN;
@@ -469,13 +546,13 @@ export function ApiClient() {
           className={cn(
             'shrink-0 overflow-hidden',
             narrow && 'absolute inset-y-0 left-0 z-30 bg-chrome shadow-lift',
-            narrow && !navOpen && 'hidden',
+            (narrow ? !navOpen : sidebarHidden) && 'hidden',
           )}
           style={{ width: narrow ? Math.min(sidebarWidth, Math.round(bodyWidth * 0.85)) : sidebarWidth }}
         >
-          <Sidebar store={store} searchInputRef={searchInputRef} onRun={handleRun} revealTick={revealTick} />
+          <Sidebar store={store} searchInputRef={searchInputRef} onRun={handleRun} onNewRequest={newRequest} onNewEnvironment={newEnvironment} importOpen={importOpen} onImportOpenChange={setImportOpen} revealTick={revealTick} />
         </div>
-        {!narrow && (
+        {!narrow && !sidebarHidden && (
           <div
             onPointerDown={startSidebarResize}
             className={cn(
@@ -511,7 +588,8 @@ export function ApiClient() {
             onSelectRequest={openRequest}
             onOpenHistory={() => setShowHistory(true)}
             onCloseHistory={() => setShowHistory(false)}
-            onRevealActive={() => setRevealTick((t) => t + 1)}
+            onRevealActive={revealActive}
+            onDuplicate={duplicateRequest}
           />
           {showHistory ? (
             <HistoryView store={store} onExit={() => setShowHistory(false)} />
@@ -526,6 +604,8 @@ export function ApiClient() {
                 sending={run.sending}
                 onGenerateCode={() => setCodeOpen(true)}
                 vars={varMap}
+                path={requestCrumbs}
+                onRevealInSidebar={revealActive}
                 urlFieldRef={urlFieldRef}
               />
               <SplitPane
@@ -539,6 +619,7 @@ export function ApiClient() {
                     request={activeRequest}
                     onChange={(patch) => store.updateRequest(activeRequest.id, patch)}
                     vars={varMap}
+                    inherited={store.inheritedScripts}
                     tab={panelTabs[activeRequest.id] ?? 'params'}
                     onTabChange={(t) => setPanelTabs((prev) => ({ ...prev, [activeRequest.id]: t }))}
                   />
@@ -554,6 +635,7 @@ export function ApiClient() {
                     onJumpToTab={(t) => setPanelTabs((prev) => ({ ...prev, [activeRequest.id]: t }))}
                     onJumpToSettings={() => setPanelTabs((prev) => ({ ...prev, [activeRequest.id]: 'settings' }))}
                     request={activeRequest}
+                    onManageCookies={() => setCookiesOpen(true)}
                   />
                 }
               />
@@ -570,7 +652,7 @@ export function ApiClient() {
                 <p className="mt-1 text-xs">{t('shell.selectOrCreate')}</p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <Button size="sm" onClick={newRequest} sc="B" scMod className="h-ctl gap-1.5">
+                <Button size="sm" onClick={newRequest} sc="T" scMod className="h-ctl gap-1.5">
                   <Plus className="h-3.5 w-3.5" /> {t('shell.newRequest')}
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setQuickOpen(true)} sc="P" scMod className="h-ctl gap-1.5">
@@ -587,6 +669,9 @@ export function ApiClient() {
         onCookies={() => setCookiesOpen(true)}
         cookieCount={store.cookies.length}
         sandboxDegraded={sandboxDegraded}
+        sidebarOpen={narrow ? navOpen : !sidebarHidden}
+        onToggleSidebar={() => (narrow ? setNavOpen((o) => !o) : setSidebarHidden((h) => !h))}
+        note={note}
       />
 
       <RequestQuickOpen
@@ -596,7 +681,7 @@ export function ApiClient() {
         openIds={store.openRequests.map((r) => r.id)}
         onPick={openRequest}
       />
-      <EnvironmentEditor store={store} open={envOpen} onClose={() => setEnvOpen(false)} />
+      <EnvironmentEditor store={store} open={envOpen} initialEnvId={newEnvId} onClose={() => { setEnvOpen(false); setNewEnvId(null); }} />
       <VaultManager store={store} open={vaultOpen} onClose={() => setVaultOpen(false)} />
       <CookieManager store={store} open={cookiesOpen} onClose={() => setCookiesOpen(false)} />
       <GenerateCodeDialog

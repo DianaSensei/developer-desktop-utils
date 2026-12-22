@@ -24,17 +24,17 @@ const headers = () =>
 describe('MultipartEditor — Resolved column', () => {
   it('keeps the original column set when nothing uses a token', () => {
     render(<MultipartEditor rows={[row('name', 'literal')]} onChange={() => {}} vars={vars} />);
-    expect(headers()).toEqual(['Name', 'Value', 'Content-Type']);
+    expect(headers()).toEqual(['Key', 'Value', 'Content-Type']);
   });
 
   it('stays absent when the editor is given no variables at all', () => {
     render(<MultipartEditor rows={[row('user', '{{userId}}')]} onChange={() => {}} />);
-    expect(headers()).toEqual(['Name', 'Value', 'Content-Type']);
+    expect(headers()).toEqual(['Key', 'Value', 'Content-Type']);
   });
 
   it('shows what a token is worth, between Value and Content-Type', () => {
     render(<MultipartEditor rows={[row('user', '{{userId}}')]} onChange={() => {}} vars={vars} />);
-    expect(headers()).toEqual(['Name', 'Value', 'Resolved', 'Content-Type']);
+    expect(headers()).toEqual(['Key', 'Value', 'Resolved', 'Content-Type']);
     expect(screen.getByText('42')).toBeTruthy();
   });
 
@@ -65,7 +65,7 @@ describe('MultipartEditor — rows', () => {
     const onChange = vi.fn();
     render(<MultipartEditor rows={[]} onChange={onChange} />);
 
-    fireEvent.change(screen.getByPlaceholderText('Name'), { target: { value: 'field' } });
+    fireEvent.change(screen.getByPlaceholderText('Key'), { target: { value: 'field' } });
 
     const next = onChange.mock.calls[0][0] as KeyValue[];
     expect(next).toHaveLength(1);

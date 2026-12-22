@@ -437,3 +437,40 @@ describe('executeRequest — the command printed to the Console', () => {
     expect(commandLogs(result)).toHaveLength(0);
   });
 });
+
+describe('Postman login flow', () => {
+  const env = (variables: [string, string][]): Environment => ({
+    id: 'e', name: 'Imported', collectionId: null, variables: variables.map(([key, value]) => ({ id: key, key, value, enabled: true })),
+  });
+
+  it('saves a token set by a test script into the active Global environment', async () => {
+    stubJson('{"token":"T1"}');
+    const result = await executeRequest(
+      req({ tests: "pm.environment.set('token', pm.response.json().token); pm.environment.unset('old');" }), null, env([['old', '1']]),
+    );
+    expect(result.error).toBeNull();
+    expect(result.globalEnvChanged).toBe(true);
+    expect(result.globalEnvVars).toEqual({ token: 'T1' });
+    expect(result.globalEnvRemoved).toEqual(['old']);
+  });
+
+  it('a pm.variables value set before the send is used in the request and visible to its tests, but not saved', async () => {
+    const spy = stubJson('{}');
+    const result = await executeRequest(req({
+      url: 'https://api.test/{{id}}',
+      script: { req: "pm.variables.set('id', '42');", res: '' },
+      tests: "pm.test('kept', () => pm.expect(pm.variables.get('id')).to.equal('42'));",
+    }), null, env([['id', 'env']]));
+    expect((spy.mock.calls as unknown as [string][])[0][0]).toBe('https://api.test/42');
+    expect(result.tests).toEqual([{ name: 'kept', passed: true }]);
+    expect(result.globalEnvChanged).toBe(false);
+  });
+
+  it('sends one value per {{$guid}} and shows that same value in the Console', async () => {
+    const spy = stubJson('{}');
+    const result = await executeRequest(req({ url: 'https://api.test/{{$guid}}' }), null, null);
+    const sent = (spy.mock.calls as unknown as [string][])[0][0];
+    expect(sent).toMatch(/\/[0-9a-f-]{36}$/);
+    expect(result.logs.find((l) => l.kind === 'command')?.text).toContain(sent);
+  });
+});

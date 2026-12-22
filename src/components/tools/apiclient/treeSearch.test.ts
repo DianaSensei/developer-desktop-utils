@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectionMatches, itemMatches, requestMatches } from './treeSearch';
+import { collectionMatches, itemMatches, parentFolderId, requestMatches } from './treeSearch';
 import { newCollection, newFolder, newRequest } from './types';
 
 describe('requestMatches', () => {
@@ -43,5 +43,22 @@ describe('itemMatches / collectionMatches', () => {
     expect(collectionMatches(collection, 'shop')).toBe(true);
     expect(collectionMatches(collection, 'login')).toBe(true);
     expect(collectionMatches(collection, 'nothing')).toBe(false);
+  });
+});
+
+describe('parentFolderId', () => {
+  it('finds the nearest folder, and none for the root or an unknown id', () => {
+    const inner = newFolder('Inner');
+    const deep = newRequest();
+    inner.items.push(deep);
+    const outer = newFolder('Outer');
+    outer.items.push(inner);
+    const root = newRequest();
+    const c = newCollection('C');
+    c.items.push(outer, root);
+    expect(parentFolderId([newCollection('Other'), c], deep.id)).toBe(inner.id);
+    expect(parentFolderId([c], inner.id)).toBe(outer.id);
+    expect(parentFolderId([c], root.id)).toBeUndefined();
+    expect(parentFolderId([c], 'gone')).toBeUndefined();
   });
 });

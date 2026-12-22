@@ -23,11 +23,14 @@ interface Props {
   sending: boolean;
   onGenerateCode: () => void;
   vars: Record<string, string>;
+  // Collection and folders the request sits in, shown before its name.
+  path: string[];
+  onRevealInSidebar: () => void;
   // Lets the parent move focus into the URL field (⌘L) — see ApiClient.tsx.
   urlFieldRef?: React.Ref<InlineCodeFieldHandle>;
 }
 
-export function AddressBar({ request, onChange, onRename, onSend, onCancel, sending, onGenerateCode, vars, urlFieldRef }: Props) {
+export function AddressBar({ request, onChange, onRename, onSend, onCancel, sending, onGenerateCode, vars, path, onRevealInSidebar, urlFieldRef }: Props) {
   const pathParamValues: Record<string, string> = {};
   for (const p of request.pathParams) if (p.enabled && p.key) pathParamValues[p.key] = p.value;
 
@@ -69,14 +72,27 @@ export function AddressBar({ request, onChange, onRename, onSend, onCancel, send
           the sidebar tree, which isn't obvious from inside the request itself.
           Blends into the bar until hovered/focused rather than sitting in its
           own bordered box, so it reads as a title, not a second input field
-          stacked on top of the address bar below it. */}
+          stacked on top of the address bar below it. The collection and
+          folders before it say which of two same-named requests this is. */}
+      <div className="mb-1 flex min-w-0 items-center">
+      {path.length > 0 && (
+        <button
+          type="button"
+          onClick={onRevealInSidebar}
+          title={`${path.join(' / ')} (${t('addr.revealInSidebar')})`}
+          className="h-6 max-w-[50%] shrink-0 truncate rounded-sm px-1.5 text-xs text-fg-mute transition-colors hover:bg-bg-2/50 hover:text-fg"
+        >
+          {path.join(' / ')}<span className="pl-1.5">/</span>
+        </button>
+      )}
       <Input
         value={request.name}
         onChange={(e) => onRename(e.target.value)}
         placeholder={t('addr.requestName')}
         aria-label={t('addr.requestName')}
-        className="mb-1 h-6 w-full truncate rounded-sm border-0 bg-transparent px-1.5 text-sm font-semibold text-fg shadow-none transition-colors hover:bg-bg-2/50 focus-visible:bg-bg-2/70 focus-visible:ring-[3px] focus-visible:ring-focus"
+        className="h-6 min-w-0 flex-1 truncate rounded-sm border-0 bg-transparent px-1.5 text-sm font-semibold text-fg shadow-none transition-colors hover:bg-bg-2/50 focus-visible:bg-bg-2/70 focus-visible:ring-[3px] focus-visible:ring-focus"
       />
+      </div>
       {/* Standard control height (h-ctl, 34px). */}
       <div className="flex items-center overflow-hidden rounded-lg border border-line bg-bg shadow-sm transition-shadow focus-within:shadow-none focus-within:ring-[3px] focus-within:ring-focus">
         {/* Method selector, tinted by method. text-xs like method labels

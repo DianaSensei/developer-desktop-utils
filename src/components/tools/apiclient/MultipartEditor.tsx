@@ -76,11 +76,11 @@ export function MultipartEditor({ rows, onChange, vars }: Readonly<Props>) {
     <div className="overflow-x-auto overflow-y-hidden rounded-sm border border-line text-xs">
       <div className={showResolved ? 'min-w-[34rem]' : 'min-w-[26rem]'}>
       {/* Header and grid match KeyValueEditor: muted uppercase caption,
-          "Name", and a leading 2rem toggle column so Name lines up with
+          "Key", and a leading 2rem toggle column so Key lines up with
           the Query/Headers/Path tables. */}
       <div className={cn('grid border-b border-line bg-chrome text-[11px] font-semibold uppercase tracking-wider text-fg-mute', gridCols)}>
         <div />
-        <div className="border-r px-3 py-1.5">{t('name')}</div>
+        <div className="border-r px-3 py-1.5">{t('key')}</div>
         <div className="border-r px-3 py-1.5">{t('value')}</div>
         {showResolved && <div className="border-r px-3 py-1.5">{t('req.resolved')}</div>}
         <div className="border-r px-3 py-1.5">Content-Type</div>
@@ -172,7 +172,7 @@ function MultipartRow({
         <Input
           value={row.key}
           onChange={(e) => onEdit({ key: e.target.value })}
-          placeholder={t('name')}
+          placeholder={t('key')}
           className={cn(inputCls, dim)}
           spellCheck={false}
         />
@@ -183,8 +183,15 @@ function MultipartRow({
         {isFile ? (
           <>
             <FileIcon className="h-3.5 w-3.5 shrink-0 text-fg-mute" />
-            <span className="flex-1 truncate" title={row.fileName}>{row.fileName}</span>
-            <button type="button" onClick={onClearFile} title={t('kv.removeFile')} aria-label={t('kv.removeFile')} className="rounded p-0.5 text-fg-mute/60 hover:text-bad">
+            <span className="min-w-0 flex-1 truncate" title={row.fileName}>{row.fileName}</span>
+            {/* Imported (Postman, cURL): the name came along, the bytes did
+                not, so the field would go out empty. */}
+            {!row.fileContent && (
+              <button type="button" onClick={onAttachFile} title={t('kv.chooseFileAgain')} className="min-w-0 shrink-[0.5] truncate rounded px-1 text-[11px] font-medium text-warn hover:underline">
+                {t('kv.chooseFileAgain')}
+              </button>
+            )}
+            <button type="button" onClick={onClearFile} title={t('kv.removeFile')} aria-label={t('kv.removeFile')} className="shrink-0 rounded p-0.5 text-fg-mute/60 hover:text-bad">
               <X className="h-3.5 w-3.5" />
             </button>
           </>
