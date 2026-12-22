@@ -49,6 +49,7 @@ interface Props {
   // *becomes* active, so this is for jumping back after scrolling the
   // sidebar away on its own, without switching tabs.
   onRevealActive: () => void;
+  onDuplicate: (id: string) => void;
 }
 
 // A tab "needs attention" once it has settled on a transport/script error or a
@@ -75,7 +76,7 @@ function activeCollection(store: ApiStore): Collection | null {
 
 export function RequestTabs({
   store, runs, direction, onToggleDirection, onNewRequest, onManageEnvironments, onManageVault, resolvedVars,
-  historyActive, onSelectRequest, onOpenHistory, onCloseHistory, onRevealActive,
+  historyActive, onSelectRequest, onOpenHistory, onCloseHistory, onRevealActive, onDuplicate,
 }: Props) {
   const { openRequests, activeRequestId } = store;
   const collection = activeCollection(store);
@@ -126,7 +127,8 @@ export function RequestTabs({
     const others = ids.filter((t) => t !== id);
     const toRight = ids.slice(idx + 1);
     return [
-      { label: t('tabs.close'), onClick: () => store.closeTab(id) },
+      { label: t('tabs.duplicate'), onClick: () => onDuplicate(id) },
+      { label: t('tabs.close'), sep: true, onClick: () => store.closeTab(id) },
       { label: t('tabs.closeOthers'), disabled: others.length === 0, onClick: () => store.closeTabs(others) },
       { label: t('tabs.closeRight'), disabled: toRight.length === 0, onClick: () => store.closeTabs(toRight) },
       { label: t('tabs.closeAll'), sep: true, onClick: () => store.closeTabs(ids) },

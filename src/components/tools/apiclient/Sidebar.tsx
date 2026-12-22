@@ -12,6 +12,7 @@ import {
   Download,
   FilePlus2,
   Folder as FolderIconClosed,
+  Globe,
   FolderOpen as FolderIconOpen,
   FolderPlus,
   Code2,
@@ -23,7 +24,6 @@ import {
   Plus,
   SearchX,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -35,16 +35,15 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import type { ApiStore } from './store';
 import { type ApiRequest, type Auth, type Collection, type Folder, type KeyValue, type RequestScript, type TreeItem, newAuth, normalizeRequest } from './types';
-import { importPostman, exportPostman } from './postman';
+import { exportPostman } from './postman';
 import { type ScriptFinding, findScripts, stripScripts } from './collectionScripts';
 import { ImportReviewDialog } from './ImportReviewDialog';
-import { importOpenApi, isOpenApiDocument, parseSpecText } from './openapi';
-import { importBru, isBrunoFile } from './bruno';
-import { pickCollectionFile, saveJsonFile } from '@/lib/fileio';
+import type { Imported } from './importFile';
+import { saveJsonFile } from '@/lib/fileio';
 import { usePluginSdkFor } from '@/platform';
 import { methodColor, methodShort } from './method-color';
 import { NodeSettingsDialog, type NodeSettingsTarget } from './NodeSettingsDialog';
-import { ImportCurlDialog } from './ImportCurlDialog';
+import { ImportDialog } from './ImportDialog';
 import { McpSetupDialog } from '@/components/McpSetupDialog';
 import { collectionMatches, itemMatches } from './treeSearch';
 import { t } from './i18n';
@@ -161,24 +160,29 @@ function findDropTarget(clientX: number, clientY: number, sourceId: string, copy
   return { id: targetId, where, copy };
 }
 
+const HEADER_BTN = 'inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-xs font-medium text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus';
+
 interface Props {
   store: ApiStore;
   searchInputRef?: React.Ref<HTMLInputElement>;
   onRun: (title: string, requests: ApiRequest[], collectionId: string) => void;
+  onNewRequest: () => void;
+  onNewEnvironment: () => void;
+  // The Import dialog is opened from here and by ⌘O, so the parent holds it.
+  importOpen: boolean;
+  onImportOpenChange: (open: boolean) => void;
   // Bumped by RequestTabs' "reveal in sidebar" button to force the active
   // row back into view even when `activeRequestId` itself hasn't changed
   // (switching tabs already does this on its own — see the effect below).
   revealTick?: number;
 }
 
-export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
-  const sdk = usePluginSdkFor('api-client');
+export function Sidebar({ store, searchInputRef, onRun, onNewRequest, onNewEnvironment, importOpen, onImportOpenChange, revealTick }: Props) {
   const [error, setError] = useState<string | null>(null);
   // Non-fatal notes from the last import (parts of a spec with no equivalent
   // here). Shown until dismissed so an import is never quietly lossy.
   const [notices, setNotices] = useState<string[]>([]);
   const [settings, setSettings] = useState<NodeSettingsTarget | null>(null);
-  const [curlOpen, setCurlOpen] = useState(false);
   const [mcpSetupOpen, setMcpSetupOpen] = useState(false);
   // Set while the user decides what to do about an import that carries scripts.
   const [pendingImport, setPendingImport] = useState<{ collection: Collection; findings: ScriptFinding[] } | null>(null);
@@ -187,6 +191,7 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const menu = useContextMenu();
+  const treeRef = useRef<HTMLDivElement>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const q = query.trim().toLowerCase();
@@ -228,49 +233,25 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store.activeRequestId, revealTick]);
 
-  // Importing a collection with scripts means running someone else's code
-  // on the next Send, so it goes through a review step. Script-free
-  // collections import directly.
-  const handleImport = async () => {
-    setError(null);
-    setNotices([]);
-    try {
-      const file = await pickCollectionFile(sdk);
-      if (!file) return;
-      let collection: Collection;
-      // Unlike Postman/OpenAPI (both JSON/YAML, disambiguated by content), a
-      // Bruno request is its own block-based text format — the .bru extension
-      // decides it outright, and feeding it to the JSON/YAML parser below
-      // would just fail.
-      if (isBrunoFile(file.name)) {
-        const result = importBru(file.text, file.name);
-        collection = result.collection;
-        setNotices(result.warnings);
-      } else {
-        // A Postman export and an OpenAPI spec are both usually named `.json`,
-        // so the format is decided by what the document contains, not its extension.
-        const doc = await parseSpecText(file.text);
-        if (isOpenApiDocument(doc)) {
-          const result = importOpenApi(doc);
-          collection = result.collection;
-          setNotices(result.warnings);
-        } else if (doc && typeof doc === 'object' && Array.isArray((doc as { item?: unknown }).item)) {
-          const result = importPostman(file.text);
-          collection = result.collection;
-          setNotices(result.warnings);
-        } else {
-          throw new Error(`${file.name} is neither a Postman collection, an OpenAPI/Swagger spec, nor a Bruno request`);
-        }
-      }
-      const findings = findScripts(collection);
-      if (findings.length === 0) {
-        store.importCollection(collection);
-        return;
-      }
-      setPendingImport({ collection, findings });
-    } catch (e) {
-      setError((e as Error).message);
+  const openImport = () => { setError(null); setNotices([]); onImportOpenChange(true); };
+
+  const handleImported = (result: Imported) => {
+    if (result.kind === 'environment') {
+      store.importEnvironment(result.environment);
+      setNotices([t('side.envImported', { name: result.environment.name })]);
+      return;
     }
+    if (result.kind === 'request') {
+      store.addRequest(store.activeCollectionId ?? store.collections[0]?.id ?? store.addCollection(), result.request);
+      return;
+    }
+    setNotices(result.warnings);
+    // Importing a collection with scripts means running someone else's code
+    // on the next Send, so it goes through a review step. Script-free
+    // collections import directly.
+    const findings = findScripts(result.collection);
+    if (findings.length === 0) store.importCollection(result.collection);
+    else setPendingImport({ collection: result.collection, findings });
   };
 
   const confirmDelete = useCallback((opts: PendingDelete) => setPendingDelete(opts), []);
@@ -297,24 +278,30 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
     // area, so the two columns read as separate (design/RULES.md).
     <div className="flex h-full w-full flex-col bg-chrome">
       {/* header */}
-      {/* size="xs" (24px), not the 34px control height: these sit beside an 11px
-          eyebrow, and at h-ctl they alone set the header's height — 50px of
-          chrome above a list of 24px rows. */}
+      {/* New and Import by name, as in Postman: they are the two things a new
+          user looks for here. size="xs" (24px) keeps the header slim above a
+          list of 28px rows. */}
       <div className="flex items-center justify-between gap-1 border-b border-line px-2.5 py-1.5">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-mute">
-          <Boxes className="h-3.5 w-3.5" /> Collections
+        <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-mute">
+          <Boxes className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{t('side.collections')}</span>
         </div>
-        <div className="flex items-center gap-0.5">
-          <IconButton size="xs" title={t('side.newCollection')} aria-label={t('side.newCollection')} onClick={() => store.addCollection()} className="hover:bg-bg-2">
-            <Plus className="h-3.5 w-3.5" />
-          </IconButton>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger title={t('side.newMenu')} className={HEADER_BTN}>
+              <Plus className="h-3.5 w-3.5" /> {t('side.new')}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onClick={onNewRequest} icon={<FilePlus2 className="h-3.5 w-3.5" />}>{t('side.new.request')}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => store.addCollection()} icon={<Layers className="h-3.5 w-3.5" />}>{t('side.new.collection')}</DropdownMenuItem>
+              <DropdownMenuItem onClick={onNewEnvironment} icon={<Globe className="h-3.5 w-3.5" />}>{t('side.new.environment')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button type="button" onClick={openImport} className={HEADER_BTN}>{t('import')}</button>
           <DropdownMenu>
             <DropdownMenuTrigger title={t('more')} aria-label={t('more')} className="grid h-6 w-6 place-items-center rounded-sm text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus">
               <MoreVertical className="h-3.5 w-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={handleImport} icon={<Upload className="h-3.5 w-3.5" />}>{t('side.importCollection')}</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setCurlOpen(true)} icon={<Code2 className="h-3.5 w-3.5" />}>{t('side.importCurl')}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setMcpSetupOpen(true)} icon={<Plug className="h-3.5 w-3.5" />}>{t('side.mcp')}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -327,7 +314,8 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
             placeholder says so because a name-only search is what every
             other tree search in the app does, and nobody would try "users"
             for a request called "List all" otherwise. */}
-        <SearchInput ref={searchInputRef} value={query} onChange={setQuery} placeholder={t('side.searchPlaceholder')} className="h-ctl text-xs" />
+        <SearchInput ref={searchInputRef} value={query} onChange={setQuery} placeholder={t('side.searchPlaceholder')} className="h-ctl text-xs"
+          onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); treeRef.current?.querySelector<HTMLElement>('[data-tree-row]')?.focus(); } }} />
       </div>
 
       {error && (
@@ -346,14 +334,14 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
       )}
 
       {/* tree */}
-      <div className="min-h-0 flex-1 overflow-y-auto py-1">
+      <div ref={treeRef} role={visible.length > 0 ? 'tree' : undefined} aria-label={t('side.collections')} className="min-h-0 flex-1 overflow-y-auto py-1">
         {store.collections.length === 0 ? (
           <EmptyState
             icon={Boxes}
             title={t('side.noCollections')}
             description={t('side.noCollectionsDesc')}
             action={{ label: t('side.newCollection'), onClick: () => store.addCollection() }}
-            secondaryAction={{ label: t('side.importEllipsis'), onClick: handleImport }}
+            secondaryAction={{ label: t('import'), onClick: openImport }}
             className="px-4 py-8"
           />
         ) : visible.length === 0 ? (
@@ -369,7 +357,7 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
       </div>
 
       {settings && (
-        <NodeSettingsDialog target={settings} onSave={store.setNodeScript} onSaveAuth={store.setNodeAuth} onSaveHeaders={store.setNodeHeaders} onClose={() => setSettings(null)} vars={nodeVars} />
+        <NodeSettingsDialog target={settings} onSave={store.setNodeScript} onSaveAuth={store.setNodeAuth} onSaveHeaders={store.setNodeHeaders} onSaveVariables={store.setCollectionVariables} onClose={() => setSettings(null)} vars={nodeVars} />
       )}
       {menu.state && <ContextMenu state={menu.state} onClose={menu.close} />}
       {pendingDelete && (
@@ -382,7 +370,7 @@ export function Sidebar({ store, searchInputRef, onRun, revealTick }: Props) {
           onConfirm={pendingDelete.onConfirm}
         />
       )}
-      <ImportCurlDialog store={store} open={curlOpen} onClose={() => setCurlOpen(false)} />
+      <ImportDialog open={importOpen} onClose={() => onImportOpenChange(false)} onImported={handleImported} />
       <McpSetupDialog open={mcpSetupOpen} onClose={() => setMcpSetupOpen(false)} />
       {pendingImport && (
         <ImportReviewDialog
@@ -432,9 +420,9 @@ const CollectionNode = memo(function CollectionNode({ collection, ctx }: { colle
     { icon: <CopyPlus className="h-3.5 w-3.5" />, label: t('side.clone'), sep: true, onClick: () => store.cloneCollection(collection.id) },
     { icon: <Pencil className="h-3.5 w-3.5" />, label: t('side.rename'), onClick: () => ctx.setEditingId(collection.id) },
     { icon: <Download className="h-3.5 w-3.5" />, label: t('side.exportPostman'), onClick: handleExport },
-    { icon: <Code2 className="h-3.5 w-3.5" />, label: t('side.settings'), onClick: () => ctx.onSettings({ collectionId: collection.id, nodeId: null, name: collection.name, kind: 'Collection', script: emptyScript(collection.script), auth: inheritAuth(collection.auth), headers: emptyHeaders(collection.headers) }) },
+    { icon: <Code2 className="h-3.5 w-3.5" />, label: t('side.settings'), onClick: () => ctx.onSettings({ collectionId: collection.id, nodeId: null, name: collection.name, kind: 'Collection', script: emptyScript(collection.script), auth: inheritAuth(collection.auth), headers: emptyHeaders(collection.headers), variables: collection.variables ?? [] }) },
     { icon: <ChevronsDownUp className="h-3.5 w-3.5" />, label: collapsed ? t('side.expand') : t('side.collapse'), onClick: () => store.toggleCollapse(collection.id) },
-    { icon: <Trash2 className="h-3.5 w-3.5" />, label: t('remove'), danger: true, sep: true, onClick: removeCollection },
+    { icon: <Trash2 className="h-3.5 w-3.5" />, label: t('delete'), danger: true, sep: true, onClick: removeCollection },
   ];
 
   // Collapsed and still holding the open request — the dot on Row is the only
@@ -457,7 +445,12 @@ const CollectionNode = memo(function CollectionNode({ collection, ctx }: { colle
         onToggle={() => store.toggleCollapse(collection.id)}
         onRename={(name) => store.renameCollection(collection.id, name)}
         entries={entries}
-        actions={<IconBtn title={t('more')} onClick={(e) => ctx.openMenu(e, entries)}><MoreVertical className="h-3.5 w-3.5" /></IconBtn>}
+        actions={<>
+          <IconBtn title={t('side.newRequest')} onClick={() => store.addItem(collection.id, 'request')}><Plus className="h-3.5 w-3.5" /></IconBtn>
+          <IconBtn title={t('more')} onClick={(e) => ctx.openMenu(e, entries)}><MoreVertical className="h-3.5 w-3.5" /></IconBtn>
+        </>}
+        onDuplicate={() => store.cloneCollection(collection.id)}
+        onDelete={removeCollection}
       />
       {!collapsed && collection.items.filter((it) => !ctx.q || itemMatches(it, ctx.q)).map((item) => (
         <TreeNode key={item.id} item={item} depth={1} collectionId={collection.id} ctx={ctx} />
@@ -491,7 +484,7 @@ const FolderNode = memo(function FolderNode({ folder, depth, collectionId, ctx }
     { icon: <Pencil className="h-3.5 w-3.5" />, label: t('side.rename'), onClick: () => ctx.setEditingId(folder.id) },
     { icon: <Code2 className="h-3.5 w-3.5" />, label: t('side.settings'), onClick: () => ctx.onSettings({ collectionId, nodeId: folder.id, name: folder.name, kind: 'Folder', script: emptyScript(folder.script), auth: inheritAuth(folder.auth), headers: emptyHeaders(folder.headers) }) },
     { icon: <ChevronsDownUp className="h-3.5 w-3.5" />, label: collapsed ? t('side.expand') : t('side.collapse'), onClick: () => store.toggleCollapse(collectionId, folder.id) },
-    { icon: <Trash2 className="h-3.5 w-3.5" />, label: t('remove'), danger: true, sep: true, onClick: removeFolder },
+    { icon: <Trash2 className="h-3.5 w-3.5" />, label: t('delete'), danger: true, sep: true, onClick: removeFolder },
   ];
 
   // Open/closed folder icon (VS Code convention), a second visible cue for
@@ -515,7 +508,12 @@ const FolderNode = memo(function FolderNode({ folder, depth, collectionId, ctx }
         onToggle={() => store.toggleCollapse(collectionId, folder.id)}
         onRename={(name) => store.renameItem(folder.id, name)}
         entries={entries}
-        actions={<IconBtn title={t('more')} onClick={(e) => ctx.openMenu(e, entries)}><MoreVertical className="h-3.5 w-3.5" /></IconBtn>}
+        actions={<>
+          <IconBtn title={t('side.newRequest')} onClick={() => store.addItem(collectionId, 'request', folder.id)}><Plus className="h-3.5 w-3.5" /></IconBtn>
+          <IconBtn title={t('more')} onClick={(e) => ctx.openMenu(e, entries)}><MoreVertical className="h-3.5 w-3.5" /></IconBtn>
+        </>}
+        onDuplicate={() => store.cloneItem(collectionId, folder.id)}
+        onDelete={removeFolder}
       />
       {!collapsed && folder.items.filter((it) => !ctx.q || itemMatches(it, ctx.q)).map((child) => (
         <TreeNode key={child.id} item={child} depth={depth + 1} collectionId={collectionId} ctx={ctx} />
@@ -528,6 +526,12 @@ const RequestNode = memo(function RequestNode({ request, depth, collectionId, ct
   const store = ctx.storeRef.current;
   const active = ctx.activeRequestId === request.id;
 
+  // The copy opens, as in Postman: a duplicate is made to be changed.
+  const duplicate = () => {
+    const id = store.cloneItem(collectionId, request.id);
+    if (id) store.selectRequest(id);
+  };
+
   const removeRequest = () => ctx.confirmDelete({
     title: t('side.deleteRequest'),
     description: t('side.deleteRequestDesc', { name: request.name }),
@@ -535,9 +539,9 @@ const RequestNode = memo(function RequestNode({ request, depth, collectionId, ct
   });
 
   const entries: MenuEntry[] = [
-    { icon: <CopyPlus className="h-3.5 w-3.5" />, label: t('side.clone'), onClick: () => store.cloneItem(collectionId, request.id) },
+    { icon: <CopyPlus className="h-3.5 w-3.5" />, label: t('side.clone'), onClick: duplicate },
     { icon: <Pencil className="h-3.5 w-3.5" />, label: t('side.rename'), onClick: () => ctx.setEditingId(request.id) },
-    { icon: <Trash2 className="h-3.5 w-3.5" />, label: t('remove'), danger: true, sep: true, onClick: removeRequest },
+    { icon: <Trash2 className="h-3.5 w-3.5" />, label: t('delete'), danger: true, sep: true, onClick: removeRequest },
   ];
 
   return (
@@ -567,6 +571,8 @@ const RequestNode = memo(function RequestNode({ request, depth, collectionId, ct
       // (and on right-click), so a second and third button only cost the name
       // the width it needs.
       actions={<IconBtn title={t('more')} onClick={(e) => ctx.openMenu(e, entries)}><MoreVertical className="h-3.5 w-3.5" /></IconBtn>}
+      onDuplicate={duplicate}
+      onDelete={removeRequest}
     />
   );
 });
@@ -597,12 +603,14 @@ interface RowProps {
   actions?: React.ReactNode;
   onClick?: () => void;
   onToggle?: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
   // Native tooltip for the whole row (a request's URL) — none for folders.
   title?: string;
 }
 
 function Row({
-  ctx, id, depth, name, onRename, entries, active, container, collapsed, hasChildren, icon, badge, dot, nameClassName, actions, onClick, onToggle, title,
+  ctx, id, depth, name, onRename, entries, active, container, collapsed, hasChildren, icon, badge, dot, nameClassName, actions, onClick, onToggle, onDuplicate, onDelete, title,
 }: RowProps) {
   const editing = ctx.editingId === id;
   const [draft, setDraft] = useState(name);
@@ -631,10 +639,42 @@ function Row({
     if (active) rowRef.current?.scrollIntoView({ block: 'nearest' });
   }, [active, ctx.revealTick]);
 
+  // Up/Down move, Right/Left open and close, Enter opens, F2 renames, Delete
+  // deletes (after the usual question), ⌘D duplicates.
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
+    const rows = [...(rowRef.current?.closest('[role="tree"]')?.querySelectorAll<HTMLElement>('[data-tree-row]') ?? [])];
+    const at = rows.indexOf(e.currentTarget as HTMLElement);
+    // Back to the row this one sits in.
+    const parent = () => rows.slice(0, at).reverse().find((row) => Number(row.dataset.depth) < depth);
+    const mod = e.metaKey || e.ctrlKey;
+    let act: (() => void) | undefined;
+    if (mod && e.key.toLowerCase() === 'd') act = onDuplicate;
+    else if (mod || e.altKey) return;
+    else if (e.key === 'ArrowDown') act = () => rows[at + 1]?.focus();
+    else if (e.key === 'ArrowUp') act = () => rows[at - 1]?.focus();
+    else if (e.key === 'ArrowRight') act = () => (hasChildren && collapsed ? onToggle?.() : hasChildren ? rows[at + 1]?.focus() : undefined);
+    else if (e.key === 'ArrowLeft') act = () => (hasChildren && !collapsed ? onToggle?.() : parent()?.focus());
+    else if (e.key === 'Enter') act = hasChildren ? onToggle : onClick;
+    else if (e.key === 'F2') act = () => ctx.setEditingId(id);
+    else if (e.key === 'Delete' || e.key === 'Backspace') act = onDelete;
+    if (!act) return;
+    e.preventDefault();
+    e.stopPropagation();
+    act();
+  };
+
   return (
     <div
       ref={rowRef}
       title={title}
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-selected={!!active}
+      aria-expanded={hasChildren ? !collapsed : undefined}
+      // One stop per collection plus the open request; arrows do the rest.
+      tabIndex={active || depth === 0 ? 0 : -1}
+      onKeyDown={onKeyDown}
       // Collections (depth 0) are not draggable: moveItem/copyItem only move
       // items within collections. Folders and requests can be reordered.
       //
@@ -702,7 +742,7 @@ function Row({
         // default for this tree, but 26px left icon/chevron/badge/name
         // touching each other with no breathing room, which read as clutter
         // rather than density — this is the smallest bump that fixes that.
-        'group relative flex min-h-[28px] items-center gap-2 py-1 pr-1 text-xs cursor-pointer transition-colors hover:bg-bg-2/60 motion-safe:animate-fade-in-up',
+        'group relative flex min-h-[28px] items-center gap-2 py-1 pr-1 text-xs cursor-pointer transition-colors hover:bg-bg-2/60 motion-safe:animate-fade-in-up focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus',
         // Selection is a tint, not a saturated accent fill: bg-acc is the solid
         // action blue, and body text on it clears neither AA nor the rule that
         // solid accent belongs to the one primary action on a screen.

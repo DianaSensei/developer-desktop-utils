@@ -47,9 +47,12 @@ export function useApiRunner(store: ApiStore, scriptTimeoutMs: number) {
   // Fold a script's changed values back into a variable-row array, adding new
   // rows for names that didn't exist before — shared by all three persisted
   // stores a script can write into (Collection Variables, Collection env,
-  // Global env).
-  const mergeVarsIntoRows = (rows: KeyValue[], vars: VarMap): KeyValue[] => {
-    const merged = rows.map((v) => (v.key in vars ? { ...v, value: vars[v.key] } : v));
+  // Global env). `removed` are the names the script unset; a disabled row of
+  // the same name was never visible to the script, so it stays.
+  const mergeVarsIntoRows = (rows: KeyValue[], vars: VarMap, removed: string[] = []): KeyValue[] => {
+    const merged = rows
+      .filter((v) => !(v.enabled && removed.includes(v.key)))
+      .map((v) => (Object.hasOwn(vars, v.key) ? { ...v, value: vars[v.key] } : v));
     const existing = new Set(rows.map((v) => v.key));
     for (const [k, val] of Object.entries(vars)) {
       if (!existing.has(k)) merged.push({ id: `s-${Date.now()}-${k}`, key: k, value: val, enabled: true });
@@ -78,12 +81,12 @@ export function useApiRunner(store: ApiStore, scriptTimeoutMs: number) {
       store.captureCookies(result.response.url ?? req.url, result.response.setCookies);
     }
     if (result.collectionEnvChanged && collectionEnv) {
-      const variables = mergeVarsIntoRows(collectionEnv.variables, result.collectionEnvVars);
+      const variables = mergeVarsIntoRows(collectionEnv.variables, result.collectionEnvVars, result.collectionEnvRemoved);
       pendingEnvs.current.set(collectionEnv.id, { ...collectionEnv, variables });
       store.updateEnvironment(collectionEnv.id, { variables });
     }
     if (result.globalEnvChanged && globalEnv) {
-      const variables = mergeVarsIntoRows(globalEnv.variables, result.globalEnvVars);
+      const variables = mergeVarsIntoRows(globalEnv.variables, result.globalEnvVars, result.globalEnvRemoved);
       pendingEnvs.current.set(globalEnv.id, { ...globalEnv, variables });
       store.updateEnvironment(globalEnv.id, { variables });
     }
@@ -94,6 +97,7 @@ export function useApiRunner(store: ApiStore, scriptTimeoutMs: number) {
         const rows = mergeVarsIntoRows(
           pendingCollectionVars.current.get(owningCollectionId) ?? collection.variables ?? [],
           result.collectionVars,
+          result.collectionVarsRemoved,
         );
         pendingCollectionVars.current.set(owningCollectionId, rows);
         store.setCollectionVariables(owningCollectionId, rows);

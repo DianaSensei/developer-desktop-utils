@@ -16,6 +16,37 @@ the app.
 - **Fixed:** Basic auth failed when the user name or password had characters such as `ậ`.
 - **Security:** code in the app window can no longer reach the app's own data folder, including the list of folders the Text Editor may open.
 
+### API Client: New, Import and the shortcuts you know from Postman
+
+- **New and Import are buttons at the top of the sidebar.** New makes a request, a collection or an environment. Import takes a Postman collection or environment, an OpenAPI spec, a Bruno request or a cURL command, from a file or pasted text, and works out which it is.
+- **A new request goes into the collection and folder you are working in** instead of the first collection, and the cursor is in the URL field.
+- **Shortcuts:** `⌘T` or `⌘N` new request, `⌘D` duplicate, `⌘O` import, `⌘S` confirms that edits are already saved (`Ctrl` on Windows and Linux). `⌘B` and the other shortcuts still work.
+- **The sidebar works from the keyboard:** arrows move, open and close, Enter opens, F2 renames, Delete deletes after asking. Collections and folders have a `+` to add a request.
+- **Duplicate** puts the copy right after the original, names it "… copy" and opens it. It is also in a tab's right-click menu.
+- **Collection settings** have a Variables tab and open on Authorization. A dot marks the tabs that have something in them.
+- **The sidebar can be hidden** from the button at the bottom left.
+
+### API Client: request and response laid out like Postman
+
+- **Request tabs are now Params, Authorization, Headers, Body, Scripts and Settings.** Headers has a tab of its own, and the pre-request script, post-response script and tests (with the assertions) are together under Scripts. A dot marks the ones that have content.
+- **Headers can show what is added automatically:** the auth header, Content-Type, headers set on the folder or collection, and User-Agent, each with where it comes from. Values taken from Authorization stay hidden.
+- **Body types sit in a row above the editor:** none, form-data, x-www-form-urlencoded, raw (Text, JSON, XML, SPARQL), binary and GraphQL. JSON has a Beautify button (`⌘⌥B` / `Ctrl+Alt+B`).
+- **Authorization says what "Inherit auth from parent" resolves to**, and a request added inside a collection starts with it. If the collection has no auth, nothing is sent, as before.
+- **The collection and folders are shown before the request name.** Click them to find the request in the sidebar.
+- **Response tabs are now Body, Cookies, Headers, Test Results, Timeline and Console.** Cookies lists what the response set.
+- **The response opens below the request** unless you have picked a layout before. The button at the top right still switches it.
+- **Script snippets are written with `pm.*`**, and there are more of them.
+
+### API Client: Postman collections import whole
+
+- **Variables, folder and collection scripts, and file fields now come along.** Before, `{{baseUrl}}` had no value after an import, scripts set on a folder or the collection were lost, and form-data files became empty text fields. Files themselves are not in a Postman export, so the field asks you to choose the file again.
+- **The older v2.0 export format works**, and redirect settings are kept. Anything that can't be carried over is listed after the import.
+- **Export keeps the same parts**, and a request set to No Auth no longer turns into "inherit from parent" in Postman.
+- **`{{$guid}}`, `{{$timestamp}}`, `{{$randomInt}}` and other generated values** work in the URL, params, headers, body and auth.
+- **More `pm.*` scripts run as they are:** `pm.variables`, `pm.request.headers` and `.body`, `clear()` / `toObject()` on variable scopes, and `postman.setEnvironmentVariable()`.
+- **Fixed:** `pm.environment.set()` was dropped when only a Global environment was active, which is always the case for an environment imported from Postman.
+- **Fixed:** a variable removed by a script (`pm.environment.unset()`, `dt.deleteEnvVar()`) stayed in the environment.
+
 ### API Client: tidier Runner results
 
 - **Layout:** Export / Run again sit in the same row as the stats, the result lists have a Method / Request / Tests / Status / Time header with aligned columns, and Passed and Failed share one tile. Run time, Waiting and Data moved into the summary line.

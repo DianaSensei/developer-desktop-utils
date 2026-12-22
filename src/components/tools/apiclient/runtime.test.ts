@@ -439,3 +439,97 @@ describe('Assert expression containment', () => {
     expect((globalThis as Record<string, unknown>).leaked).toBeUndefined();
   });
 });
+
+describe('pm — variables the way imported Postman scripts use them', () => {
+  const run = async (code: string, s: VarStores, draft = newRequest({ url: 'https://api.test/x' })) => {
+    const out = emptyRun();
+    await runScript(code, { dt: makeDt(s), req: makeReq(draft), res: makeRes(response()) }, out);
+    return { out, draft };
+  };
+
+  it('pm.environment writes to the Global environment when that is the only active one', async () => {
+    const s = stores({ globalEnvName: 'Imported', globalEnv: { token: 'old', keep: '1' } });
+    const { out } = await run("pm.environment.set('token', 'new'); pm.environment.unset('keep');", s);
+    expect(out.error).toBeNull();
+    expect(s.globalEnv).toEqual({ token: 'new' });
+    expect(s.collectionEnv).toEqual({});
+  });
+
+  it('pm.environment prefers the Collection environment when both are active', async () => {
+    const s = stores({ collectionEnvName: 'Dev', globalEnvName: 'Shared' });
+    await run("pm.environment.set('token', 'new');", s);
+    expect(s.collectionEnv).toEqual({ token: 'new' });
+    expect(s.globalEnv).toEqual({});
+  });
+
+  it('says so in the console when there is no environment to save to', async () => {
+    const { out } = await run("pm.environment.set('token', 'x'); pm.globals.set('g', 1);", stores());
+    expect(out.error).toBeNull();
+    expect(out.logs.map((l) => l.level)).toEqual(['warn', 'warn']);
+    expect(out.logs[0].text).toContain('token');
+  });
+
+  it('has/unset/clear/toObject agree with each other', async () => {
+    const s = stores({ collectionVar: { a: '1', b: '2' } });
+    const { out } = await run(
+      `const v = pm.collectionVariables;
+       pm.test('obj', () => pm.expect(v.toObject()).to.eql({ a: '1', b: '2' }));
+       v.unset('a');
+       pm.test('has', () => pm.expect(v.has('a')).to.equal(false));
+       v.clear();`,
+      s,
+    );
+    expect(out.tests.map((t) => t.error ?? 'ok')).toEqual(['ok', 'ok']);
+    expect(s.collectionVar).toEqual({});
+  });
+
+  it('pm.variables reads every scope and its own writes stay out of the saved stores', async () => {
+    const s = stores({ collectionEnvName: 'Dev', collectionVar: { host: 'c' }, collectionEnv: { host: 'e' } });
+    const { out } = await run(
+      `pm.test('scope', () => pm.expect(pm.variables.get('host')).to.equal('e'));
+       pm.variables.set('host', 'local');
+       pm.test('local wins', () => pm.expect(pm.variables.replaceIn('{{host}}/v1')).to.equal('local/v1'));
+       pm.test('missing', () => pm.expect(pm.variables.get('constructor')).to.equal(undefined));`,
+      s,
+    );
+    expect(out.tests.map((t) => t.error ?? 'ok')).toEqual(['ok', 'ok', 'ok']);
+    expect(s.collectionEnv).toEqual({ host: 'e' });
+    expect(s.local).toEqual({ host: 'local' });
+  });
+
+  it('pm.request edits the outgoing headers and body, and still offers the req methods', async () => {
+    const { out, draft } = await run(
+      `pm.request.headers.add({ key: 'X-A', value: '1' });
+       pm.request.headers.upsert({ key: 'x-a', value: '2' });
+       pm.request.headers.add('X-B: b');
+       pm.request.headers.remove('X-B');
+       pm.request.body.update('{"n":1}');
+       pm.test('url', () => pm.expect(pm.request.url.toString()).to.equal('https://api.test/x'));
+       pm.test('method', () => pm.expect(pm.request.getMethod()).to.equal(pm.request.method));
+       pm.test('raw', () => pm.expect(JSON.parse(pm.request.body.raw).n).to.equal(1));`,
+      stores(),
+    );
+    expect(out.error).toBeNull();
+    expect(out.tests.map((t) => t.error ?? 'ok')).toEqual(['ok', 'ok', 'ok']);
+    expect(draft.headers.map((h) => [h.key, h.value])).toEqual([['X-A', '2']]);
+    expect(draft.body).toMatchObject({ mode: 'json', raw: '{"n":1}' });
+  });
+
+  it('supports the older postman.* calls', async () => {
+    const s = stores({ collectionEnvName: 'Dev' });
+    const { out } = await run(
+      `postman.setEnvironmentVariable('t', postman.getResponseHeader('Content-Type'));
+       pm.test('get', () => pm.expect(postman.getEnvironmentVariable('t')).to.equal('application/json'));`,
+      s,
+    );
+    expect(out.tests[0]).toMatchObject({ passed: true });
+    expect(s.collectionEnv).toEqual({ t: 'application/json' });
+  });
+
+  it('names what is missing: sendRequest fails with a reason, visualizer does not fail the tests', async () => {
+    const { out } = await run("pm.visualizer.set('<p>'); pm.test('after', () => {}); pm.sendRequest('https://a.test', () => {});", stores());
+    expect(out.tests).toEqual([{ name: 'after', passed: true }]);
+    expect(out.logs[0]).toMatchObject({ level: 'warn' });
+    expect(out.error).toContain('pm.sendRequest is not supported');
+  });
+});

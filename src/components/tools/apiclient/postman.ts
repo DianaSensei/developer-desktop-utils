@@ -4,6 +4,10 @@
 // mostly field mapping plus a recursive walk of the `item` tree. Postman uses
 // the same {{var}} token syntax we do, so variables survive a round-trip.
 //
+// v2.0 files (an older export format, still offered) are read too. They
+// differ in one place that matters here: an auth block's parameters are an
+// object, not a key/value list (see `authParam`).
+//
 // Reference: https://schema.postman.com/json/collection/v2.1.0/collection.json
 
 import {
@@ -15,16 +19,27 @@ import {
   type HttpMethod,
   type KeyValue,
   type RequestBody,
+  type RequestScript,
+  type RequestSettings,
   type TreeItem,
   HTTP_METHODS,
   newAuth,
+  newKeyValue,
   newSettings,
   uid,
 } from './types';
 
 // ─── loose types for the incoming JSON ──────────────────────────────────────
 
-interface PmKeyValue { key?: string; value?: string; disabled?: boolean }
+interface PmKeyValue {
+  key?: string;
+  value?: unknown;        // usually a string, but numbers and booleans occur
+  disabled?: boolean;
+  type?: string;          // form-data: 'text' | 'file'; variables: 'secret'
+  src?: string | string[] | null;  // form-data file: path(s) on the author's machine
+  contentType?: string;   // form-data
+}
+type PmAuthParams = PmKeyValue[] | Record<string, unknown>;
 // `variable` is Postman's path-variable array — its own convention is `:name`
 // directly in `raw`, paired with `{key, value}` entries here. Some other
 // tools (often OpenAPI-derived) instead write `{name}` in `raw` for the same
@@ -38,15 +53,16 @@ interface PmBody {
   urlencoded?: PmKeyValue[];
   formdata?: PmKeyValue[];
   graphql?: { query?: string; variables?: string };
+  file?: { src?: string | null };
   options?: { raw?: { language?: string } };
 }
 interface PmAuth {
   type?: string;
-  bearer?: PmKeyValue[];
-  basic?: PmKeyValue[];
-  digest?: PmKeyValue[];
-  apikey?: PmKeyValue[];
-  oauth2?: PmKeyValue[];
+  bearer?: PmAuthParams;
+  basic?: PmAuthParams;
+  digest?: PmAuthParams;
+  apikey?: PmAuthParams;
+  oauth2?: PmAuthParams;
 }
 interface PmRequest {
   method?: string;
@@ -65,33 +81,67 @@ interface PmItem {
   request?: PmRequest;    // present → request
   auth?: PmAuth;
   event?: PmEvent[];
+  response?: unknown[];   // saved examples
+  protocolProfileBehavior?: { followRedirects?: boolean; maxRedirects?: number };
 }
 interface PmCollection {
   info?: { name?: string };
   item?: PmItem[];
   auth?: PmAuth;
+  event?: PmEvent[];
+  variable?: PmKeyValue[];
 }
 
 export interface PostmanImport {
   collection: Collection;
-  // Notes about anything not mapped one-to-one (currently auth schemes
-  // with no equivalent, see SUPPORTED_AUTH_TYPES). Shown after import, as
-  // openapi.ts does.
+  // Notes about anything not mapped one-to-one: auth schemes with no
+  // equivalent, files to attach again, saved examples. Shown after import,
+  // as openapi.ts does.
   warnings: string[];
 }
 
 // ─── import ─────────────────────────────────────────────────────────────────
 
+type Warn = (msg: string) => void;
+
+const str = (v: unknown): string => {
+  if (v === null || v === undefined) return '';
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
+};
+
 const mapKv = (list?: PmKeyValue[]): KeyValue[] =>
-  (list ?? []).map((p) => ({
+  (Array.isArray(list) ? list : []).map((p) => ({
     id: uid(),
-    key: p.key ?? '',
-    value: p.value ?? '',
+    key: str(p.key),
+    value: str(p.value),
     enabled: p.disabled !== true,
   }));
 
-function findKv(list: PmKeyValue[] | undefined, key: string): string {
-  return list?.find((p) => p.key === key)?.value ?? '';
+// One auth parameter, from either format: v2.1's [{key, value}] or v2.0's
+// plain object.
+function findKv(params: PmAuthParams | undefined, key: string): string {
+  if (Array.isArray(params)) return str(params.find((p) => p.key === key)?.value);
+  return params && Object.hasOwn(params, key) ? str(params[key]) : '';
+}
+
+// Collection variables. A nameless row can't be referenced, so it is dropped.
+const importVariables = (list?: PmKeyValue[]): KeyValue[] => mapKv(list).filter((v) => v.key);
+
+const baseName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
+
+// A Postman file holds the path of an uploaded file, not its content. The
+// field is kept, named after the file, and the user is told to pick it again.
+const FILES_NOTE = 'Files are not part of a Postman export. Attach them again in the Body tab of the requests that send one.';
+
+function importFormData(list: PmKeyValue[] | undefined, warn: Warn): KeyValue[] {
+  return mapKv(list).map((row, i) => {
+    const source = list![i];
+    const contentType = source.contentType ? { contentType: source.contentType } : {};
+    if (source.type !== 'file') return { ...row, ...contentType };
+    warn(FILES_NOTE);
+    const src = Array.isArray(source.src) ? source.src[0] : source.src;
+    return { ...row, ...contentType, value: '', kind: 'file', ...(src ? { fileName: baseName(src) } : {}) };
+  });
 }
 
 // Auth types this app can reproduce. Others (awsv4, ntlm, oauth1, hawk,
@@ -103,7 +153,7 @@ const SUPPORTED_AUTH_TYPES = new Set(['bearer', 'basic', 'digest', 'apikey', 'oa
 // the collection (this app's 'inherit'); `type: 'noauth'` means auth is
 // deliberately off ('none'). Collection-level auth is the usual Postman
 // setup, so the two must stay distinct.
-function importAuth(auth: PmAuth | undefined, warn: (msg: string) => void): Auth {
+function importAuth(auth: PmAuth | undefined, warn: Warn): Auth {
   const base = newAuth();
   if (!auth) return { ...base, type: 'inherit' };
   const type = auth.type as AuthType | undefined;
@@ -126,11 +176,18 @@ function importAuth(auth: PmAuth | undefined, warn: (msg: string) => void): Auth
     };
   }
   if (type === 'oauth2') {
+    // Postman's own default is authorization_code, and it leaves an unset
+    // grant out of the file. That flow needs a browser sign-in, which isn't
+    // available here, so say so rather than quietly swap in another grant.
+    const grant = findKv(auth.oauth2, 'grant_type');
+    if (grant !== 'client_credentials' && grant !== 'password_credentials') {
+      warn(`OAuth 2.0 grant "${grant || 'authorization_code'}" isn't supported here. It was imported as Client Credentials. Check the Auth tab before sending.`);
+    }
     return {
       ...base, type,
       oauth2: {
         ...base.oauth2,
-        grantType: findKv(auth.oauth2, 'grant_type') === 'password_credentials' ? 'password' : 'client_credentials',
+        grantType: grant === 'password_credentials' ? 'password' : 'client_credentials',
         tokenUrl: findKv(auth.oauth2, 'accessTokenUrl'),
         clientId: findKv(auth.oauth2, 'clientId'),
         clientSecret: findKv(auth.oauth2, 'clientSecret'),
@@ -146,7 +203,14 @@ function importAuth(auth: PmAuth | undefined, warn: (msg: string) => void): Auth
   return base;
 }
 
-function importBody(body?: PmBody): RequestBody {
+// Raw languages with no body mode of their own here. The body is kept as text
+// and the Content-Type Postman would have sent is written out as a header.
+const RAW_LANGUAGE_TYPE: Record<string, string> = {
+  html: 'text/html',
+  javascript: 'application/javascript',
+};
+
+function importBody(body: PmBody | undefined, warn: Warn): RequestBody {
   if (!body?.mode) return { mode: 'none', raw: '', form: [] };
   if (body.mode === 'raw') {
     const lang = body.options?.raw?.language;
@@ -154,7 +218,12 @@ function importBody(body?: PmBody): RequestBody {
     return { mode, raw: body.raw ?? '', form: [] };
   }
   if (body.mode === 'urlencoded') return { mode: 'urlencoded', raw: '', form: mapKv(body.urlencoded) };
-  if (body.mode === 'formdata') return { mode: 'multipart', raw: '', form: mapKv(body.formdata) };
+  if (body.mode === 'formdata') return { mode: 'multipart', raw: '', form: importFormData(body.formdata, warn) };
+  if (body.mode === 'file') {
+    const src = body.file?.src;
+    if (src) warn(FILES_NOTE);
+    return { mode: 'file', raw: '', form: [], ...(src ? { fileName: baseName(src) } : {}) };
+  }
   if (body.mode === 'graphql') {
     return { mode: 'graphql', raw: '', form: [], graphql: { query: body.graphql?.query ?? '', variables: body.graphql?.variables ?? '' } };
   }
@@ -189,36 +258,65 @@ const execText = (e?: PmEvent): string => {
   return Array.isArray(exec) ? exec.join('\n') : String(exec);
 };
 
-function importRequest(item: PmItem, warn: (msg: string) => void): ApiRequest {
+const eventText = (events: PmEvent[] | undefined, listen: string): string =>
+  execText(events?.find((e) => e.listen === listen));
+
+// Scripts on a collection or folder. Undefined when there are none, so the
+// node looks the same as one that never had any.
+function importNodeScript(events?: PmEvent[]): RequestScript | undefined {
+  const script = { req: eventText(events, 'prerequest'), res: eventText(events, 'test') };
+  return script.req.trim() || script.res.trim() ? script : undefined;
+}
+
+// Per-request settings with an equivalent here. `strictSSL: false` is left
+// out on purpose: a file must not switch off certificate checks by itself.
+function importSettings(behavior: PmItem['protocolProfileBehavior']): RequestSettings {
+  const settings = newSettings();
+  if (behavior?.followRedirects === false) settings.followRedirects = false;
+  if (typeof behavior?.maxRedirects === 'number' && behavior.maxRedirects >= 0) settings.maxRedirects = behavior.maxRedirects;
+  return settings;
+}
+
+function importHeaders(r: PmRequest): KeyValue[] {
+  const headers = mapKv(r.header);
+  const type = r.body?.mode === 'raw' ? RAW_LANGUAGE_TYPE[r.body.options?.raw?.language ?? ''] : undefined;
+  const hasType = headers.some((h) => h.enabled && h.key.toLowerCase() === 'content-type');
+  return type && !hasType ? [...headers, newKeyValue('Content-Type', type)] : headers;
+}
+
+function importRequest(item: PmItem, warn: Warn): ApiRequest {
   const r = item.request ?? {};
   const method = (r.method ?? 'GET').toUpperCase();
+  const knownMethod = (HTTP_METHODS as readonly string[]).includes(method);
+  if (!knownMethod) warn(`Method "${method}" isn't supported here. "${item.name ?? 'Request'}" was imported as GET.`);
+  if (item.response?.length) warn("Saved examples aren't imported.");
   const url = typeof r.url === 'object' ? r.url : undefined;
   // Postman scripts use the `pm.*` API; the text is preserved so it can be
   // adapted to this app's `dt`/`req`/`res` API after import (`pm.*` itself
   // keeps working unmodified via the compatibility shim — see runtime.ts).
-  const preReq = execText(item.event?.find((e) => e.listen === 'prerequest'));
-  const test = execText(item.event?.find((e) => e.listen === 'test'));
+  const preReq = eventText(item.event, 'prerequest');
+  const test = eventText(item.event, 'test');
   const pathParams = mapKv(url?.variable);
   const normalizedUrl = rewriteBraceStylePathParams(rawUrl(r.url), pathParams.map((p) => p.key));
   return {
     type: 'request',
     id: uid(),
     name: item.name ?? 'Request',
-    method: (HTTP_METHODS as readonly string[]).includes(method) ? (method as HttpMethod) : 'GET',
+    method: knownMethod ? (method as HttpMethod) : 'GET',
     url: normalizedUrl,
     params: mapKv(url?.query),
     pathParams,
-    headers: mapKv(r.header),
-    body: importBody(r.body),
+    headers: importHeaders(r),
+    body: importBody(r.body, warn),
     auth: importAuth(r.auth ?? item.auth, warn),
     script: { req: preReq, res: '' },
     assertions: [],
     tests: test,
-    settings: newSettings(),
+    settings: importSettings(item.protocolProfileBehavior),
   };
 }
 
-function importItems(items: PmItem[] | undefined, warn: (msg: string) => void): TreeItem[] {
+function importItems(items: PmItem[] | undefined, warn: Warn): TreeItem[] {
   return (items ?? []).map((item): TreeItem => {
     if (Array.isArray(item.item)) {
       const folder: Folder = {
@@ -233,6 +331,8 @@ function importItems(items: PmItem[] | undefined, warn: (msg: string) => void): 
       // it would if the field were never read at all. See collectInherited
       // in store.ts, which skips a node whose auth is unset.
       if (item.auth) folder.auth = importAuth(item.auth, warn);
+      const script = importNodeScript(item.event);
+      if (script) folder.script = script;
       return folder;
     }
     return importRequest(item, warn);
@@ -249,16 +349,22 @@ export function importPostman(jsonText: string): PostmanImport {
     throw new Error('File is not valid JSON');
   }
   if (!data || !Array.isArray(data.item)) {
-    throw new Error('Not a Postman collection (missing "item" array)');
+    throw new Error('Not a Postman collection (missing "item" array). In Postman, export it as Collection v2.1.');
   }
   const warnings: string[] = [];
-  const warn = (msg: string) => { if (!warnings.includes(msg)) warnings.push(msg); };
+  const warn: Warn = (msg) => { if (!warnings.includes(msg)) warnings.push(msg); };
   const collection: Collection = {
     id: uid(),
     name: data.info?.name ?? 'Imported Collection',
     items: importItems(data.item, warn),
   };
   if (data.auth) collection.auth = importAuth(data.auth, warn);
+  const script = importNodeScript(data.event);
+  if (script) collection.script = script;
+  // {{baseUrl}} and friends usually live here, so without them most imported
+  // requests have an address that resolves to nothing.
+  const variables = importVariables(data.variable);
+  if (variables.length) collection.variables = variables;
   return { collection, warnings };
 }
 
@@ -266,6 +372,21 @@ export function importPostman(jsonText: string): PostmanImport {
 
 const exportKv = (list: KeyValue[]): PmKeyValue[] =>
   list.map((kv) => ({ key: kv.key, value: kv.value, ...(kv.enabled ? {} : { disabled: true }) }));
+
+// The inverse of importFormData: a file row is written as a file field, so it
+// comes back as one instead of as an empty text field.
+const exportFormData = (list: KeyValue[]): PmKeyValue[] =>
+  list.map((kv) => ({
+    key: kv.key,
+    ...(kv.kind === 'file' ? { type: 'file', src: kv.fileName ?? null } : { type: 'text', value: kv.value }),
+    ...(kv.contentType ? { contentType: kv.contentType } : {}),
+    ...(kv.enabled ? {} : { disabled: true }),
+  }));
+
+// A request's own auth. Postman reads a missing block as "inherit from
+// parent", so No Auth has to be written out or it turns into the parent's.
+const exportRequestAuth = (auth: Auth): PmAuth | undefined =>
+  (auth.type === 'none' ? { type: 'noauth' } : exportAuth(auth));
 
 function exportAuth(auth: Auth): PmAuth | undefined {
   if (auth.type === 'bearer') return { type: 'bearer', bearer: [{ key: 'token', value: auth.token }] };
@@ -326,7 +447,9 @@ function exportBody(body: RequestBody): PmBody | undefined {
     case 'urlencoded':
       return { mode: 'urlencoded', urlencoded: exportKv(body.form) };
     case 'multipart':
-      return { mode: 'formdata', formdata: exportKv(body.form) };
+      return { mode: 'formdata', formdata: exportFormData(body.form) };
+    case 'file':
+      return { mode: 'file', file: { src: body.fileName ?? null } };
     case 'graphql':
       return { mode: 'graphql', graphql: { query: body.graphql?.query ?? '', variables: body.graphql?.variables ?? '' } };
     default:
@@ -334,18 +457,28 @@ function exportBody(body: RequestBody): PmBody | undefined {
   }
 }
 
-function exportEvents(req: ApiRequest): PmEvent[] | undefined {
+function exportEvents(pre = '', ...post: string[]): PmEvent[] | undefined {
   const events: PmEvent[] = [];
-  if (req.script.req.trim()) events.push({ listen: 'prerequest', script: { exec: req.script.req.split('\n') } });
-  const testText = [req.script.res, req.tests].filter((s) => s.trim()).join('\n\n');
-  if (testText.trim()) events.push({ listen: 'test', script: { exec: testText.split('\n') } });
+  if (pre.trim()) events.push({ listen: 'prerequest', script: { exec: pre.split('\n') } });
+  const testText = post.filter((s) => s.trim()).join('\n\n');
+  if (testText) events.push({ listen: 'test', script: { exec: testText.split('\n') } });
   return events.length ? events : undefined;
+}
+
+function exportSettings({ followRedirects, maxRedirects }: RequestSettings): PmItem['protocolProfileBehavior'] {
+  const standard = newSettings();
+  const out = {
+    ...(followRedirects === false ? { followRedirects } : {}),
+    ...(maxRedirects !== standard.maxRedirects ? { maxRedirects } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
 }
 
 function exportRequest(req: ApiRequest): PmItem {
   const out: PmItem = {
     name: req.name,
-    event: exportEvents(req),
+    event: exportEvents(req.script.req, req.script.res, req.tests),
+    protocolProfileBehavior: exportSettings(req.settings),
     request: {
       method: req.method,
       header: exportKv(req.headers),
@@ -355,7 +488,7 @@ function exportRequest(req: ApiRequest): PmItem {
         variable: req.pathParams.length ? exportKv(req.pathParams) : undefined,
       },
       body: exportBody(req.body),
-      auth: exportAuth(req.auth),
+      auth: exportRequestAuth(req.auth),
     },
   };
   return out;
@@ -364,7 +497,12 @@ function exportRequest(req: ApiRequest): PmItem {
 function exportItems(items: TreeItem[]): PmItem[] {
   return items.map((item) =>
     item.type === 'folder'
-      ? { name: item.name, item: exportItems(item.items), auth: exportAuth(item.auth ?? newAuth()) }
+      ? {
+        name: item.name,
+        item: exportItems(item.items),
+        auth: exportAuth(item.auth ?? newAuth()),
+        event: exportEvents(item.script?.req, item.script?.res ?? ''),
+      }
       : exportRequest(item),
   );
 }
@@ -381,5 +519,7 @@ export function exportPostman(collection: Collection): unknown {
     // trip.
     auth: exportAuth(collection.auth ?? newAuth()),
     item: exportItems(collection.items),
+    event: exportEvents(collection.script?.req, collection.script?.res ?? ''),
+    variable: collection.variables?.length ? exportKv(collection.variables) : undefined,
   };
 }

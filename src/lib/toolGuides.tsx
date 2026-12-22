@@ -91,22 +91,24 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
   'api-client': (
     <>
       <GuideSection icon={Send} title="Send a request">
-        <p>Pick a method, type the URL, and click <strong className="text-fg">Send</strong> (or <Key>{mod}</Key>+<Key>↵</Key>). The response — status, time, size, headers, and a pretty-printed body — shows on the right.</p>
+        <p>Pick a method, type the URL, and click <strong className="text-fg">Send</strong> (or <Key>{mod}</Key>+<Key>↵</Key>). The response — status, time, size, headers, and a pretty-printed body — shows below it. The button at the top right puts the two side by side.</p>
+        <p>The tabs are the ones Postman has: <strong className="text-fg">Params, Authorization, Headers, Body, Scripts</strong> and <strong className="text-fg">Settings</strong> for the request; <strong className="text-fg">Body, Cookies, Headers</strong> and <strong className="text-fg">Test Results</strong> for the response. The Headers tab can also list the headers added automatically, with where each comes from.</p>
         <p>In the desktop app requests go through Rust, so there’s no browser CORS restriction — you can call any API.</p>
         <p>The magnifying-glass icon above the response body opens a find/replace panel (or press <Key>{mod}</Key>+<Key>F</Key> with the body focused) — next/previous, match case, regex, and whole-word, same as the request editors.</p>
       </GuideSection>
       <GuideSection icon={Braces} title="Variables">
-        <p>Use <Var>{'{{name}}'}</Var> anywhere — URL, query, headers, body, or auth. A token turns <span className="text-ok">green</span> when it resolves in the current context and <span className="text-bad">red</span> when it doesn’t; hover to see its value. In the Name/Value tables (query, path, headers, url-encoded and form-data bodies) a <strong className="text-fg">Resolved</strong> column appears as soon as any row uses a token, showing what each one is worth right now — and naming, in red, any token nothing defines, which would otherwise be sent literally. Tables past a handful of rows also get their own filter box.</p>
+        <p>Use <Var>{'{{name}}'}</Var> anywhere — URL, query, headers, body, or auth. A token turns <span className="text-ok">green</span> when it resolves in the current context and <span className="text-bad">red</span> when it doesn’t; hover to see its value. In the Key/Value tables (query, path, headers, url-encoded and form-data bodies) a <strong className="text-fg">Resolved</strong> column appears as soon as any row uses a token, showing what each one is worth right now — and naming, in red, any token nothing defines, which would otherwise be sent literally. Tables past a handful of rows also get their own filter box.</p>
         <p>Two environment pickers, top-right: a <strong className="text-fg">Collection</strong> one (scoped to one collection, follows whichever one the active request belongs to) and a <strong className="text-fg">Global</strong> one (applies everywhere, unaffected by which collection is active) — both can be active at once. Scripts write straight into a persisted store with <Tok>dt.setCollectionVar()</Tok> or <Tok>dt.setEnvVar(name, value, 'collection' | 'global')</Tok>.</p>
+        <p>Postman's generated values work anywhere a variable does: <Var>{'{{$guid}}'}</Var>, <Var>{'{{$timestamp}}'}</Var>, <Var>{'{{$isoTimestamp}}'}</Var>, <Var>{'{{$randomInt}}'}</Var>, <Var>{'{{$randomEmail}}'}</Var> and more. Type <Var>{'{{$'}</Var> to list them.</p>
         <p>Variables come from four places — the active Collection environment, the active Global environment, Collection Variables, and the Vault — each with its own editor. When a name is defined in more than one: the Collection environment wins, then the Global environment, then Collection Variables; Vault entries are referenced as <Var>{'{{vault.name}}'}</Var> and never collide with the rest. The eye icon next to the environment pickers shows every one currently in scope, grouped by source, with a link straight to each editor.</p>
       </GuideSection>
       <GuideSection icon={Code2} title="Body & auth">
-        <p>Body modes: JSON, XML, text, form-urlencoded, multipart (file upload), GraphQL, or raw file. JSON can be pretty-printed.</p>
-        <p>Auth: Bearer, Basic, Digest, API key, or OAuth2 — or <strong className="text-fg">Inherit</strong> from the parent folder/collection.</p>
+        <p>Body types: form-data (with file upload), x-www-form-urlencoded, raw (Text, JSON, XML, SPARQL), binary, or GraphQL. <strong className="text-fg">Beautify</strong> formats JSON.</p>
+        <p>Auth: Bearer, Basic, Digest, API key, or OAuth2 — or <strong className="text-fg">Inherit auth from parent</strong>, which uses the folder's or collection's.</p>
         <p>Right-click a collection or folder → <strong className="text-fg">Settings…</strong> to set headers, scripts, and auth shared by every request inside it. A request's own header with the same name overrides the inherited one; an inner folder's overrides its collection's.</p>
       </GuideSection>
       <GuideSection icon={ShieldCheck} title="Scripts, tests & cookies">
-        <p>Each request has pre-request and post-response scripts plus tests/assertions (a Bruno-shaped <Tok>dt</Tok>/<Tok>req</Tok>/<Tok>res</Tok> API — same variable/flow-control surface as Bruno's own <Tok>bru</Tok>, under this app's own name instead — with a Postman <Tok>pm.*</Tok>/<Tok>postman.*</Tok> shim for imported Postman scripts). Collection/folder scripts are inherited.</p>
+        <p>The <strong className="text-fg">Scripts</strong> tab has the pre-request script, the post-response script and the tests with their assertions (a Bruno-shaped <Tok>dt</Tok>/<Tok>req</Tok>/<Tok>res</Tok> API — same variable/flow-control surface as Bruno's own <Tok>bru</Tok>, under this app's own name instead — with a Postman <Tok>pm.*</Tok>/<Tok>postman.*</Tok> shim for imported Postman scripts). Collection/folder scripts are inherited.</p>
         <p>Scripts get <Tok>dt.setEnvVar</Tok>/<Tok>getEnvVar</Tok>/<Tok>setCollectionVar</Tok>/<Tok>getCollectionVar</Tok>, <Tok>dt.interpolate()</Tok> to expand <Var>{'{{tokens}}'}</Var>, and <Tok>dt.sleep(ms)</Tok>. <Tok>req</Tok> can rewrite the URL, method, headers, query params, and per-request timeout/redirect settings before the send. Assertions use a chai subset — <Tok>expect().to.deep.equal</Tok>, <Tok>.oneOf</Tok>, <Tok>.closeTo</Tok>, <Tok>.keys</Tok>, <Tok>.throw</Tok> — or the named <Tok>assert.*</Tok> helpers.</p>
         <p>A failing script names which one failed and the line it failed on, and the rest still run — so your tests report even when a post-response script throws.</p>
         <p>Scripts run in a sandbox off the main thread, so a runaway loop can’t freeze the app — it’s stopped once it passes the script timeout (Settings → Configuration → API Client). That sandbox has no access to the app’s own window or storage.</p>
@@ -132,12 +134,13 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
         <p>Group requests into collections and folders in the left sidebar; open several in tabs — each remembers the tab you were working in. Drag a request or folder to reorder it, drop it onto another folder or collection to move it there, or hold <Key>Alt</Key> while dragging to copy it instead — the drop target highlights green in copy mode, blue in move mode.</p>
         <p>Opening a request always expands its collection and folders if they were collapsed and scrolls it into view — a folder or collection you collapse while still working inside it gets a small dot instead, so you never lose track of where the open request lives.</p>
         <p><strong className="text-fg">History</strong> records every send you make by hand, grouped by day and searchable by URL, method or status, with an <strong className="text-fg">All / OK / Failed</strong> filter. Selecting an entry shows what was actually sent — general, query, path params, headers and body — and the captured response, as two switchable views rather than stacked. <Tok>↗</Tok> reopens any past send as a new request.</p>
-        <p>Import a <strong className="text-fg">Postman v2.1</strong> collection, an <strong className="text-fg">OpenAPI 3.x / Swagger 2.0</strong> spec (JSON or YAML), or a <strong className="text-fg">cURL</strong> command; export the collection or generate a code snippet with the <Tok>{'</>'}</Tok> button.</p>
+        <p><strong className="text-fg">Import</strong>, at the top of the sidebar, takes a <strong className="text-fg">Postman</strong> collection (v2.1 or v2.0, with its variables, auth and scripts) or environment, an <strong className="text-fg">OpenAPI 3.x / Swagger 2.0</strong> spec (JSON or YAML), or a <strong className="text-fg">cURL</strong> command; export the collection or generate a code snippet with the <Tok>{'</>'}</Tok> button.</p>
         <p>An OpenAPI import turns each operation into a request, folders them by <strong className="text-fg">tag</strong>, prefixes every URL with a <Var>{'{{baseUrl}}'}</Var> variable from <Tok>servers</Tok>, pre-fills params and a body from the schema’s examples, and maps security schemes to auth with the secrets left as collection variables to fill in. Anything with no equivalent here is listed above the tree instead of dropped silently.</p>
         <p>If an imported collection carries <strong className="text-fg">scripts</strong>, they’d run the next time you press Send — so the import pauses and shows you each one and its source. Choose <strong className="text-fg">Import without scripts</strong> to keep the requests and drop the executable parts, or import them as-is if you trust the source.</p>
       </GuideSection>
       <GuideSection icon={Keyboard} title="Shortcuts">
-        <p><Key>{mod}</Key>+<Key>↵</Key> send · <Key>{mod}</Key>+<Key>B</Key> new request · <Key>{mod}</Key>+<Key>E</Key> environments · <Key>{mod}</Key>+<Key>W</Key> close tab</p>
+        <p><Key>{mod}</Key>+<Key>↵</Key> send · <Key>{mod}</Key>+<Key>T</Key> new request · <Key>{mod}</Key>+<Key>D</Key> duplicate · <Key>{mod}</Key>+<Key>O</Key> import · <Key>{mod}</Key>+<Key>L</Key> URL · <Key>{mod}</Key>+<Key>P</Key> go to request · <Key>{mod}</Key>+<Key>E</Key> environments · <Key>{mod}</Key>+<Key>W</Key> close tab</p>
+        <p>In the sidebar: arrows move, open and close · <Key>↵</Key> open · <Key>F2</Key> rename · <Key>Delete</Key> delete</p>
       </GuideSection>
     </>
   ),
@@ -510,8 +513,8 @@ export const TOOL_GUIDE_VERSIONS: Record<string, number> = {
   base64: 2,
   // 2 — assignable "open a tool" shortcuts.
   settings: 3,
-  // 5 — script review when importing a collection.
-  'api-client': 5,
+  // 6 — request and response tabs laid out like Postman.
+  'api-client': 6,
   // 2 — case modes work per line; PascalCase/CONSTANT/kebab/Title + "All cases" view.
   'text-transform': 2,
   // 2 — "Next runs" preview.

@@ -2,9 +2,11 @@
 // events because Tauri intercepts native HTML5 drag events (needed for OS
 // file drops), so these tests drive pointer events.
 
-import { act, renderHook, render, fireEvent } from '@testing-library/react';
+import { act, renderHook, render, fireEvent, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sidebar } from './Sidebar';
+
+const sidebarProps = { onRun: () => {}, onNewRequest: () => {}, onNewEnvironment: () => {}, importOpen: false, onImportOpenChange: () => {} };
 
 const cache = new Map<string, string>();
 
@@ -81,7 +83,7 @@ describe('Sidebar — drag/drop reorder around a folder', () => {
     act(() => { result.current.renameItem(betaId, 'Beta'); });
     act(() => { result.current.renameItem(gammaId, 'Gamma'); });
 
-    const { getByText } = render(<Sidebar store={result.current} onRun={() => {}} />);
+    const { getByText } = render(<Sidebar store={result.current} {...sidebarProps} />);
 
     const gammaRow = getByText('Gamma').closest('[data-tree-row]') as HTMLElement;
     const betaRow = getByText('Beta').closest('[data-tree-row]') as HTMLElement;
@@ -109,7 +111,7 @@ describe('Sidebar — drag/drop reorder around a folder', () => {
     act(() => { result.current.renameItem(alphaId, 'Alpha'); });
     act(() => { result.current.renameItem(gammaId, 'Gamma'); });
 
-    const { getByText } = render(<Sidebar store={result.current} onRun={() => {}} />);
+    const { getByText } = render(<Sidebar store={result.current} {...sidebarProps} />);
 
     const gammaRow = getByText('Gamma').closest('[data-tree-row]') as HTMLElement;
     const alphaRow = getByText('Alpha').closest('[data-tree-row]') as HTMLElement;
@@ -135,7 +137,7 @@ describe('Sidebar — drag/drop reorder around a folder', () => {
     act(() => { result.current.renameItem(alphaId, 'Alpha'); });
     act(() => { result.current.renameItem(gammaId, 'Gamma'); });
 
-    const { getByText } = render(<Sidebar store={result.current} onRun={() => {}} />);
+    const { getByText } = render(<Sidebar store={result.current} {...sidebarProps} />);
 
     const gammaRow = getByText('Gamma').closest('[data-tree-row]') as HTMLElement;
     const alphaRow = getByText('Alpha').closest('[data-tree-row]') as HTMLElement;
@@ -165,7 +167,7 @@ describe('Sidebar — drag/drop reorder around a folder', () => {
     act(() => { result.current.renameItem(alphaId, 'Alpha'); });
     act(() => { result.current.renameItem(gammaId, 'Gamma'); });
 
-    const { getByText } = render(<Sidebar store={result.current} onRun={() => {}} />);
+    const { getByText } = render(<Sidebar store={result.current} {...sidebarProps} />);
     const gammaRow = getByText('Gamma').closest('[data-tree-row]') as HTMLElement;
     const alphaRow = getByText('Alpha').closest('[data-tree-row]') as HTMLElement;
     stubRect(alphaRow, 100, 28);
@@ -193,7 +195,7 @@ describe('Sidebar — drag/drop reorder around a folder', () => {
     act(() => { result.current.renameItem(gammaId, 'Gamma'); });
     act(() => { result.current.renameCollection(targetCollectionId, 'Target'); });
 
-    const { getByText } = render(<Sidebar store={result.current} onRun={() => {}} />);
+    const { getByText } = render(<Sidebar store={result.current} {...sidebarProps} />);
     const gammaRow = getByText('Gamma').closest('[data-tree-row]') as HTMLElement;
     const targetRow = getByText('Target').closest('[data-tree-row]') as HTMLElement;
     stubRect(targetRow, 100, 28);
@@ -219,7 +221,7 @@ describe('Sidebar — revealTick (tab bar\'s "reveal in sidebar" button)', () =>
     // addItem(..., 'request') selects it — this becomes store.activeRequestId.
     act(() => { result.current.addItem(collectionId, 'request'); });
 
-    const { rerender, getByText } = render(<Sidebar store={result.current} onRun={() => {}} revealTick={0} />);
+    const { rerender, getByText } = render(<Sidebar store={result.current} {...sidebarProps} revealTick={0} />);
     const activeRow = getByText('New Request').closest('[data-tree-row]') as HTMLElement;
     expect(activeRow).toBeTruthy();
 
@@ -227,8 +229,57 @@ describe('Sidebar — revealTick (tab bar\'s "reveal in sidebar" button)', () =>
     scrollSpy.mockClear();
 
     // Same store, same activeRequestId — only revealTick moves.
-    rerender(<Sidebar store={result.current} onRun={() => {}} revealTick={1} />);
+    rerender(<Sidebar store={result.current} {...sidebarProps} revealTick={1} />);
 
     expect(scrollSpy).toHaveBeenCalled();
+  });
+});
+
+describe('Sidebar for someone coming from Postman', () => {
+  it('offers New and Import by name', async () => {
+    const { useApiStore } = await import('./store');
+    const { result } = renderHook(() => useApiStore());
+    const onImportOpenChange = vi.fn();
+    render(<Sidebar store={result.current} {...sidebarProps} onImportOpenChange={onImportOpenChange} />);
+    expect(screen.getByTitle('Create new').textContent).toContain('New');
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(onImportOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it('walks the tree with the arrow keys and opens with Enter', async () => {
+    const { useApiStore } = await import('./store');
+    const { result } = renderHook(() => useApiStore());
+    let collectionId = '';
+    let folderId = '';
+    act(() => { collectionId = result.current.addCollection(); });
+    act(() => { folderId = result.current.addItem(collectionId, 'folder'); });
+    let requestId = '';
+    act(() => { requestId = result.current.addItem(collectionId, 'request', folderId); });
+    act(() => { result.current.closeTab(requestId); });
+
+    const { rerender, container } = render(<Sidebar store={result.current} {...sidebarProps} />);
+    const show = () => rerender(<Sidebar store={result.current} {...sidebarProps} />);
+    const row = (id: string) => container.querySelector<HTMLElement>(`[data-row-id="${id}"]`)!;
+    const press = (key: string, over = {}) => { act(() => { fireEvent.keyDown(document.activeElement!, { key, ...over }); }); show(); };
+
+    row(collectionId).focus();
+    press('ArrowDown');
+    expect(document.activeElement).toBe(row(folderId));
+    press('ArrowRight');
+    expect(document.activeElement).toBe(row(requestId));
+    press('ArrowLeft');
+    expect(document.activeElement).toBe(row(folderId));
+    press('ArrowLeft');
+    expect(row(folderId).getAttribute('aria-expanded')).toBe('false');
+    press('ArrowRight');
+    press('ArrowDown');
+    press('Enter');
+    expect(result.current.activeRequestId).toBe(requestId);
+
+    // The copy lands right after the original and opens.
+    press('d', { metaKey: true });
+    const folder = result.current.collections.find((c) => c.id === collectionId)!.items[0];
+    expect(folder.type === 'folder' && folder.items.map((i) => i.name)).toEqual(['New Request', 'New Request copy']);
+    expect(result.current.activeRequestId).not.toBe(requestId);
   });
 });

@@ -1,4 +1,5 @@
-// Response viewer: tabs (Response / Headers / Timeline / Tests / Console), a
+// Response viewer: tabs (Body / Cookies / Headers / Test Results / Timeline /
+// Console, the first four in Postman's order), a
 // status · time · size readout, a format dropdown (Preview toggle plus
 // JSON/HTML/XML/JavaScript and Raw/Hex/Base64), and copy / download / clear.
 // JSON bodies are pretty-printed; every view is copyable.
@@ -38,14 +39,15 @@ import type { RequestPanelTab } from './RequestPanel';
 import { t as tr } from './i18n';
 import { commandOnly } from './sentCommand';
 import { formatDuration } from './duration';
+import { type Cookie, parseSetCookie } from './cookies';
 import { imageMimeOf, useBase64ImageUrl } from '@/lib/imageBlob';
 
 // Labels scriptPhases.ts attaches to a request's *own* scripts (as opposed to
 // an inherited collection/folder script, which has no single tab of its own
 // to jump to) — mapped to the RequestPanel tab that holds that script.
 const SCRIPT_LABEL_TAB: Record<string, RequestPanelTab> = {
-  'Pre-request script': 'script',
-  'Post-response script': 'script',
+  'Pre-request script': 'script-pre',
+  'Post-response script': 'script-post',
   'Test script': 'tests',
 };
 
@@ -118,9 +120,11 @@ interface Props {
   // its own Headers (for an existing `Origin`) and Settings (verifyTls,
   // followRedirects/maxRedirects) without the caller precomputing each one.
   request?: ApiRequest | null;
+  // Opens the cookie jar, from the Cookies tab.
+  onManageCookies?: () => void;
 }
 
-type Tab = 'body' | 'headers' | 'timeline' | 'tests' | 'console';
+type Tab = 'body' | 'cookies' | 'headers' | 'tests' | 'timeline' | 'console';
 
 // A completed (non-2xx) response whose body or headers talk about CORS/Origin
 // — the desktop app's requests go through Rust (see request.ts's netFetch),
@@ -158,7 +162,7 @@ export function looksLikeCorsRejection(response: ApiResponse): boolean {
   return CORS_HINT_PATTERN.test(haystack);
 }
 
-export function ResponsePanel({ response, sending, error, tests, logs, onClear, onJumpToTab, onJumpToSettings, request }: Props) {
+export function ResponsePanel({ response, sending, error, tests, logs, onClear, onJumpToTab, onJumpToSettings, request, onManageCookies }: Props) {
   const sdk = usePluginSdkFor('api-client');
   const [tab, setTab] = useState<Tab>('body');
   const [copied, setCopied] = useState(false);
@@ -225,6 +229,12 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
     && !(preview && (kind === 'html' || kind === 'image' || format === 'html'))
     && !(response.binary && format !== 'hex' && format !== 'base64');
 
+  // The cookies this response set, as the jar reads them.
+  const cookies = useMemo(
+    () => (response?.setCookies ?? []).map((raw) => parseSetCookie(raw, response?.url ?? '')).filter((c) => c !== null),
+    [response],
+  );
+
   const failed = tests.filter((t) => !t.passed).length;
   const hasOriginHeader = !!request?.headers.some((h) => h.enabled && h.key.trim().toLowerCase() === 'origin');
   const corsHint = !!response && !hasOriginHeader && looksLikeCorsRejection(response);
@@ -271,15 +281,18 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
       { label: tr('res.sc.send'), key: '⏎', mod: true },
       { label: tr('res.sc.focusUrl'), key: 'L', mod: true },
       { label: tr('res.sc.goTo'), key: 'P', mod: true },
-      { label: tr('res.sc.new'), key: 'B', mod: true },
+      { label: tr('res.sc.new'), key: 'T', mod: true },
+      { label: tr('res.sc.duplicate'), key: 'D', mod: true },
       { label: tr('res.sc.switchTab'), key: 'Ctrl+Tab' },
       { label: tr('res.sc.closeTab'), key: 'W', mod: true },
+      { label: tr('res.sc.import'), key: 'O', mod: true },
       { label: tr('res.sc.envs'), key: 'E', mod: true },
     ];
     return (
       <Centered>
-        <Send className="h-20 w-20 -rotate-12 stroke-[1] text-fg-mute/15" />
-        <div className="mt-6 grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-2 text-xs text-fg-mute">
+        {/* Small enough for the stacked layout, where this pane is short. */}
+        <Send className="h-10 w-10 shrink-0 -rotate-12 stroke-[1] text-fg-mute/15" />
+        <div className="mt-2 grid grid-cols-[auto_auto] items-center gap-x-6 gap-y-1 text-xs text-fg-mute">
           {shortcuts.map(({ label, key, mod }) => (
             <Fragment key={label}>
               <span className="text-right">{label}</span>
@@ -301,9 +314,9 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
 
   // Tab definitions (only the relevant ones for the current response state).
   const tabDefs: TabDef[] = [
-    { id: 'body', label: tr('response') },
+    { id: 'body', label: tr('body') },
+    ...(response ? [{ id: 'cookies', label: tr('res.cookies'), badge: cookies.length > 0 ? <span className="text-[11px] text-fg-mute">{cookies.length}</span> : undefined }] : []),
     ...(response ? [{ id: 'headers', label: tr('headers'), badge: <span className="text-[11px] text-fg-mute">{response.headers.length}</span> }] : []),
-    ...(response ? [{ id: 'timeline', label: tr('res.timeline') }] : []),
     {
       id: 'tests', label: tr('res.tests'),
       badge: tests.length > 0 ? (
@@ -312,6 +325,7 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
         </span>
       ) : undefined,
     },
+    ...(response ? [{ id: 'timeline', label: tr('res.timeline') }] : []),
     { id: 'console', label: tr('res.console'), badge: logs.length > 0 ? <span className="text-[11px] text-fg-mute">{logs.length}</span> : undefined },
   ];
   // The active tab may vanish when a run ends without a response (Headers /
@@ -509,6 +523,7 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
         {activeTab === 'body' && !response && !error && (
           <p className="p-3 text-xs text-fg-mute">{tr('res.noResponseSee')}</p>
         )}
+        {activeTab === 'cookies' && response && <ResponseCookies cookies={cookies} onManage={onManageCookies} />}
         {activeTab === 'headers' && response && (
           <div className="min-h-0 flex-1 divide-y overflow-auto text-xs">
             {response.headers.map(([k, v], i) => <HeaderRow key={i} name={k} value={v} />)}
@@ -552,6 +567,48 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// The cookies a response set, one per row.
+function ResponseCookies({ cookies, onManage }: { cookies: Cookie[]; onManage?: () => void }) {
+  const manage = onManage && (
+    <button type="button" onClick={onManage} className="text-[11px] text-fg-mute transition-colors hover:text-fg">
+      {tr('res.manageCookies')}
+    </button>
+  );
+  if (cookies.length === 0) {
+    return <p className="p-3 text-xs text-fg-mute">{tr('res.noCookies')}. {tr('res.noCookiesDesc')} {manage}</p>;
+  }
+  const yesNo = (v?: boolean) => tr(v ? 'res.cookie.yes' : 'res.cookie.no');
+  return (
+    <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
+      <div className="overflow-x-auto rounded-sm border border-line">
+        <table className="w-full text-left">
+          <thead className="bg-chrome text-[11px] font-semibold uppercase tracking-wider text-fg-mute">
+            <tr>
+              {[tr('name'), tr('value'), tr('res.cookie.domain'), tr('res.cookie.path'), tr('res.cookie.expires'), tr('res.cookie.httpOnly'), tr('res.cookie.secure')].map((h) => (
+                <th key={h} className="whitespace-nowrap px-3 py-1.5 font-semibold">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {cookies.map((c, i) => (
+              <tr key={i} className="border-t border-line align-top">
+                <td className="px-3 py-1.5 font-medium">{c.name}</td>
+                <td className="min-w-32 break-all px-3 py-1.5 font-mono">{c.value}</td>
+                <td className="px-3 py-1.5">{c.domain}</td>
+                <td className="px-3 py-1.5">{c.path}</td>
+                <td className="whitespace-nowrap px-3 py-1.5">{c.expires === undefined ? tr('res.cookie.session') : new Date(c.expires).toLocaleString()}</td>
+                <td className="px-3 py-1.5">{yesNo(c.httpOnly)}</td>
+                <td className="px-3 py-1.5">{yesNo(c.secure)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-2 flex justify-end">{manage}</div>
     </div>
   );
 }
@@ -627,7 +684,7 @@ function suggestedFileName(r: ApiResponse): string {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-1 min-h-0 flex-col items-center justify-center gap-2 motion-safe:animate-fade-in-up">{children}</div>;
+  return <div className="flex flex-1 min-h-0 flex-col items-center justify-center-safe gap-2 overflow-y-auto py-2 motion-safe:animate-fade-in-up">{children}</div>;
 }
 
 // The … menu holding the save / clear actions, so the status readout stays

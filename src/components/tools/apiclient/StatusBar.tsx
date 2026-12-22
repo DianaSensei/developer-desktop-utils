@@ -1,20 +1,36 @@
 // Bottom status bar — app label left, quick actions right.
 // Keeps chrome minimal; only includes actions the user can actually trigger.
 
-import { AlertTriangle, Cookie, Search } from 'lucide-react';
+import { AlertTriangle, Check, Cookie, PanelLeft, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { t } from './i18n';
 
-export function StatusBar({ onSearch, onCookies, cookieCount, sandboxDegraded }: {
+export function StatusBar({ onSearch, onCookies, cookieCount, sandboxDegraded, sidebarOpen, onToggleSidebar, note }: {
   onSearch: () => void;
   onCookies: () => void;
   cookieCount: number;
   sandboxDegraded?: boolean;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
+  // A short confirmation shown for a moment (⌘S).
+  note?: string | null;
 }) {
   return (
     <div className="flex shrink-0 items-center justify-between border-t bg-bg-2/20 px-3 py-1 text-[11px] text-fg-mute">
       <div className="flex items-center gap-3">
+        <button
+          onClick={onToggleSidebar}
+          aria-expanded={sidebarOpen}
+          title={t(sidebarOpen ? 'status.hideSidebar' : 'status.showSidebar')}
+          aria-label={t(sidebarOpen ? 'status.hideSidebar' : 'status.showSidebar')}
+          className="transition-colors hover:text-fg"
+        >
+          <PanelLeft className="h-3 w-3" />
+        </button>
         <span className="font-medium tracking-wide">API Client</span>
+        <span role="status" className="flex items-center gap-1">
+          {note && <><Check className="h-3 w-3 text-ok" /> {note}</>}
+        </span>
         {sandboxDegraded && (
           <span
             title={t('status.sandboxDown')}
