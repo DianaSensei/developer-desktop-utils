@@ -1,0 +1,40 @@
+# Temporary: renders the API Client before and after, for PR screenshots.
+# Lives only on this branch and is never merged.
+name: tmp API client screenshots
+on:
+  push:
+    branches: [tmp/api-client-shots]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
+      - run: cp -r shots /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+      - name: Build each version and take its pictures
+        run: |
+          mkdir -p /tmp/out
+          while read -r name ref; do
+            [ -n "$name" ] || continue
+            git fetch -q origin "$ref"
+            git worktree add -q "/tmp/src-$name" FETCH_HEAD
+            ln -s "$PWD/node_modules" "/tmp/src-$name/node_modules"
+            (cd "/tmp/src-$name" && npx vite build --logLevel error)
+            node /tmp/shots/shots.mjs "/tmp/src-$name/dist" "/tmp/out/$name" "$name"
+          done < shots/refs.txt
+      - name: Store the pictures on this branch
+        if: always()
+        run: |
+          rm -rf out && cp -r /tmp/out out
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add out && git commit -qm "screenshots for ${GITHUB_SHA::7}" && git push -q || true
