@@ -117,7 +117,10 @@ export function moveDivider(sizes: LayoutSizes, divider: Pick<Divider, 'axis' | 
     const pair = shares[divider.index] + shares[divider.index + 1];
     const min = Math.min(minPct, pair / 2);
     const first = Math.min(pair - min, Math.max(min, at - before));
-    return shares.map((s, i) => (i === divider.index ? first : i === divider.index + 1 ? pair - first : s));
+    return shares.map((s, i) => {
+      if (i === divider.index) return first;
+      return i === divider.index + 1 ? pair - first : s;
+    });
   };
   return divider.axis === 'x'
     ? { ...sizes, cols: move(sizes.cols) }
@@ -171,6 +174,15 @@ function withoutPanes(view: PaneView, drop: number[]): PaneView {
   };
 }
 
+/** Pane that takes a tool not on screen yet: a pane that is going away, the empty one the user picked, any empty one, else the focused. */
+function slotFor(view: PaneView, gone: number[]): number {
+  if (gone.includes(view.focus)) return view.focus;
+  if (gone.length > 0) return gone[0];
+  if (view.target !== undefined && view.panes[view.target] === null) return view.target;
+  const empty = view.panes.indexOf(null);
+  return empty === -1 ? view.focus : empty;
+}
+
 /**
  * Brings the view in line with the open tool and tabs. The URL owns the
  * focused pane: a tool already on screen gets the focus, any other tool goes
@@ -183,12 +195,7 @@ export function reconcile(view: PaneView, activeId: string, isOpen: (toolId: str
   let gone = view.panes.flatMap((p, i) => (p !== null && p !== activeId && !isOpen(p) ? [i] : []));
   const at = view.panes.indexOf(activeId);
   if (at === -1) {
-    const empty = view.panes.indexOf(null);
-    const slot = gone.includes(view.focus) ? view.focus
-      : gone.length > 0 ? gone[0]
-      : view.target !== undefined && view.panes[view.target] === null ? view.target
-      : empty !== -1 ? empty
-      : view.focus;
+    const slot = slotFor(view, gone);
     next = { ...view, panes: view.panes.map((p, i) => (i === slot ? activeId : p)), focus: slot, target: undefined };
     gone = gone.filter((i) => i !== slot);
   } else if (at !== view.focus) {
@@ -200,7 +207,10 @@ export function reconcile(view: PaneView, activeId: string, isOpen: (toolId: str
 /** Puts a tool in a pane. A tool already on screen trades places instead of showing twice. */
 export function putTool(view: PaneView, toolId: string, slot: number): PaneView {
   const from = view.panes.indexOf(toolId);
-  const panes = view.panes.map((p, i) => (i === slot ? toolId : i === from ? view.panes[slot] : p));
+  const panes = view.panes.map((p, i) => {
+    if (i === slot) return toolId;
+    return i === from ? view.panes[slot] : p;
+  });
   return { ...view, panes, focus: slot, target: undefined };
 }
 
@@ -249,11 +259,15 @@ export type DropZone = 'center' | 'left' | 'right' | 'top' | 'bottom';
 /** Where in a pane a dragged tab is. A single pane splits near its edges. */
 export function dropZone(x: number, y: number, width: number, height: number, canSplit: boolean): DropZone {
   if (!canSplit || width <= 0 || height <= 0) return 'center';
-  const distances: [DropZone, number][] = [
+  const edges: [DropZone, number][] = [
     ['left', x / width], ['right', 1 - x / width], ['top', y / height], ['bottom', 1 - y / height],
   ];
-  const [zone, d] = distances.reduce((a, b) => (b[1] < a[1] ? b : a));
-  return d < 0.3 ? zone : 'center';
+  // The nearest edge, when the pointer is close to one.
+  let [zone, nearest]: [DropZone, number] = ['center', 0.3];
+  for (const [edge, distance] of edges) {
+    if (distance < nearest) [zone, nearest] = [edge, distance];
+  }
+  return zone;
 }
 
 /** Drops a tool on a pane: near an edge of a single pane it splits it. */

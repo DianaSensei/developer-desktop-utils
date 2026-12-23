@@ -180,7 +180,7 @@ export function SplitViewProvider({ children }: { children: ReactNode }) {
       target = { slot: Number(el.dataset.paneSlot), zone: dropZone(x - r.left, y - r.top, r.width, r.height, canSplit) };
     }
     const prev = dragRef.current;
-    if (!prev || prev.toolId !== id || prev.target?.slot !== target?.slot || prev.target?.zone !== target?.zone) {
+    if (prev?.toolId !== id || prev.target?.slot !== target?.slot || prev.target?.zone !== target?.zone) {
       dragRef.current = { toolId: id, target };
       setDrag(dragRef.current);
     }
@@ -196,22 +196,19 @@ export function SplitViewProvider({ children }: { children: ReactNode }) {
   // ⌘\ / Ctrl+\ divides the work area or goes back to one pane, ⌘⇧\ shows
   // one pane alone, F6 / ⇧F6 move between panes. From anywhere.
   useEffect(() => {
+    const toPane = (e: KeyboardEvent) => {
+      const slot = nextPane(latest.current.view, e.shiftKey);
+      if (slot === null) return;
+      e.preventDefault();
+      // Moving the caret into the pane focuses it (ToolHost), so typing does
+      // not stay in the old one. Behind a zoomed pane it is hidden.
+      const pane = document.querySelector<HTMLElement>(`[data-pane-slot="${slot}"]`);
+      if (pane) pane.focus({ preventScroll: true });
+      else focusPane(slot);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'F6' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        const { panes, focus } = latest.current.view;
-        const step = e.shiftKey ? panes.length - 1 : 1;
-        for (let i = 1; i < panes.length; i++) {
-          const slot = (focus + step * i) % panes.length;
-          if (panes[slot]) {
-            e.preventDefault();
-            // Moving the caret into the pane focuses it (ToolHost), so typing
-            // does not stay in the old one. Behind a zoomed pane it is hidden.
-            const pane = document.querySelector<HTMLElement>(`[data-pane-slot="${slot}"]`);
-            if (pane) pane.focus({ preventScroll: true });
-            else focusPane(slot);
-            return;
-          }
-        }
+      if (e.code === 'F6') {
+        if (!e.metaKey && !e.ctrlKey && !e.altKey) toPane(e);
         return;
       }
       const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
@@ -235,6 +232,16 @@ export function SplitViewProvider({ children }: { children: ReactNode }) {
     drag, dragOver, endDrag, rememberLocation]);
 
   return <SplitViewContext.Provider value={value}>{children}</SplitViewContext.Provider>;
+}
+
+/** The next pane with a tool in it, or the one before; null when there is no other. */
+function nextPane({ panes, focus }: PaneView, back: boolean): number | null {
+  const step = back ? panes.length - 1 : 1;
+  for (let i = 1; i < panes.length; i++) {
+    const slot = (focus + step * i) % panes.length;
+    if (panes[slot]) return slot;
+  }
+  return null;
 }
 
 /** Null outside a SplitViewProvider (tests rendering a piece of the shell). */

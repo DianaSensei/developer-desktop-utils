@@ -41,19 +41,16 @@ const ITEM = cn(
   'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
 );
 
-export function StatusBar({ store, tab, wrap, formatOnSave, appearance, onFormat, onChangeLanguage, sidebarHidden, onToggleSidebar }: Props) {
+export function StatusBar({ store, tab, wrap, formatOnSave, appearance, onFormat, onChangeLanguage, sidebarHidden, onToggleSidebar }: Readonly<Props>) {
   const m = useMessages(MESSAGES);
   const root = tab ? store.rootOf(tab.path) : null;
   const viewer = tab?.mode === 'viewer';
   const ready = tab?.status === 'ready' && !viewer;
   const fmt = ready ? formatterFor(tab.language) : null;
-  const sidebarLabel = `${m(sidebarHidden ? 'showSidebar' : 'hideSidebar')} (${IS_MAC ? '⌘B' : 'Ctrl+B'})`;
   const formatKeys = IS_MAC ? '⇧⌥F' : 'Shift+Alt+F';
   return (
     <div className="flex h-6 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap border-t border-line bg-chrome px-2 text-[11px] text-fg-mute">
-      <button type="button" className={cn(ITEM, 'shrink-0')} title={sidebarLabel} aria-label={sidebarLabel} aria-expanded={!sidebarHidden} onClick={onToggleSidebar}>
-        <PanelLeft className="h-3 w-3" />
-      </button>
+      <SidebarButton hidden={sidebarHidden} onToggle={onToggleSidebar} />
       <span className="min-w-0 truncate px-1" title={tab?.kind === 'untitled' ? m('untitledHint') : tab?.path}>
         {tab?.kind === 'untitled'
           ? <>{tab.name} <span className="text-fg-mute/80">· {m('untitledHint')}</span></>
@@ -134,6 +131,16 @@ export function StatusBar({ store, tab, wrap, formatOnSave, appearance, onFormat
         <span className="sr-only">{wrap ? m('wrapOn') : m('wrapOff')}</span>
       </button>
     </div>
+  );
+}
+
+function SidebarButton({ hidden, onToggle }: Readonly<{ hidden: boolean; onToggle: () => void }>) {
+  const m = useMessages(MESSAGES);
+  const label = `${m(hidden ? 'showSidebar' : 'hideSidebar')} (${IS_MAC ? '⌘B' : 'Ctrl+B'})`;
+  return (
+    <button type="button" className={cn(ITEM, 'shrink-0')} title={label} aria-label={label} aria-expanded={!hidden} onClick={onToggle}>
+      <PanelLeft className="h-3 w-3" />
+    </button>
   );
 }
 

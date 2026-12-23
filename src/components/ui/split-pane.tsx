@@ -81,19 +81,11 @@ const MIN_STACK_HEIGHT = 260;
 const MIN_CHOSEN_WIDTH = 400;
 const KEY_STEP = 5;
 
-export function SplitPane({
-  direction, first, second, percent: percentProp, onPercentChange, stackedPercent, onStackedPercentChange,
-  initialPercent = DEFAULT_PERCENT, minPercent = 20, maxPercent = 80, minPanePx = 360,
-  stackBelow = 560, arrange = 'auto', onArrangeChange, solo = null, onSoloChange, className,
-}: SplitPaneProps) {
-  const ui = useMessages(UI);
-  const [dragging, setDragging] = useState(false);
-  const [uncontrolled, setUncontrolled] = useState(initialPercent);
-  const containerRef = useRef<HTMLDivElement>(null);
-  // The split's own size, not the window's: it may sit in a split view.
+/** Live size of an element; the last one while it is hidden. */
+function useVisibleSize(ref: React.RefObject<HTMLDivElement | null>) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
-    const el = containerRef.current;
+    const el = ref.current;
     if (!el) return;
     const check = () => {
       const { width, height } = el.getBoundingClientRect();
@@ -104,15 +96,41 @@ export function SplitPane({
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [ref]);
+  return size;
+}
 
-  const { width, height } = size;
-  // Too narrow for side by side: stack, unless it is too short for that.
-  const auto: SplitPaneDirection = direction === 'horizontal' && stackBelow > 0 && width > 0 && width < stackBelow
-    && (height >= MIN_STACK_HEIGHT || width < MIN_CHOSEN_WIDTH) ? 'vertical' : direction;
-  const shape: SplitPaneDirection = arrange === 'auto' ? auto
-    : arrange === 'horizontal' && width > 0 && width < MIN_CHOSEN_WIDTH ? 'vertical'
-    : arrange;
+/** The direction a split takes by itself: too narrow for side by side stacks, unless it is too short for that. */
+function autoDirection(direction: SplitPaneDirection, width: number, height: number, stackBelow: number): SplitPaneDirection {
+  if (direction === 'vertical' || width === 0 || width >= stackBelow) return direction;
+  return height >= MIN_STACK_HEIGHT || width < MIN_CHOSEN_WIDTH ? 'vertical' : direction;
+}
+
+/** The direction drawn: what the user chose where it fits, else the automatic one. */
+function drawnDirection(arrange: SplitArrange, auto: SplitPaneDirection, width: number): SplitPaneDirection {
+  if (arrange === 'auto') return auto;
+  return width > 0 && width < MIN_CHOSEN_WIDTH ? 'vertical' : arrange;
+}
+
+/** How far an arrow key moves the divider; 0 for any other key. */
+function keyStep(key: string, horizontal: boolean): number {
+  if (key === (horizontal ? 'ArrowLeft' : 'ArrowUp')) return -KEY_STEP;
+  return key === (horizontal ? 'ArrowRight' : 'ArrowDown') ? KEY_STEP : 0;
+}
+
+export function SplitPane({
+  direction, first, second, percent: percentProp, onPercentChange, stackedPercent, onStackedPercentChange,
+  initialPercent = DEFAULT_PERCENT, minPercent = 20, maxPercent = 80, minPanePx = 360,
+  stackBelow = 560, arrange = 'auto', onArrangeChange, solo = null, onSoloChange, className,
+}: SplitPaneProps) {
+  const ui = useMessages(UI);
+  const [dragging, setDragging] = useState(false);
+  const [uncontrolled, setUncontrolled] = useState(initialPercent);
+  const containerRef = useRef<HTMLDivElement>(null);
+  // The split's own size, not the window's: it may sit in a split view.
+  const { width, height } = useVisibleSize(containerRef);
+  const auto = autoDirection(direction, width, height, stackBelow);
+  const shape = drawnDirection(arrange, auto, width);
   const horizontal = shape === 'horizontal';
 
   // While stacked, a tool that remembers its layout has a share of its own.
@@ -199,8 +217,7 @@ export function SplitPane({
           className="flex shrink-0"
           onDoubleClick={() => setPercent(reset)}
           onKeyDown={(e) => {
-            const step = e.key === (horizontal ? 'ArrowLeft' : 'ArrowUp') ? -KEY_STEP
-              : e.key === (horizontal ? 'ArrowRight' : 'ArrowDown') ? KEY_STEP : 0;
+            const step = keyStep(e.key, horizontal);
             if (step) setPercent(clamp(shown + step));
             else if (e.key === 'Enter') setPercent(reset);
             else return;

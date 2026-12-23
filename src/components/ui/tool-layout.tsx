@@ -120,7 +120,7 @@ const OTHER_PANE = {
  * includes it; a pane with a bar of its own renders it there. Nothing outside
  * a split that remembers its layout.
  */
-function PaneLayoutButtons({ className }: { className?: string }) {
+function PaneLayoutButtons({ className }: Readonly<{ className?: string }>) {
   const ui = useMessages(UI);
   const split = useSplitPane();
   if (!split) return null;

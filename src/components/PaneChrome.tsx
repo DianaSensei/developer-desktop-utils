@@ -36,7 +36,7 @@ export interface PaneBarProps {
 }
 
 /** Title bar of a pane: its tool (click to show another), full view and close. */
-export function PaneBar({ slot, alone, fits }: PaneBarProps) {
+export function PaneBar({ slot, alone, fits }: Readonly<PaneBarProps>) {
   const split = useSplitView();
   const { tabs } = useWorkspaces();
   const { isFeatureEnabled } = useFeatures();
@@ -149,7 +149,7 @@ export function PaneBar({ slot, alone, fits }: PaneBarProps) {
   );
 }
 
-function BarButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function BarButton({ label, onClick, children }: Readonly<{ label: string; onClick: () => void; children: ReactNode }>) {
   return (
     <IconButton size="xs" title={label} aria-label={label} onClick={onClick} className="h-5 w-6 text-current">
       {children}
@@ -157,7 +157,7 @@ function BarButton({ label, onClick, children }: { label: string; onClick: () =>
   );
 }
 
-function ToolItem({ tool, onPick }: { tool: Tool; onPick: () => void }) {
+function ToolItem({ tool, onPick }: Readonly<{ tool: Tool; onPick: () => void }>) {
   const Icon = tool.icon;
   return (
     <DropdownMenuItem icon={<Icon className="h-3.5 w-3.5 shrink-0" />} onClick={onPick}>
@@ -167,7 +167,7 @@ function ToolItem({ tool, onPick }: { tool: Tool; onPick: () => void }) {
 }
 
 /** Open tabs and recent tools to put in an empty pane, or a search for any other. */
-export function EmptyPane({ slot }: { slot: number }) {
+export function EmptyPane({ slot }: Readonly<{ slot: number }>) {
   const split = useSplitView();
   const { tabs } = useWorkspaces();
   const { isFeatureEnabled } = useFeatures();
@@ -211,17 +211,23 @@ export function EmptyPane({ slot }: { slot: number }) {
   );
 }
 
+/** How far an arrow key moves a divider, in percent; 0 for any other key. */
+function keyStep(key: string, sideways: boolean): number {
+  if (key === (sideways ? 'ArrowLeft' : 'ArrowUp')) return -5;
+  return key === (sideways ? 'ArrowRight' : 'ArrowDown') ? 5 : 0;
+}
+
 /** Line between two panes: drag it, nudge it with the arrow keys, double-click to reset. */
-export function PaneDivider({ divider, layout, host }: { divider: Divider; layout: LayoutId; host: HTMLElement | null }) {
+export function PaneDivider({ divider, layout, host }: Readonly<{ divider: Divider; layout: LayoutId; host: HTMLElement | null }>) {
   const split = useSplitView();
   const { t } = useLocale();
   if (!split) return null;
   const x = divider.axis === 'x';
   const base = split.view.sizes[layout] ?? defaultSizes(layout);
   const move = (at: number) => {
-    const { width = 0, height = 0 } = host?.getBoundingClientRect() ?? {};
-    const min = x ? (width ? MIN_PANE_W / width : 0.1) : height ? MIN_PANE_H / height : 0.1;
-    split.setSizes(layout, moveDivider(base, divider, at, min * 100));
+    const rect = host?.getBoundingClientRect();
+    const [least, room] = x ? [MIN_PANE_W, rect?.width] : [MIN_PANE_H, rect?.height];
+    split.setSizes(layout, moveDivider(base, divider, at, room ? (least / room) * 100 : 10));
   };
 
   const start = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -252,7 +258,7 @@ export function PaneDivider({ divider, layout, host }: { divider: Divider; layou
       role="presentation"
       onDoubleClick={() => split.setSizes(layout, null)}
       onKeyDown={(e) => {
-        const step = e.key === (x ? 'ArrowLeft' : 'ArrowUp') ? -5 : e.key === (x ? 'ArrowRight' : 'ArrowDown') ? 5 : 0;
+        const step = keyStep(e.key, x);
         if (!step) return;
         e.preventDefault();
         move(divider.at + step);

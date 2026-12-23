@@ -79,7 +79,7 @@ export function TextCounter() {
         second={(
           <div className="flex min-h-0 flex-1 flex-col">
             <PaneHeader label={m('statsLabel')} />
-            <div role="region" aria-label={m('statsLabel')} className="@container flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+            <section aria-label={m('statsLabel')} className="@container flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
               {/* All stats use the default tone: colour is reserved for status (design/RULES.md). */}
               <StatGrid columns={4}>
                 <Stat variant="compact" label={m('characters')} value={stats.characters} />
@@ -139,7 +139,7 @@ export function TextCounter() {
                   </ul>
                 </div>
               </div>
-            </div>
+            </section>
           </div>
         )}
       />

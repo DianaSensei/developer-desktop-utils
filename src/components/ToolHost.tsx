@@ -213,7 +213,7 @@ function zoneRect(r: Rect, zone: DropZone): Rect {
 
 /** Live size of an element that may mount later than its component; 0 until measured. */
 function useSize() {
-  const [el, ref] = useState<HTMLDivElement | null>(null);
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     if (!el) return;
@@ -227,5 +227,5 @@ function useSize() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  return { ref, el, ...size };
+  return { ref: setEl, el, ...size };
 }

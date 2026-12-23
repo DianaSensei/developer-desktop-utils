@@ -23,13 +23,16 @@ export const LAYOUT_LABEL: Record<LayoutId, TranslationKey> = {
   grid: 'shell.layout.grid',
 };
 
+/** React keys for the columns of a glyph; they never move. */
+const COLUMN_KEYS = ['first', 'second', 'third'];
+
 /** The arrangement as a small picture. */
-export function LayoutGlyph({ layout, className }: { layout: LayoutId; className?: string }) {
+export function LayoutGlyph({ layout, className }: Readonly<{ layout: LayoutId; className?: string }>) {
   const { cols } = defaultSizes(layout);
   return (
     <span aria-hidden className={cn('flex h-4 w-[18px] shrink-0 gap-px', className)}>
       {LAYOUT_SHAPE[layout].map((rows, c) => (
-        <span key={c} className="flex min-w-0 flex-col gap-px" style={{ flexGrow: cols[c], flexBasis: 0 }}>
+        <span key={COLUMN_KEYS[c]} className="flex min-w-0 flex-col gap-px" style={{ flexGrow: cols[c], flexBasis: 0 }}>
           {Array.from({ length: rows }, (_, r) => (
             <span key={r} className="min-h-0 flex-1 border border-current" />
           ))}
@@ -42,7 +45,7 @@ export function LayoutGlyph({ layout, className }: { layout: LayoutId; className
 const mod = IS_MAC ? '⌘' : 'Ctrl+';
 const shift = IS_MAC ? '⇧' : 'Shift+';
 
-export function SplitToggle({ compact = false }: { compact?: boolean }) {
+export function SplitToggle({ compact = false }: Readonly<{ compact?: boolean }>) {
   const split = useSplitView();
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
@@ -66,7 +69,7 @@ export function SplitToggle({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => split.toggleSplit()}
-        title={`${label} (${mod}\\)`}
+        title={String.raw`${label} (${mod}\)`}
         aria-label={label}
         aria-pressed={on}
         className={cn(button, 'rounded-l-sm', compact ? 'w-7' : 'w-8')}

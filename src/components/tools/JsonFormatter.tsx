@@ -506,7 +506,8 @@ export function JsonFormatter() {
   // own saved setting; it is the result pane shown alone.
   const layout = useSplitLayout(sdk, 42);
   const { onSoloChange } = layout;
-  const solo = !showInput ? 'second' as const : layout.solo === 'first' ? layout.solo : null;
+  const inputAlone = layout.solo === 'first' ? layout.solo : null;
+  const solo = showInput ? inputAlone : 'second';
   const setSolo = useCallback((side: SplitSide | null) => {
     setShowInput(side !== 'second');
     onSoloChange(side === 'first' ? side : null);
