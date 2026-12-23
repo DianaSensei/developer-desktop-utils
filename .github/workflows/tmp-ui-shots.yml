@@ -1,4 +1,4 @@
-# Temporary: before/after pictures of the tools for PR 266.
+# Temporary: before/after pictures of the tools for the tool UI PRs.
 # Lives only on this branch and is never merged.
 name: tmp UI screenshots
 on:
@@ -22,7 +22,7 @@ jobs:
       - run: cp -r shots /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
       - name: Build both versions and take pictures
         run: |
-          for v in "before main" "after ui/tool-consistency"; do
+          for v in "before main" "after ui/motion-and-actions"; do
             set -- $v
             git worktree add -q "/tmp/src-$1" "origin/$2"
             ln -s "$PWD/node_modules" "/tmp/src-$1/node_modules"

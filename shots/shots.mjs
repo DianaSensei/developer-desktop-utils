@@ -58,6 +58,13 @@ const scenes = [
     await p.getByRole('button', { name: 'Thêm tài khoản', exact: true }).last().click();
   } }],
   ['diff', '/diff'], ['lucky-wheel', '/lucky-wheel'], ['text-editor', '/text-editor'], ['api-client', '/api-client'],
+  ['json-search', '/json', { run: async (p) => { await p.getByPlaceholder(/Tìm/).first().fill('sku'); await p.waitForTimeout(400); } }],
+  ['json-cleared', '/json', { run: async (p) => { await p.getByRole('button', { name: 'Xoá', exact: true }).first().click(); await p.waitForTimeout(400); } }],
+  ['regex-presets', '/regex', { run: async (p) => { await p.getByRole('button', { name: /Mẫu có sẵn/ }).click(); await p.waitForTimeout(500); } }],
+  ['diff-hint', '/diff', { run: async (p) => { await p.locator('textarea, .cm-content').first().click(); await p.keyboard.type('one two'); await p.getByRole('button', { name: /Đảo|Đổi/ }).first().hover(); await p.waitForTimeout(900); } }],
+  ['mock-menu', '/mock-server', { run: async (p) => { await p.getByRole('button', { name: 'Nhân bản, xoá' }).first().click(); await p.waitForTimeout(500); } }],
+  ['data-narrow', '/data-converter', { width: 700 }], ['encode-narrow', '/base64?tab=encode', { width: 700 }], ['regex-narrow', '/regex', { width: 700 }], ['generator-narrow', '/generator', { width: 700 }], ['2fa-empty', '/2fa'],
+  ['data-dark', '/data-converter', { theme: 'dark' }], ['qr-dark', '/qrcode', { theme: 'dark' }],
   ['json-dark', '/json', { theme: 'dark' }], ['cron-dark', '/', { theme: 'dark' }], ['hash-dark', '/base64?tab=hash', { theme: 'dark' }],
   ['json-narrow', '/json', { width: 700 }], ['cron-narrow', '/', { width: 700 }], ['datetime-narrow', '/unix-time', { width: 700 }], ['test-data-narrow', '/generator', { width: 700, extra: { generator: { 'generator:tab': 'fake' } } }], ['time-tracker-narrow', '/task-tracker', { width: 700 }], ['mock-server-narrow', '/mock-server', { width: 700 }],
 ];
