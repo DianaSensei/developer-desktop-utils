@@ -14,6 +14,9 @@ import { useFeatures } from '@/contexts/FeatureContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useWorkspaces, workspaceLabel } from '@/contexts/WorkspaceContext';
 import type { Workspace } from '@/lib/workspaces';
+import { useSplitView } from '@/contexts/SplitViewContext';
+import { LAYOUT_IDS, type LayoutId } from '@/lib/paneLayout';
+import { LAYOUT_LABEL, LayoutGlyph } from '@/components/LayoutMenu';
 import { StatusChip } from '@/components/ui/status-chip';
 import { Keycap } from '@/components/ui/keycap';
 import { useToolShortcuts } from '@/components/GlobalToolShortcuts';
@@ -24,7 +27,8 @@ type Tool = (typeof allTools)[number];
 type Item =
   | { kind: 'tool'; tool: Tool; clipboard?: boolean }
   | { kind: 'workspace'; ws: Workspace; name: string }
-  | { kind: 'newWorkspace'; name: string };
+  | { kind: 'newWorkspace'; name: string }
+  | { kind: 'layout'; layout: LayoutId; name: string };
 
 const OPEN_EVENT = 'devtool:open-command-palette';
 const RECENT_SHOWN = 4;
@@ -53,6 +57,8 @@ export function CommandPalette() {
   const { t } = useLocale();
   const navigate = useNavigate();
   const { workspaces, active: activeWs, switchWorkspace, promptCreateWorkspace, activeToolId } = useWorkspaces();
+
+  const split = useSplitView();
 
   // ⌘K / Ctrl+K toggles from anywhere; other keys pass through.
   React.useEffect(() => {
@@ -139,9 +145,20 @@ export function CommandPalette() {
     return wantsNew ? [...list, { kind: 'newWorkspace' as const, name: newLabel }] : list;
   }, [workspaces, activeWs.id, query, t]);
 
+  // Work area layouts, only when asked for: by their name, or by what people
+  // call the feature in either language.
+  const layoutItems: Item[] = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!split || q.length < 3) return [];
+    const all = LAYOUT_IDS.map((layout) => ({ kind: 'layout' as const, layout, name: t(LAYOUT_LABEL[layout]) }));
+    const feature = ['layout', 'split view', 'pane', 'chia khung', 'chia đôi', 'chia màn hình', 'bố cục', 'khung'];
+    return feature.some((w) => w.startsWith(q)) ? all : all.filter((it) => it.name.toLowerCase().includes(q));
+  }, [query, split, t]);
+
   const items: Item[] = [
     ...(clipboardTool ? [{ kind: 'tool' as const, tool: clipboardTool, clipboard: true }] : []),
     ...workspaceItems,
+    ...layoutItems,
     ...results.map((tool) => ({ kind: 'tool' as const, tool })),
   ];
   const activeItem = items[selected] ?? null;
@@ -165,6 +182,9 @@ export function CommandPalette() {
       select(item.tool, item.clipboard ? clipboardIntent?.search : undefined);
     } else if (item.kind === 'workspace') {
       switchWorkspace(item.ws.id);
+      setOpen(false);
+    } else if (item.kind === 'layout') {
+      split?.setLayout(item.layout);
       setOpen(false);
     } else {
       setOpen(false);
@@ -252,6 +272,30 @@ export function CommandPalette() {
                         onPick={() => pick(item)}
                         refCb={refCb}
                       />
+                    </div>
+                  );
+                }
+                if (item.kind === 'layout') {
+                  return (
+                    <div key={`layout-${item.layout}`} className={cn(items[index + 1]?.kind !== 'layout' && 'mb-1.5 border-b border-line-soft pb-1.5')}>
+                      {items[index - 1]?.kind !== 'layout' && (
+                        <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-fg-mute">
+                          {t('palette.section.layouts')}
+                        </p>
+                      )}
+                      <button
+                        ref={refCb}
+                        type="button"
+                        onClick={() => pick(item)}
+                        onMouseEnter={() => setSelected(index)}
+                        className={cn(
+                          'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm transition-colors',
+                          selected === index ? 'bg-acc-tint text-acc-ink' : 'text-fg hover:bg-bg-2/50',
+                        )}
+                      >
+                        <LayoutGlyph layout={item.layout} />
+                        {item.name}
+                      </button>
                     </div>
                   );
                 }

@@ -17,6 +17,7 @@ import { CodeViewer, JsonEditor, SplitPane, TextEditor } from '@/design-system';
 import { saveTextFile } from '@/lib/fileio';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { inferScalar, parseProperties, stringifyProperties } from '@/lib/properties';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -144,7 +145,7 @@ export function DataConverter() {
   const m = useMessages(MESSAGES);
   const c = useMessages(COMMON);
   const quickPasteHint = useQuickPasteHint();
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+  const splitLayout = useSplitLayout(sdk);
   const [from, setFrom] = usePluginState<Format>(sdk, 'dataConverter:from', 'json', { legacyKey: 'devtool:dataConverter:from' });
   const [to, setTo] = usePluginState<Format>(sdk, 'dataConverter:to', 'yaml', { legacyKey: 'devtool:dataConverter:to' });
   const [input, setInput] = usePluginState(sdk, 'dataConverter:input', '', { legacyKey: 'devtool:dataConverter:input' });
@@ -253,8 +254,7 @@ export function DataConverter() {
           pane is narrow (split view or a small window). */}
       <SplitPane
         direction="horizontal"
-        percent={splitPercent}
-        onPercentChange={setSplitPercent}
+        {...splitLayout}
         minPanePx={260}
         first={(
           <ToolPane>

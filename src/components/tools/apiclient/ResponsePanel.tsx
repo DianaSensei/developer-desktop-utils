@@ -25,6 +25,7 @@ import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import { Keycap } from '@/components/ui/keycap';
 import { isMac } from '@/hooks/useQuickPaste';
+import { PaneLayoutButtons } from '@/components/ui/tool-layout';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import type { ApiRequest, ApiResponse, LogEntry, TestResult } from './types';
@@ -403,7 +404,7 @@ export function ResponsePanel({ response, sending, error, tests, logs, onClear, 
         active={activeTab}
         onSelect={(id) => setTab(id as Tab)}
         className="bg-bg-2/10"
-        right={headerRight}
+        right={<>{headerRight}<PaneLayoutButtons /></>}
       />
 
       {/* In-flight indicator. Rendered in a fixed-height strip so switching

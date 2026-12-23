@@ -11,6 +11,8 @@ import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/ArrayDeduplicator.messages';
 import { PaneActions, PaneClearButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
+import { SplitPane } from '@/components/ui/split-pane';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 
 type DedupeMode = 'preserve' | 'sort';
@@ -118,6 +120,7 @@ export function ArrayDeduplicator() {
   const quickPasteHint = useQuickPasteHint();
   const sdk = usePluginSdkFor('deduplicate');
   const [mode, setMode] = usePluginState<DedupeMode>(sdk, 'deduplicate:mode', 'preserve', { legacyKey: 'devtool:deduplicate:mode' });
+  const layout = useSplitLayout(sdk);
   const modeRef = useRef(mode);
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
@@ -450,81 +453,88 @@ export function ArrayDeduplicator() {
       </ToolToolbar>
 
       {/* ── Editor ── */}
-      {/* Side by side in a wide pane, stacked in a narrow one (container query). */}
-      <div className="flex-1 min-h-0 flex flex-col bg-card @2xl:flex-row">
-
-        {/* Input pane */}
-        <div className={cn('flex-1 min-h-0 min-w-0 flex flex-col', mode === 'sort' && 'border-b border-line @2xl:border-b-0 @2xl:border-r')}>
-          <PaneHeader
-            label={m('inputHint')}
-            action={(
-              <PaneActions>
-                <IconButton size="xs" title={m('jumpTop')} aria-label={m('jumpTop')} disabled={!hasInput} onClick={handleScrollTop}>
-                  <ChevronsUp className="h-3.5 w-3.5" />
-                </IconButton>
-                <IconButton size="xs" title={m('jumpBottom')} aria-label={m('jumpBottom')} disabled={!hasInput} onClick={handleScrollBottom}>
-                  <ChevronsDown className="h-3.5 w-3.5" />
-                </IconButton>
-                <PaneClearButton title={m('clearInput')} disabled={!hasInput} onClick={handleClear} />
-              </PaneActions>
-            )}
-          />
-          <div className="flex-1 min-h-0 flex">
-            <LineNumbers textareaRef={inputRef} lineCount={inputLineCount} />
-            <textarea
-              ref={inputRef}
-              aria-label={m('inputHint')}
-              defaultValue={currentValueRef.current}
-              onChange={(e) => onValueChange(e.target.value)}
-              placeholder={m('placeholder', { hint: quickPasteHint })}
-              spellCheck={false}
-              wrap={AREA_WRAP}
-              className={areaClass}
-              style={AREA_STYLE}
+      <SplitPane
+        direction="horizontal"
+        {...layout}
+        stackBelow={672}
+        minPanePx={260}
+        className="bg-card"
+        first={(
+          <div className="flex-1 min-h-0 min-w-0 flex flex-col">
+            <PaneHeader
+              label={m('inputHint')}
+              action={(
+                <PaneActions>
+                  <IconButton size="xs" title={m('jumpTop')} aria-label={m('jumpTop')} disabled={!hasInput} onClick={handleScrollTop}>
+                    <ChevronsUp className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton size="xs" title={m('jumpBottom')} aria-label={m('jumpBottom')} disabled={!hasInput} onClick={handleScrollBottom}>
+                    <ChevronsDown className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <PaneClearButton title={m('clearInput')} disabled={!hasInput} onClick={handleClear} />
+                </PaneActions>
+              )}
             />
+            <div className="flex-1 min-h-0 flex">
+              <LineNumbers textareaRef={inputRef} lineCount={inputLineCount} />
+              <textarea
+                ref={inputRef}
+                aria-label={m('inputHint')}
+                defaultValue={currentValueRef.current}
+                onChange={(e) => onValueChange(e.target.value)}
+                placeholder={m('placeholder', { hint: quickPasteHint })}
+                spellCheck={false}
+                wrap={AREA_WRAP}
+                className={areaClass}
+                style={AREA_STYLE}
+              />
+            </div>
           </div>
-        </div>
 
-        {/* ── Centre sync scrollbar (preserve mode only) ── */}
-        {mode === 'preserve' && (
-          <div
-            ref={trackRef}
-            className="w-3 shrink-0 relative bg-bg-2/20 border-x border-line cursor-pointer select-none"
-            onClick={handleTrackClick}
-          >
+        )}
+        second={(
+          <div className="flex min-h-0 min-w-0 flex-1">
+            {/* ── Centre sync scrollbar (preserve mode only) ── */}
+            {mode === 'preserve' && (
+              <div
+                ref={trackRef}
+                className="w-3 shrink-0 relative bg-bg-2/20 border-x border-line cursor-pointer select-none"
+                onClick={handleTrackClick}
+              >
+                <div
+                  ref={thumbRef}
+                  className="absolute left-0.5 right-0.5 top-0 rounded-sm bg-fg-mute/30 hover:bg-fg-mute/50 transition-colors cursor-grab"
+                  style={{ opacity: 0 }}
+                  onMouseDown={handleThumbMouseDown}
+                />
+              </div>
+            )}
+
+            {/* Output pane */}
             <div
-              ref={thumbRef}
-              className="absolute left-0.5 right-0.5 top-0 rounded-sm bg-fg-mute/30 hover:bg-fg-mute/50 transition-colors cursor-grab"
-              style={{ opacity: 0 }}
-              onMouseDown={handleThumbMouseDown}
-            />
+              className="flex-1 min-h-0 min-w-0 flex flex-col transition-opacity duration-150"
+              style={{ opacity: isProcessing ? 0.55 : 1 }}
+            >
+              <PaneHeader
+                label={c('output')}
+                action={<PaneCopyButton value={() => result?.output ?? ''} disabled={isProcessing || !result?.output} />}
+              />
+              <div className="flex-1 min-h-0 flex">
+                <LineNumbers textareaRef={outputRef} lineCount={result?.unique ?? 0} />
+                <textarea
+                  ref={outputRef}
+                  aria-label={c('output')}
+                  readOnly
+                  spellCheck={false}
+                  wrap={AREA_WRAP}
+                  className={areaClass + ' cursor-default'}
+                  style={AREA_STYLE}
+                />
+              </div>
+            </div>
           </div>
         )}
-
-        {/* Output pane */}
-        <div
-          className="flex-1 min-h-0 min-w-0 flex flex-col transition-opacity duration-150"
-          style={{ opacity: isProcessing ? 0.55 : 1 }}
-        >
-          <PaneHeader
-            label={c('output')}
-            action={<PaneCopyButton value={() => result?.output ?? ''} disabled={isProcessing || !result?.output} />}
-          />
-          <div className="flex-1 min-h-0 flex">
-            <LineNumbers textareaRef={outputRef} lineCount={result?.unique ?? 0} />
-            <textarea
-              ref={outputRef}
-              aria-label={c('output')}
-              readOnly
-              spellCheck={false}
-              wrap={AREA_WRAP}
-              className={areaClass + ' cursor-default'}
-              style={AREA_STYLE}
-            />
-          </div>
-        </div>
-
-      </div>
+      />
     </div>
   );
 }

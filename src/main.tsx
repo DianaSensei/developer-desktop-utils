@@ -136,6 +136,15 @@ async function bootstrap() {
   await initInstalledPlugins();
 
   const { default: App } = await import('./App');
+
+  // Before the router reads the URL.
+  const [{ startTool }, { parseWorkspaceState }, { TOOL_PATHS }, { storageGet }] = await Promise.all([
+    import('./lib/paneLayout'), import('./lib/workspaces'), import('./lib/toolRegistry'), import('./lib/persistentStore'),
+  ]);
+  const start = window.location.pathname === '/' && startTool(parseWorkspaceState(storageGet('devtool-workspaces')));
+  const startPath = start && TOOL_PATHS.get(start);
+  if (startPath) window.history.replaceState(null, '', startPath);
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <App />

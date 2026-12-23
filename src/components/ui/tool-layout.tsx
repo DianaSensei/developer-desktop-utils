@@ -1,8 +1,14 @@
 import * as React from 'react';
-import { ClipboardPaste, Eraser, Undo2 } from 'lucide-react';
+import {
+  ClipboardPaste, Columns2, Eraser, PanelBottomClose, PanelBottomOpen, PanelLeftClose, PanelLeftOpen, PanelRightClose,
+  PanelRightOpen, PanelTopClose, PanelTopOpen, Rows2, Undo2,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { CopyButton, type CopyButtonProps } from '@/components/ui/copy-button';
+import { IconButton } from '@/components/ui/icon-button';
+import { IconSwap } from '@/components/ui/icon-motion';
+import { useSplitPane } from '@/components/ui/split-pane';
 import { Textarea, type TextareaProps } from '@/components/ui/textarea';
 import { useMessages } from '@/contexts/LocaleContext';
 import { readTextFromClipboard } from '@/lib/clipboard';
@@ -26,6 +32,8 @@ import UI from '@/components/ui/ui.messages';
  *
  * Text tools with one input and one output use `SplitPane` instead of
  * `ToolPanes`: side by side with a draggable divider, stacked when narrow.
+ * With `useSplitLayout` the headers also offer the other arrangement and one
+ * pane alone.
  */
 
 // Fixed top control row — opaque chrome, matches the app header.
@@ -91,11 +99,48 @@ const PaneHeader = React.forwardRef<HTMLDivElement, PaneHeaderProps>(
         <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-mute">{label}</span>
         {hint && <span className="truncate text-[11px] text-fg-mute">{hint}</span>}
       </div>
-      {action}
+      <div className="flex shrink-0 items-center gap-0.5">
+        {action}
+        <PaneLayoutButtons />
+      </div>
     </div>
   )
 );
 PaneHeader.displayName = 'PaneHeader';
+
+/** Which side the other pane is on, and the icons that hide it and bring it back. */
+const OTHER_PANE = {
+  first: { horizontal: [PanelRightClose, PanelRightOpen], vertical: [PanelBottomClose, PanelBottomOpen] },
+  second: { horizontal: [PanelLeftClose, PanelLeftOpen], vertical: [PanelTopClose, PanelTopOpen] },
+} as const;
+
+/**
+ * Layout of the `SplitPane` around this pane: show it alone, and (in the
+ * second pane) put the two side by side or on top of each other. `PaneHeader`
+ * includes it; a pane with a bar of its own renders it there. Nothing outside
+ * a split that remembers its layout.
+ */
+function PaneLayoutButtons({ className }: { className?: string }) {
+  const ui = useMessages(UI);
+  const split = useSplitPane();
+  if (!split) return null;
+  const [Hide, Show] = OTHER_PANE[split.side][split.direction];
+  const Turn = split.direction === 'horizontal' ? Rows2 : Columns2;
+  const turnLabel = ui(split.direction === 'horizontal' ? 'stackPanes' : 'sidePanes');
+  const soloLabel = ui(split.solo ? 'bothPanes' : 'onlyThisPane');
+  return (
+    <span className={cn('inline-flex shrink-0 items-center', className)}>
+      {split.side === 'second' && !split.solo && split.toggleDirection && (
+        <IconButton size="xs" title={turnLabel} aria-label={turnLabel} onClick={split.toggleDirection}>
+          <Turn className="h-3.5 w-3.5" />
+        </IconButton>
+      )}
+      <IconButton size="xs" title={soloLabel} aria-label={soloLabel} aria-pressed={split.solo} active={split.solo} onClick={split.toggleSolo}>
+        <IconSwap on={split.solo} icon={Show} off={Hide} className="h-3.5 w-3.5" />
+      </IconButton>
+    </span>
+  );
+}
 
 /** Text area that fills a pane: no border, radius or ring of its own. */
 const PaneTextarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
@@ -250,4 +295,5 @@ function PaneActions({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 export {
   ToolToolbar, ToolPanes, ToolPane, PaneHeader,
   PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneClearButton, PaneInputButton,
+  PaneLayoutButtons,
 };

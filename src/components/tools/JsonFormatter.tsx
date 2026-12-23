@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
@@ -6,7 +6,7 @@ import {
   PaneHeader, PaneCopyButton, PaneInputButton, ToolPane, ToolToolbar,
 } from '@/components/ui/tool-layout';
 import {
-  Button, ButtonGroup, CodeViewer, ExplainBand, IconButton, IconSwap, IndentSelect, JsonSyntaxEditor, StatusChip,
+  Button, ButtonGroup, CodeViewer, ExplainBand, IconButton, IndentSelect, JsonSyntaxEditor, StatusChip,
 } from '@/design-system';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -15,8 +15,6 @@ import {
   ChevronUp,
   FileJson,
   FoldVertical,
-  PanelLeftClose,
-  PanelLeftOpen,
   UnfoldVertical,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -27,7 +25,8 @@ import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/JsonFormatter.messages';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { EmptyState } from '@/components/ui/empty-state';
-import { SplitPane } from '@/components/ui/split-pane';
+import { SplitPane, type SplitSide } from '@/components/ui/split-pane';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 
 /** Valid ↔ invalid: the chip pops in, so the change of state is noticed. */
 const CHIP_IN = 'motion-safe:animate-pop-in';
@@ -503,7 +502,15 @@ export function JsonFormatter() {
   const [quote, setQuote] = usePluginState(sdk, 'json:quote', '"', { legacyKey: 'devtool:json:quote' });
   const [showInput, setShowInput] = usePluginState(sdk, 'json:showInput', true, { legacyKey: 'devtool:json:showInput' });
 
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 42);
+  // Hiding the input was here before the shared split layout and keeps its
+  // own saved setting; it is the result pane shown alone.
+  const layout = useSplitLayout(sdk, 42);
+  const { onSoloChange } = layout;
+  const solo = !showInput ? 'second' as const : layout.solo === 'first' ? layout.solo : null;
+  const setSolo = useCallback((side: SplitSide | null) => {
+    setShowInput(side !== 'second');
+    onSoloChange(side === 'first' ? side : null);
+  }, [setShowInput, onSoloChange]);
 
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -877,7 +884,7 @@ export function JsonFormatter() {
           <EmptyState
             icon={FileJson}
             description={m('getStarted')}
-            action={showInput ? undefined : { label: m('showInput'), onClick: () => setShowInput(true), variant: 'outline' }}
+            action={showInput ? undefined : { label: m('showInput'), onClick: () => setSolo(null), variant: 'outline' }}
           />
         )}
       </div>
@@ -902,15 +909,6 @@ export function JsonFormatter() {
       {/* Toolbar */}
       <ToolToolbar>
         <div className="flex flex-wrap items-center gap-2">
-          {/* On the side it controls, like the panel toggles of an editor. */}
-          <IconButton
-            onClick={() => setShowInput((v) => !v)}
-            title={showInput ? m('hideInput') : m('showInput')}
-            aria-label={showInput ? m('hideInput') : m('showInput')}
-            aria-expanded={showInput}
-          >
-            <IconSwap on={showInput} off={PanelLeftOpen} icon={PanelLeftClose} />
-          </IconButton>
           <Segmented
             value={mode}
             onValueChange={setMode}
@@ -943,24 +941,18 @@ export function JsonFormatter() {
         </div>
       </ToolToolbar>
 
-      {/* Input (collapsible) and result, with a draggable divider */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        {showInput ? (
-          <SplitPane
-            // Side by side when there is room (JSON lines are short and many),
-            // stacked in a narrow pane.
-            direction="horizontal"
-            percent={splitPercent}
-            onPercentChange={setSplitPercent}
-            stackBelow={680}
-            minPanePx={200}
-            first={inputPanel}
-            second={resultPanel}
-          />
-        ) : (
-          resultPanel
-        )}
-      </div>
+      {/* Side by side when there is room (JSON lines are short and many),
+          stacked in a narrow pane. */}
+      <SplitPane
+        direction="horizontal"
+        {...layout}
+        solo={solo}
+        onSoloChange={setSolo}
+        stackBelow={680}
+        minPanePx={200}
+        first={inputPanel}
+        second={resultPanel}
+      />
     </div>
   );
 }

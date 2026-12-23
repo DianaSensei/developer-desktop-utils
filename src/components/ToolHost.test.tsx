@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
@@ -9,7 +9,9 @@ import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { SplitViewProvider } from '@/contexts/SplitViewContext';
 import { useToolActiveRef } from '@/contexts/ToolActivityContext';
 import { ToolHeaderActions } from './ToolHeaderActions';
-import { SplitToggle, ToolHost, type HostedTool } from './ToolHost';
+import { SplitToggle } from './LayoutMenu';
+import { WorkspaceBar } from './WorkspaceBar';
+import { ToolHost, type HostedTool } from './ToolHost';
 
 /** A tool with throwaway state (a counter), a window shortcut and a header action. */
 function makeTool(name: string, keyLog: string[]) {
@@ -39,6 +41,7 @@ const TOOLS: HostedTool[] = [
   { featureId: 'json', label: 'JSON Formatter', path: '/json', component: makeTool('json', keyLog), fullHeight: true },
   { featureId: 'unix-time', label: 'Date / Time', path: '/unix-time', component: makeTool('time', keyLog), fullHeight: true },
   { featureId: 'base64', label: 'Encode', path: '/base64', component: makeTool('b64', keyLog), fullHeight: true },
+  { featureId: 'settings', label: 'Settings', path: '/settings', component: () => <span>settings screen</span>, fullHeight: true },
 ];
 
 function Where() {
@@ -46,9 +49,9 @@ function Where() {
   return <span data-testid="path">{l.pathname + l.search}</span>;
 }
 
-function Harness() {
+function Harness({ start = '/json' }: { start?: string }) {
   return (
-    <MemoryRouter initialEntries={['/json']}>
+    <MemoryRouter initialEntries={[start]}>
       <LocaleProvider>
         <FeatureProvider>
           <WorkspaceProvider>
@@ -58,6 +61,8 @@ function Harness() {
               <Link to="/unix-time">go time</Link>
               <Link to="/base64?tab=jwt">go b64 jwt</Link>
               <Link to="/base64">go b64</Link>
+              <Link to="/settings">go settings</Link>
+              <WorkspaceBar />
               <SplitToggle />
               <Where />
               <ToolHost tools={TOOLS} fallback={<span>redirect</span>} />
@@ -72,7 +77,7 @@ function Harness() {
 const path = () => screen.getByTestId('path').textContent;
 
 beforeEach(() => {
-  for (const k of ['devtool-workspaces', 'devtool-split-view', 'devtool-recent-tools']) storageRemove(k);
+  for (const k of ['devtool-workspaces', 'devtool-split-view', 'devtool-pane-layouts', 'devtool-recent-tools']) storageRemove(k);
   keyLog.length = 0;
 });
 afterEach(() => cleanup());
@@ -124,8 +129,8 @@ describe('ToolHost — split view', () => {
     render(<Harness />);
     fireEvent.click(screen.getByText('go time'));
     fireEvent.keyDown(window, { code: 'Backslash', key: '\\', ctrlKey: true });
-    const left = document.querySelector('[data-tool-pane="left"]')!;
-    const right = document.querySelector('[data-tool-pane="right"]')!;
+    const left = document.querySelector('[data-pane-slot="0"]')!;
+    const right = document.querySelector('[data-pane-slot="1"]')!;
     expect(within(left as HTMLElement).getByText(/time clicks/)).toBeTruthy();
     expect(within(right as HTMLElement).getByText(/json clicks/)).toBeTruthy();
     expect(path()).toBe('/json');
@@ -147,12 +152,147 @@ describe('ToolHost — split view', () => {
     fireEvent.click(screen.getByText('go b64'));
     fireEvent.click(screen.getByRole('button', { name: 'Split view' }));
     // Right pane = last used other tab (time), focused.
-    expect(within(document.querySelector('[data-tool-pane="right"]') as HTMLElement).getByText(/time clicks/)).toBeTruthy();
+    expect(within(document.querySelector('[data-pane-slot="1"]') as HTMLElement).getByText(/time clicks/)).toBeTruthy();
     fireEvent.click(screen.getByText('go json'));
-    expect(within(document.querySelector('[data-tool-pane="right"]') as HTMLElement).getByText(/json clicks/)).toBeTruthy();
-    expect(within(document.querySelector('[data-tool-pane="left"]') as HTMLElement).getByText(/b64 clicks/)).toBeTruthy();
+    expect(within(document.querySelector('[data-pane-slot="1"]') as HTMLElement).getByText(/json clicks/)).toBeTruthy();
+    expect(within(document.querySelector('[data-pane-slot="0"]') as HTMLElement).getByText(/b64 clicks/)).toBeTruthy();
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Close split view' })); });
-    expect(document.querySelector('[data-tool-pane="right"]')).toBeNull();
+    expect(document.querySelector('[data-pane-slot="1"]')).toBeNull();
     expect(path()).toBe('/json');
+  });
+});
+
+const pane = (slot: number) => document.querySelector<HTMLElement>(`[data-pane-slot="${slot}"]`)!;
+const shownTools = () => [...document.querySelectorAll<HTMLElement>('[data-pane-slot]')]
+  .sort((a, b) => Number(a.dataset.paneSlot) - Number(b.dataset.paneSlot))
+  .map((el) => /(json|time|b64) clicks/.exec(el.textContent ?? '')?.[1] ?? 'empty');
+const choose = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a layout' }));
+  fireEvent.click(screen.getByRole('menuitemradio', { name }));
+};
+const tab = (name: RegExp) => screen.getAllByRole('tab').find((el) => el.dataset.tabId && name.test(el.textContent ?? ''))!;
+
+describe('ToolHost — layouts', () => {
+  it('three panes take the open tabs; the focused tool stays where it is', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    fireEvent.click(screen.getByText('go b64'));
+    fireEvent.click(screen.getByText('b64 clicks 0'));
+    choose('Main + two');
+    expect(shownTools()).toEqual(['b64', 'time', 'json']);
+    expect(path()).toBe('/base64');
+    expect(screen.getByText('b64 clicks 1')).toBeTruthy();
+  });
+
+  it('an empty pane offers tools and takes the next one opened', () => {
+    render(<Harness />);
+    choose('Two rows');
+    expect(shownTools()).toEqual(['json', 'empty']);
+    fireEvent.click(screen.getByText('go time'));
+    expect(shownTools()).toEqual(['json', 'time']);
+    expect(path()).toBe('/unix-time');
+  });
+
+  it('closing a pane, or the tab in it, leaves the others', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    fireEvent.click(screen.getByText('go b64'));
+    choose('Main + two');
+    fireEvent.click(within(tab(/Date/)).getByRole('button'));
+    expect(shownTools()).toEqual(['b64', 'json']);
+    fireEvent.click(within(pane(0)).getByRole('button', { name: /^Close Encode/ }));
+    expect(shownTools()).toEqual(['json']);
+    expect(path()).toBe('/json');
+  });
+
+  it('one pane can be shown alone, with the others one click away', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    choose('Two columns');
+    fireEvent.keyDown(window, { code: 'Backslash', key: '|', ctrlKey: true, shiftKey: true });
+    expect(shownTools()).toEqual(['time']);
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Panes' })).getByRole('tab', { name: 'JSON Formatter' }));
+    expect(shownTools()).toEqual(['json']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all panes' }));
+    expect(shownTools()).toEqual(['time', 'json']);
+  });
+
+  it('F6 moves to the next pane', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    choose('Two columns');
+    expect(path()).toBe('/unix-time');
+    fireEvent.keyDown(window, { code: 'F6', key: 'F6' });
+    expect(path()).toBe('/json');
+    fireEvent.keyDown(window, { code: 'F6', key: 'F6', shiftKey: true });
+    expect(path()).toBe('/unix-time');
+  });
+
+  it('Settings covers the panes and leaves them as they were', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    choose('Two columns');
+    fireEvent.click(screen.getByText('go settings'));
+    expect(screen.getByText('settings screen').closest('section')!.className.split(' ')).not.toContain('hidden');
+    expect(shownTools()).toEqual([]);
+    fireEvent.click(tab(/JSON/));
+    expect(shownTools()).toEqual(['time', 'json']);
+  });
+
+  it('⌘\\ brings the last layout back with its tools', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    fireEvent.click(screen.getByText('go b64'));
+    choose('Three columns');
+    const split = () => fireEvent.keyDown(window, { code: 'Backslash', key: '\\', ctrlKey: true });
+    split();
+    expect(shownTools()).toEqual(['b64']);
+    split();
+    expect(shownTools()).toEqual(['b64', 'time', 'json']);
+  });
+
+  it('each workspace keeps its own layout', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    choose('Two columns');
+    fireEvent.click(screen.getByRole('button', { name: /Switch workspace/ }));
+    fireEvent.click(screen.getByText('New workspace…'));
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+    expect(shownTools()).toEqual(['time']);
+    const go = (n: number) => fireEvent.keyDown(window, { key: String(n), code: `Digit${n}`, ctrlKey: true, altKey: true });
+    go(1);
+    expect(shownTools()).toEqual(['time', 'json']);
+    go(2);
+    expect(shownTools()).toEqual(['time']);
+  });
+
+  it('the layout survives a restart', () => {
+    const first = render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    choose('Two rows');
+    first.unmount();
+    render(<Harness start="/unix-time" />);
+    expect(shownTools()).toEqual(['time', 'json']);
+  });
+
+  it('a tab dropped near an edge splits the work area there', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('go time'));
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 1000, height: 800, top: 0, left: 0, right: 1000, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+    } as DOMRect);
+    const at = document.elementFromPoint;
+    document.elementFromPoint = () => null;
+    try {
+      fireEvent.pointerDown(tab(/JSON/), { button: 0, clientX: 500, clientY: 5 });
+      fireEvent.pointerMove(window, { clientX: 500, clientY: 780 });
+      fireEvent.pointerUp(window, { clientX: 500, clientY: 780 });
+    } finally {
+      document.elementFromPoint = at;
+      rect.mockRestore();
+    }
+    expect(shownTools()).toEqual(['time', 'json']);
+    expect(path()).toBe('/json');
+    expect(pane(1).style.top).toBe('50%');
   });
 });

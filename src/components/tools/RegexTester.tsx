@@ -14,6 +14,7 @@ import { SplitPane } from '@/components/ui/split-pane';
 import { DataTable, Thead, Tbody, Tr, Th, Td, DataTableStatus } from '@/components/ui/data-table';
 import { cn } from '@/lib/utils';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
@@ -169,7 +170,7 @@ export function RegexTester() {
   const [flags, setFlags] = usePluginState(sdk, 'regex:flags', 'g', { legacyKey: 'devtool:regex:flags' });
   const [testString, setTestString] = usePluginState(sdk, 'regex:testString', '', { legacyKey: 'devtool:regex:testString' });
   const [replacement, setReplacement] = usePluginState(sdk, 'regex:replacement', '', { legacyKey: 'devtool:regex:replacement' });
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 45);
+  const splitLayout = useSplitLayout(sdk, 45);
   const [resultView, setResultView] = usePluginState<ResultView>(sdk, 'regex:view', 'matches', { legacyKey: 'devtool:regex:view' });
 
   useQuickPaste(setTestString);
@@ -358,8 +359,7 @@ export function RegexTester() {
           results pane is always there, so typing does not move the text. */}
       <SplitPane
         direction="horizontal"
-        percent={splitPercent}
-        onPercentChange={setSplitPercent}
+        {...splitLayout}
         stackBelow={680}
         minPanePx={240}
         first={(

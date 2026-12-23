@@ -27,6 +27,7 @@ import { EnvelopeFormatError, decryptAesGcm, encryptAesGcm, isAesGcmEnvelope } f
 import { cn } from '@/lib/utils';
 import { SectionLabel } from '@/components/ui/section-label';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { Spinner } from '@/components/ui/spinner';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -123,7 +124,7 @@ export function EncodeHashEncrypt() {
     }
   }, [deferredInput, codec, encodeMode]);
 
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+  const splitLayout = useSplitLayout(sdk);
 
   // Hash computation — all 9 algorithms
   const hashes = useMemo((): Record<AlgoId, string> => {
@@ -306,8 +307,7 @@ export function EncodeHashEncrypt() {
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden motion-safe:animate-view-in">
           <SplitPane
             direction="horizontal"
-            percent={splitPercent}
-            onPercentChange={setSplitPercent}
+            {...splitLayout}
             minPanePx={260}
             first={(
               <ToolPane>

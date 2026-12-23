@@ -44,8 +44,9 @@ import { ApiClientRuntimeProvider } from '@/components/tools/apiclient/mcpRuntim
 import { MockServerRuntimeProvider } from '@/components/tools/mockserver/mcpRuntimeContext';
 import { TaskReminders } from '@/components/tools/clockify/reminders';
 import { GlobalToolShortcuts } from '@/components/GlobalToolShortcuts';
-import { SplitToggle, ToolHost, type HostedTool } from '@/components/ToolHost';
-import { SplitViewProvider } from '@/contexts/SplitViewContext';
+import { ToolHost, type HostedTool } from '@/components/ToolHost';
+import { SplitToggle } from '@/components/LayoutMenu';
+import { SplitViewProvider, useSplitView } from '@/contexts/SplitViewContext';
 import { ExperimentalDot, ExperimentalMark } from '@/components/ExperimentalBadge';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -432,11 +433,14 @@ function NavScrollArea({
 // With the workspace bar showing tabs, the titlebar no longer has room for
 // the group's sibling tabs (ToolIdentity is only the bar's fallback), so
 // they move to a strip above the tool. Without it, Text Counter or Data
-// Converter would have no visible way in once two tools are open.
+// Converter would have no visible way in once two tools are open. In a
+// divided work area each pane's own bar has them: a strip that comes and goes
+// with the focused pane would push every pane down and up again.
 function GroupTabsStrip() {
   const barVisible = useWorkspaceBarVisible();
+  const divided = (useSplitView()?.view.panes.length ?? 1) > 1;
   const { tabs } = useActiveGroupTabs();
-  if (!barVisible || tabs.length === 0) return null;
+  if (!barVisible || divided || tabs.length === 0) return null;
   return (
     <div className="flex shrink-0 items-center border-b border-line bg-chrome px-3 py-1.5">
       <GroupTabs size="titlebar" />

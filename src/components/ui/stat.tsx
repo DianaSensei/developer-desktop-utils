@@ -99,14 +99,16 @@ export function Stat({
   );
 }
 
+// As many columns as fit, up to the number asked for. Sized by the grid's own
+// width, so it is right in half a window and in a dialog alike.
 const COLUMNS_CLASS = {
-  2: 'sm:grid-cols-2',
-  3: 'sm:grid-cols-2 xl:grid-cols-3',
-  4: 'sm:grid-cols-2 lg:grid-cols-4',
+  2: 'grid-cols-[repeat(auto-fill,minmax(max(11rem,calc((100%-0.5rem)/2)),1fr))]',
+  3: 'grid-cols-[repeat(auto-fill,minmax(max(11rem,calc((100%-1rem)/3)),1fr))]',
+  4: 'grid-cols-[repeat(auto-fill,minmax(max(8rem,calc((100%-1.5rem)/4)),1fr))]',
 } as const;
 
 export interface StatGridProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Widest column count; the grid steps down to 1 on narrow panes. Default 3. */
+  /** Widest column count; the grid steps down on narrow panes. Default 3. */
   columns?: keyof typeof COLUMNS_CLASS;
 }
 

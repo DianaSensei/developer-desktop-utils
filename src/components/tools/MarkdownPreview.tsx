@@ -10,6 +10,7 @@ import { PaneHeader, PaneActions, PaneInputButton, PaneCopyButton, ToolPane } fr
 import { SplitPane } from '@/components/ui/split-pane';
 import { MarkdownView } from '@/components/ui/markdown-view';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/MarkdownPreview.messages';
@@ -99,7 +100,7 @@ export function MarkdownPreview() {
   const m = useMessages(MESSAGES);
   const quickPasteHint = useQuickPasteHint();
   const [markdownText, setMarkdownText] = usePluginState(sdk, 'markdown:content', DEFAULT_MARKDOWN, { legacyKey: 'devtool:markdown:content' });
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+  const splitLayout = useSplitLayout(sdk);
 
   useQuickPaste(setMarkdownText);
   useInputHistory(markdownText, setMarkdownText);
@@ -108,8 +109,7 @@ export function MarkdownPreview() {
     <div className="flex h-full flex-col">
       <SplitPane
         direction="horizontal"
-        percent={splitPercent}
-        onPercentChange={setSplitPercent}
+        {...splitLayout}
         minPanePx={260}
         first={(
           <ToolPane>
