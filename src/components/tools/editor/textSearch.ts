@@ -92,23 +92,24 @@ export function globToRegExp(glob: string): RegExp {
   let re = '^';
   if (!anchored && !g.startsWith('**')) re += '(?:.*/)?';
   let brace = 0;
-  for (let i = 0; i < g.length; i++) {
-    const c = g[i];
-    if (c === '*' && g[i + 1] === '*') {
+  let i = 0;
+  while (i < g.length) {
+    const c = g[i++];
+    if (c === '*' && g[i] === '*') {
       i++;
-      if (g[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
+      if (g[i] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
     } else if (c === '*') re += '[^/]*';
     else if (c === '?') re += '[^/]';
     else if (c === '{') { brace++; re += '(?:'; }
     else if (c === '}' && brace > 0) { brace--; re += ')'; }
     else if (c === ',' && brace > 0) re += '|';
     else if (c === '[') {
-      const end = g.indexOf(']', i + 1);
+      const end = g.indexOf(']', i);
       if (end < 0) { re += '\\['; continue; }
-      let body = g.slice(i + 1, end);
+      let body = g.slice(i, end);
       if (body.startsWith('!')) body = `^${body.slice(1)}`;
       re += `[${body.replace(/\\/g, '\\\\')}]`;
-      i = end;
+      i = end + 1;
     } else re += escapeRe(c);
   }
   return new RegExp(`${re}(?:/.*)?$`, 'i');

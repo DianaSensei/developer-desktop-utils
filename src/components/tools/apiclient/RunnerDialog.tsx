@@ -1558,6 +1558,7 @@ function RunTimeline({ segments, domain, t0, now, totalMs, records, waits, curre
   onPick: (r: RunRecord) => void;
 }>) {
   const [hover, setHover] = useState<{ x: number; frac: number; text: string; rec: RunRecord | null } | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   const requests = segments.filter((g) => g.state === 'ok' || g.state === 'bad').length;
 
   const probe = (clientX: number, el: HTMLElement) => {
@@ -1583,27 +1584,33 @@ function RunTimeline({ segments, domain, t0, now, totalMs, records, waits, curre
     <div className="flex items-center gap-2">
       <span className="w-16 shrink-0 font-medium uppercase tracking-wide">{t('runner.timeline')}</span>
       <div className="relative min-w-0 flex-1">
+        {/* Pointer shortcut only: the results list below picks requests by keyboard. */}
         <div
-          role="img"
-          aria-label={t('runner.timelineLabel', { n: requests, t: formatDuration(totalMs) })}
-          onPointerMove={(e) => probe(e.clientX, e.currentTarget)}
+          role="presentation"
+          onPointerMove={(e) => { if (barRef.current) probe(e.clientX, barRef.current); }}
           onPointerLeave={() => setHover(null)}
           onClick={() => hover?.rec && onPick(hover.rec)}
-          // Taller than the visible track so the hover target is easy to hit.
-          className={cn('flex h-4 items-center', hover?.rec && 'cursor-pointer')}
         >
-          {/* Same height and radius as the progress bar above. Blocks are square so
-              neighbours join up cleanly; the track's overflow clip rounds the two ends. */}
-          <div className="relative h-2 w-full overflow-hidden rounded-full bg-bg-2">
-            {segments.map((g, i) => (
-              <span
-                key={`${i}-${g.left.toFixed(2)}`}
-                data-seg={g.state}
-                className={cn('pointer-events-none absolute inset-y-0', TIMELINE_STATE_CLASS[g.state])}
-                style={{ left: `${g.left}%`, width: `${g.width}%` }}
-              />
-            ))}
-            {hover && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-fg/60" style={{ left: `${hover.frac * 100}%` }} />}
+          <div
+            ref={barRef}
+            role="img"
+            aria-label={t('runner.timelineLabel', { n: requests, t: formatDuration(totalMs) })}
+            // Taller than the visible track so the hover target is easy to hit.
+            className={cn('flex h-4 items-center', hover?.rec && 'cursor-pointer')}
+          >
+            {/* Same height and radius as the progress bar above. Blocks are square so
+                neighbours join up cleanly; the track's overflow clip rounds the two ends. */}
+            <div className="relative h-2 w-full overflow-hidden rounded-full bg-bg-2">
+              {segments.map((g, i) => (
+                <span
+                  key={`${i}-${g.left.toFixed(2)}`}
+                  data-seg={g.state}
+                  className={cn('pointer-events-none absolute inset-y-0', TIMELINE_STATE_CLASS[g.state])}
+                  style={{ left: `${g.left}%`, width: `${g.width}%` }}
+                />
+              ))}
+              {hover && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-fg/60" style={{ left: `${hover.frac * 100}%` }} />}
+            </div>
           </div>
         </div>
         {hover && (

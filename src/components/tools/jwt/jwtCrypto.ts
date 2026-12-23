@@ -113,7 +113,7 @@ export function decodeSecret(value: string, encoding: SecretEncoding): Uint8Arra
       throw new Error('Secret is not valid hex — expected an even number of 0-9 a-f characters.');
     }
     const out = new Uint8Array(clean.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+    for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
     return out;
   }
 
@@ -127,7 +127,7 @@ export function decodeSecret(value: string, encoding: SecretEncoding): Uint8Arra
     throw new Error(`Secret is not valid ${encoding}.`);
   }
   const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.codePointAt(i) ?? 0;
   return out;
 }
 
@@ -208,7 +208,7 @@ export async function resolveKey(input: KeyInput, alg: JwtAlgorithm, purpose: Ke
     if (purpose === 'sign' && !jwk.d) {
       throw new Error('This JWK has no "d" — it is a public key, which cannot sign.');
     }
-    return importJWK(jwk, alg);
+    return await importJWK(jwk, alg);
   }
 
   const legacy = LEGACY_PEM.find((l) => material.includes(l.match));
@@ -218,11 +218,11 @@ export async function resolveKey(input: KeyInput, alg: JwtAlgorithm, purpose: Ke
     if (!material.includes('-----BEGIN PRIVATE KEY-----')) {
       throw new Error('Signing needs a PKCS#8 private key ("-----BEGIN PRIVATE KEY-----") or a private JWK.');
     }
-    return importPKCS8(material, alg);
+    return await importPKCS8(material, alg);
   }
 
-  if (material.includes('-----BEGIN CERTIFICATE-----')) return importX509(material, alg);
-  if (material.includes('-----BEGIN PUBLIC KEY-----')) return importSPKI(material, alg);
+  if (material.includes('-----BEGIN CERTIFICATE-----')) return await importX509(material, alg);
+  if (material.includes('-----BEGIN PUBLIC KEY-----')) return await importSPKI(material, alg);
   throw new Error('Verifying needs an SPKI public key ("-----BEGIN PUBLIC KEY-----"), an X.509 certificate, or a JWK.');
 }
 

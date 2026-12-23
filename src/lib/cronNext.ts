@@ -74,7 +74,7 @@ function parseSet(field: string, min: number, max: number, alias: (s: string) =>
 const num = (map?: Record<string, number>) => (s: string) => {
   const upper = s.toUpperCase();
   if (map && upper in map) return map[upper];
-  return /^\d+$/.test(s) ? Number(s) : NaN;
+  return /^\d+$/.test(s) ? Number(s) : Number.NaN;
 };
 
 const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);

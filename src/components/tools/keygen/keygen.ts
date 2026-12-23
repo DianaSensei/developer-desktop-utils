@@ -69,16 +69,16 @@ const subtle = () => {
 
 export function toBase64(bytes: Uint8Array): string {
   let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
+  for (const b of bytes) bin += String.fromCodePoint(b);
   return btoa(bin);
 }
-export const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export const toBase64Url = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/={1,2}$/, '');
 export const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 function fromBase64Url(s: string): Uint8Array {
   const b64 = s.replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return Uint8Array.from(bin, (c) => c.codePointAt(0) ?? 0);
 }
 
 function concat(...parts: Uint8Array[]): Uint8Array {
@@ -153,7 +153,7 @@ function sshParts(jwk: JWK): { type: string; pub: Uint8Array; priv: Uint8Array }
 /** `ssh-keygen -l` style fingerprint: SHA256 of the public blob, unpadded base64. */
 async function sshFingerprint(pubBlob: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await subtle().digest('SHA-256', pubBlob as BufferSource));
-  return `SHA256:${toBase64(digest).replace(/=+$/, '')}`;
+  return `SHA256:${toBase64(digest).replace(/={1,2}$/, '')}`;
 }
 
 /** Unencrypted `openssh-key-v1` private key (PROTOCOL.key), as `ssh-keygen -N ""` writes. */

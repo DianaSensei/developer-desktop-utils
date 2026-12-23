@@ -31,7 +31,7 @@ export function base64ToBytes(base64: string): Uint8Array | null {
     return null;
   }
   const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.codePointAt(i) ?? 0;
   return out;
 }
 

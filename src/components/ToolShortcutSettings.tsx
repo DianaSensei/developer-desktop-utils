@@ -34,6 +34,10 @@ function errorText(check: Exclude<ComboCheck, { ok: true }>, m: Translate): stri
   return m(`err.${check.reason}` as 'err.key');
 }
 
+/** The recorder takes the focus from the button it replaces, so the next keys
+ *  pressed are recorded. */
+const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
 export function ToolShortcutSettings() {
   const m = useMessages(MESSAGES);
   const [map, setMap] = useToolShortcuts();
@@ -125,7 +129,7 @@ export function ToolShortcutSettings() {
                 {isRecording ? (
                   <button
                     type="button"
-                    autoFocus
+                    ref={focusOnMount}
                     {...{ [RECORDER_ATTR]: '' }}
                     aria-label={m('recordAria', { tool: tool.label })}
                     onKeyDown={(e) => onRecordKey(tool.featureId, e)}

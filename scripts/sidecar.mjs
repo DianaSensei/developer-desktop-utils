@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, copyFileSync, chmodSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { resolveExecutable } from './resolve-executable.mjs';
 
 function run(cmd, args, cwd) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'inherit', 'inherit'] });
@@ -26,7 +27,7 @@ export function buildSidecar(root, binName) {
   // exactly what Tauri's sidecar resolution looks for at runtime (it appends
   // `-$TARGET_TRIPLE` to the configured externalBin name). Computed BEFORE the
   // build below, because the build needs it too (see the bootstrap comment).
-  const rustcInfo = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).trim();
+  const rustcInfo = execFileSync(resolveExecutable('rustc'), ['-vV'], { encoding: 'utf8' }).trim();
   const hostLine = rustcInfo.split('\n').find((l) => l.startsWith('host:'));
   if (!hostLine) throw new Error(`Could not determine host target triple from:\n${rustcInfo}`);
   const targetTriple = hostLine.slice('host:'.length).trim();
@@ -45,7 +46,7 @@ export function buildSidecar(root, binName) {
   }
 
   console.log(`Building ${binName} (release)...`);
-  run('cargo', ['build', '--release', '--bin', binName], srcTauri);
+  run(resolveExecutable('cargo'), ['build', '--release', '--bin', binName], srcTauri);
 
   const builtPath = join(srcTauri, 'target', 'release', isWindows ? `${binName}.exe` : binName);
   if (!existsSync(builtPath)) throw new Error(`Expected build output at ${builtPath}, but it doesn't exist.`);

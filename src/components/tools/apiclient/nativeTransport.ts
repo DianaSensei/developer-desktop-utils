@@ -60,18 +60,18 @@ export function transportMeta(res: Response): TransportMeta | undefined {
 
 const abortError = () => new DOMException('The request was aborted', 'AbortError');
 
-// Chunked so a multi-MB body doesn't blow the argument limit of fromCharCode.
+// Chunked so a multi-MB body doesn't blow the argument limit of fromCodePoint.
 function toBase64(bytes: Uint8Array): string {
   let binary = '';
   const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  for (let i = 0; i < bytes.length; i += CHUNK) binary += String.fromCodePoint(...bytes.subarray(i, i + CHUNK));
   return btoa(binary);
 }
 
 function fromBase64(b64: string): Uint8Array<ArrayBuffer> {
   const bin = atob(b64);
   const out = new Uint8Array(new ArrayBuffer(bin.length));
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.codePointAt(i) ?? 0;
   return out;
 }
 

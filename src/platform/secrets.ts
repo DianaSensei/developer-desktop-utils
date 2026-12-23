@@ -81,7 +81,7 @@ export async function secretKeys(pluginId: string): Promise<string[]> {
   return all
     .filter((k) => k.startsWith(prefix))
     .map((k) => k.slice(prefix.length))
-    .sort();
+    .sort((a, b) => (a < b ? -1 : 1));
 }
 
 /**

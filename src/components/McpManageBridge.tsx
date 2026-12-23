@@ -115,7 +115,7 @@ export function McpManageBridge(): null {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
 
-    (async () => {
+    void (async () => {
       const { listen } = await import('@tauri-apps/api/event');
       const { invoke } = await import('@tauri-apps/api/core');
       // Unconditional, never unregistered — this bridge IS the platform's own

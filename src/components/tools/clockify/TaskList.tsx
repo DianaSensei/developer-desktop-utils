@@ -591,142 +591,147 @@ function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   return (
     <aside
       aria-label={tr('todo.edit')}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
       className={cn(
         'flex w-[400px] max-w-full shrink-0 flex-col border-l border-line bg-card',
         // Narrow windows: overlay the list instead of squeezing it.
         '@max-3xl:absolute @max-3xl:inset-y-0 @max-3xl:right-0 @max-3xl:z-20 @max-3xl:shadow-lift',
       )}
     >
-      <div className="flex h-ctl shrink-0 items-center gap-2 border-b border-line px-3">
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{tr('todo.edit')}</h3>
-        <Button variant="ghost" size="icon" className="text-fg-mute" onClick={onClose} title={tr('cancel')} aria-label={tr('cancel')}>
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-      <form
-        className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-3"
-        onSubmit={(e) => { e.preventDefault(); save(); }}
+      <div
+        role="presentation"
+        className="flex min-h-0 flex-1 flex-col"
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
       >
-        <Field label={tr('todo.name')}>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-label={tr('todo.name')}
-            className="h-ctl"
-            autoFocus={!task.jira}
-            readOnly={!!task.jira}
-          />
-          {task.jira && <p className="text-[11px] text-fg-mute">{jm('nameFromJira')}</p>}
-        </Field>
-
-        {task.jira && <JiraTaskSection task={task} />}
-
-        <div className="flex flex-wrap gap-x-5 gap-y-3">
-          <Field label={tr('todo.status')}>
-            <Segmented<TaskStatus>
-              size="sm"
-              aria-label={tr('todo.status')}
-              value={status}
-              onValueChange={setStatus}
-              options={STATUSES.map((s) => ({ value: s, label: tr(`todo.status.${s}`) }))}
-            />
-          </Field>
-          <Field label={tr('todo.priority')}>
-            <Segmented<TaskPriority>
-              size="sm"
-              aria-label={tr('todo.priority')}
-              value={priority}
-              onValueChange={setPriority}
-              options={[...PRIORITIES].reverse().map((p) => ({ value: p, label: tr(`todo.priority.${p}`) }))}
-            />
-          </Field>
+        <div className="flex h-ctl shrink-0 items-center gap-2 border-b border-line px-3">
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{tr('todo.edit')}</h3>
+          <Button variant="ghost" size="icon" className="text-fg-mute" onClick={onClose} title={tr('cancel')} aria-label={tr('cancel')}>
+            <X className="h-4 w-4" />
+          </Button>
         </div>
+        <form
+          className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-3"
+          onSubmit={(e) => { e.preventDefault(); save(); }}
+        >
+          <Field label={tr('todo.name')}>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-label={tr('todo.name')}
+              className="h-ctl"
+              autoFocus={!task.jira}
+              readOnly={!!task.jira}
+            />
+            {task.jira && <p className="text-[11px] text-fg-mute">{jm('nameFromJira')}</p>}
+          </Field>
 
-        <Field label={tr('todo.project')}>
-          <Select value={projectId ?? 'none'} onValueChange={(v) => setProjectId(v === 'none' ? null : v)}>
-            <SelectTrigger aria-label={tr('todo.project')} className="h-ctl text-sm"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">{tr('todo.noProject')}</SelectItem>
-              {activeProjects.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  <span className="inline-flex items-center gap-2"><ColorDot color={p.color} />{p.name}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+          {task.jira && <JiraTaskSection task={task} />}
 
-        <Field label={tr('todo.due')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <DatePicker value={dueDate} onChange={setDueDate} placeholder={tr('todo.noDue')} className="w-44" />
-            {dueDate && dueTime == null && (
-              <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={() => setDueTime('17:00')}>{tr('todo.addTime')}</Button>
-            )}
-            {dueDate && dueTime != null && (
-              <>
-                <TimePicker value={dueTime} onChange={setDueTime} />
-                <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={() => setDueTime(null)}>{tr('todo.removeTime')}</Button>
-              </>
-            )}
-            {dueDate && (
-              <Button
-                type="button"
-                variant="ghost"
+          <div className="flex flex-wrap gap-x-5 gap-y-3">
+            <Field label={tr('todo.status')}>
+              <Segmented<TaskStatus>
                 size="sm"
-                className="text-xs text-fg-mute"
-                onClick={() => { setDueDate(''); setDueTime(null); if (remind !== 'custom') setRemind('none'); }}
-              >
-                {tr('todo.clearDue')}
-              </Button>
-            )}
+                aria-label={tr('todo.status')}
+                value={status}
+                onValueChange={setStatus}
+                options={STATUSES.map((s) => ({ value: s, label: tr(`todo.status.${s}`) }))}
+              />
+            </Field>
+            <Field label={tr('todo.priority')}>
+              <Segmented<TaskPriority>
+                size="sm"
+                aria-label={tr('todo.priority')}
+                value={priority}
+                onValueChange={setPriority}
+                options={[...PRIORITIES].reverse().map((p) => ({ value: p, label: tr(`todo.priority.${p}`) }))}
+              />
+            </Field>
           </div>
-        </Field>
 
-        <Field label={tr('todo.reminder')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={remind} onValueChange={(v) => setRemind(v as RemindChoice)}>
-              <SelectTrigger aria-label={tr('todo.reminder')} className="h-ctl w-52 text-sm"><SelectValue /></SelectTrigger>
+          <Field label={tr('todo.project')}>
+            <Select value={projectId ?? 'none'} onValueChange={(v) => setProjectId(v === 'none' ? null : v)}>
+              <SelectTrigger aria-label={tr('todo.project')} className="h-ctl text-sm"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">{tr('todo.remind.none')}</SelectItem>
-                {REMIND_OFFSETS.map((off) => (
-                  <SelectItem key={off} value={String(off)} disabled={due.dueAt == null}>
-                    {tr(`todo.remind.${off}` as 'todo.remind.0')}
+                <SelectItem value="none">{tr('todo.noProject')}</SelectItem>
+                {activeProjects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    <span className="inline-flex items-center gap-2"><ColorDot color={p.color} />{p.name}</span>
                   </SelectItem>
                 ))}
-                <SelectItem value="custom">{tr('todo.remind.custom')}</SelectItem>
               </SelectContent>
             </Select>
-            {remind === 'custom' && <DateTimePicker value={customRemind} onChange={setCustomRemind} />}
+          </Field>
+
+          <Field label={tr('todo.due')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <DatePicker value={dueDate} onChange={setDueDate} placeholder={tr('todo.noDue')} className="w-44" />
+              {dueDate && dueTime == null && (
+                <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={() => setDueTime('17:00')}>{tr('todo.addTime')}</Button>
+              )}
+              {dueDate && dueTime != null && (
+                <>
+                  <TimePicker value={dueTime} onChange={setDueTime} />
+                  <Button type="button" variant="ghost" size="sm" className="text-xs" onClick={() => setDueTime(null)}>{tr('todo.removeTime')}</Button>
+                </>
+              )}
+              {dueDate && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs text-fg-mute"
+                  onClick={() => { setDueDate(''); setDueTime(null); if (remind !== 'custom') setRemind('none'); }}
+                >
+                  {tr('todo.clearDue')}
+                </Button>
+              )}
+            </div>
+          </Field>
+
+          <Field label={tr('todo.reminder')}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={remind} onValueChange={(v) => setRemind(v as RemindChoice)}>
+                <SelectTrigger aria-label={tr('todo.reminder')} className="h-ctl w-52 text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">{tr('todo.remind.none')}</SelectItem>
+                  {REMIND_OFFSETS.map((off) => (
+                    <SelectItem key={off} value={String(off)} disabled={due.dueAt == null}>
+                      {tr(`todo.remind.${off}` as 'todo.remind.0')}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="custom">{tr('todo.remind.custom')}</SelectItem>
+                </SelectContent>
+              </Select>
+              {remind === 'custom' && <DateTimePicker value={customRemind} onChange={setCustomRemind} />}
+            </div>
+            {remind !== 'none' && remind !== 'custom' && due.dueAt != null && !due.dueHasTime && (
+              <p className="mt-1 text-[11px] text-fg-mute">{tr('todo.remindDateOnly')}</p>
+            )}
+            {remindAt != null && remindAt < Date.now() && statusOf(task) !== 'done' && (
+              <p className="mt-1 text-[11px] text-warn">{tr('todo.remindPast')}</p>
+            )}
+          </Field>
+
+          <Field label={tr('todo.notes')}>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder={tr('todo.notesPlaceholder')}
+              aria-label={tr('todo.notes')}
+              rows={4}
+              className="text-sm"
+            />
+          </Field>
+
+          <div className="flex items-center gap-2 border-t border-line pt-3">
+            <ConfirmButton onConfirm={() => { if (task.jira) hideIssue(task.jira.key); deleteTask(task.id); onClose(); }} title={tr('todo.delete')}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </ConfirmButton>
+            <span className="flex-1" />
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>{tr('cancel')}</Button>
+            <Button type="submit" size="sm">{tr('todo.save')}</Button>
           </div>
-          {remind !== 'none' && remind !== 'custom' && due.dueAt != null && !due.dueHasTime && (
-            <p className="mt-1 text-[11px] text-fg-mute">{tr('todo.remindDateOnly')}</p>
-          )}
-          {remindAt != null && remindAt < Date.now() && statusOf(task) !== 'done' && (
-            <p className="mt-1 text-[11px] text-warn">{tr('todo.remindPast')}</p>
-          )}
-        </Field>
-
-        <Field label={tr('todo.notes')}>
-          <Textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder={tr('todo.notesPlaceholder')}
-            aria-label={tr('todo.notes')}
-            rows={4}
-            className="text-sm"
-          />
-        </Field>
-
-        <div className="flex items-center gap-2 border-t border-line pt-3">
-          <ConfirmButton onConfirm={() => { if (task.jira) hideIssue(task.jira.key); deleteTask(task.id); onClose(); }} title={tr('todo.delete')}>
-            <Trash2 className="h-3.5 w-3.5" />
-          </ConfirmButton>
-          <span className="flex-1" />
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>{tr('cancel')}</Button>
-          <Button type="submit" size="sm">{tr('todo.save')}</Button>
-        </div>
-      </form>
+        </form>
+      </div>
     </aside>
   );
 }
