@@ -47,7 +47,8 @@ tab request). So theo `e.code` vì ⌥ trên macOS biến `e.key` thành ký t�
 
 ## Phương án đã cân nhắc, chưa làm
 
-- **Split view (hai tool cạnh nhau)** — giải quyết "nhìn hai tool cùng lúc", không phải "tìm
+- **Split view (hai tool cạnh nhau)** — đã làm, xem [work-area-layouts.md](work-area-layouts.md).
+  Lý do hoãn lúc đó: giải quyết "nhìn hai tool cùng lúc", không phải "tìm
   lại tool". Tốn hơn nhiều (layout, focus, ToolHeaderActions portal phải thành đa đích). Để
   sau, nếu nhu cầu thật xuất hiện.
 - **Keep-alive tool khi chuyển tab** — tool vẫn remount mỗi lần chuyển (xem memory

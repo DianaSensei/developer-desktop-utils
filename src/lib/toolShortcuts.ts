@@ -107,6 +107,8 @@ const RESERVED: Record<string, string> = Object.fromEntries([
   ...['KeyC', 'KeyV', 'KeyX', 'KeyA', 'KeyZ'].map((k) => [`Mod+${k}`, 'editing'] as const),
   ['Mod+Shift+KeyZ', 'editing'],
   ['Mod+KeyK', 'palette'],
+  // Its companions, Mod+Shift+Backslash and F6, stay assignable: reserving
+  // them now would silently drop a shortcut a user already gave a tool.
   ['Mod+Backslash', 'tabs'],
   ...digits('Mod+').map((k) => [k, 'tabs'] as const),
   ...digits('Mod+Alt+').map((k) => [k, 'workspaces'] as const),
@@ -138,6 +140,7 @@ export const TOOL_COMBOS: Array<{ combo: string; toolId: string; action: string 
   { combo: 'Mod+Alt+KeyS', toolId: 'text-editor', action: 'Save All' },
   { combo: 'Mod+Shift+KeyT', toolId: 'text-editor', action: 'Reopen closed tab' },
   { combo: 'Mod+KeyN', toolId: 'text-editor', action: 'New file' },
+  { combo: 'Mod+KeyB', toolId: 'text-editor', action: 'Hide or show the sidebar' },
   { combo: 'Alt+Shift+KeyF', toolId: 'text-editor', action: 'Format document' },
   { combo: 'Alt+KeyZ', toolId: 'text-editor', action: 'Word wrap' },
   { combo: 'Mod+KeyD', toolId: 'text-editor', action: 'Select next match' },

@@ -113,7 +113,7 @@ export function ToolHost({ tools, fallback }: { tools: HostedTool[]; fallback: R
   const dragging = split?.drag ?? null;
 
   return (
-    <div ref={hostRef} className="relative h-full min-h-0 w-full overflow-hidden">
+    <div ref={hostRef} data-pane-host="" className="relative h-full min-h-0 w-full overflow-hidden">
       {order.current.map((id) => {
         const tool = tools.find((x) => x.featureId === id);
         if (!tool) return null;

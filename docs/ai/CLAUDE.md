@@ -183,15 +183,16 @@ import {
   ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneInputButton, PaneCopyButton,
 } from '@/components/ui/tool-layout';
 import { SplitPane } from '@/components/ui/split-pane';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 
-const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+const layout = useSplitLayout(sdk);   // size, side by side or stacked, one pane alone: all remembered
 
 <div className="flex flex-col h-full">
   <ToolToolbar>
     {/* mode toggles, format selectors, action buttons */}
   </ToolToolbar>
   <SplitPane
-    direction="horizontal" percent={splitPercent} onPercentChange={setSplitPercent} minPanePx={260}
+    direction="horizontal" {...layout} minPanePx={260}
     first={<ToolPane>
       <PaneHeader label="Input" hint={quickPasteHint}
         action={<PaneInputButton value={input} onChange={setInput} />} />
@@ -295,6 +296,7 @@ import {
   ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneInputButton, PaneCopyButton,
 } from '@/components/ui/tool-layout';
 import { SplitPane } from '@/components/ui/split-pane';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { quickPasteHint, useQuickPaste } from '@/hooks/useQuickPaste';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { useInputHistory } from '@/hooks/useInputHistory';
@@ -302,7 +304,7 @@ import { useInputHistory } from '@/hooks/useInputHistory';
 export function YourTool() {
   const sdk = usePluginSdkFor('your-tool');
   const [input, setInput] = usePluginState(sdk, 'input', '');
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+  const layout = useSplitLayout(sdk);
   const output = useMemo(() => input.toUpperCase(), [input]);
 
   useQuickPaste(setInput);
@@ -312,7 +314,7 @@ export function YourTool() {
     <div className="flex flex-col h-full">
       <ToolToolbar>{/* mode selectors, options */}</ToolToolbar>
       <SplitPane
-        direction="horizontal" percent={splitPercent} onPercentChange={setSplitPercent} minPanePx={260}
+        direction="horizontal" {...layout} minPanePx={260}
         first={<ToolPane>
           <PaneHeader label="Input" hint={quickPasteHint}
             action={<PaneInputButton value={input} onChange={setInput} />} />
@@ -537,8 +539,8 @@ CodeMirror components in this repo that implement this pattern: `CodeEditor.tsx`
 - **Do not use native `<select>`** — rendering differs dramatically between macOS, Windows, and Linux. Always use shadcn/ui `Select` (Radix UI `SelectPrimitive`).
 - **Tauri detection**: `'__TAURI_INTERNALS__' in window` (not `window.__TAURI__` or any other symbol).
 - **Blocked keyboard shortcuts** (handled globally by `useDesktopChrome`): ⌘R/Ctrl+R (reload), ⌘F/Ctrl+F (find), ⌘W/Ctrl+W (close window), ⌘P/Ctrl+P (print), Backspace nav, ⌘[/] history. Do not re-implement these; `useDesktopChrome` is called once at the app root. A tool *may* still claim one of those keys for its own action (API Client uses ⌘W / ⌘F / ⌘P — see below): the global block only calls `preventDefault`, it doesn't stop propagation, so a tool's own `window` listener still runs.
-- **Responsive = container queries.** Tools render in an `@container` and may sit in half a split view, so tool code uses `@lg:/@2xl:/@4xl:/@6xl:` (≈ old `sm/md/lg/xl` minus the sidebar), not viewport breakpoints (except inside dialogs/popovers, which are portalled out). `SplitPane` auto-stacks below 560px; `useElementWidth(ref)` for layouts that change shape (drawers). See docs/design/DESIGN-SYSTEM.md → Responsive.
-- **Tools stay mounted** (`src/components/ToolHost.tsx`): the open tabs of the current workspace (up to 6, LRU) are kept alive and hidden instead of remounting on every navigation, and a split view (`SplitViewContext.tsx`, ⌘\\) shows two at once. Each kept tool renders through its own `<Routes location>`, so `useLocation`/`useSearchParams` keep answering for that tool. Consequences for tool code:
+- **Responsive = container queries.** Tools render in an `@container` and may sit in half a split view, so tool code uses `@lg:/@2xl:/@4xl:/@6xl:` (≈ old `sm/md/lg/xl` minus the sidebar), not viewport breakpoints (except inside dialogs/popovers, which are portalled out). `SplitPane` auto-stacks below 560px, and a pane can also be short (two rows, ~200px): keep fixed heights small; `useElementWidth(ref)` for layouts that change shape (drawers). See docs/design/DESIGN-SYSTEM.md → Responsive.
+- **Tools stay mounted** (`src/components/ToolHost.tsx`): the open tabs of the current workspace (up to 6, LRU) are kept alive and hidden instead of remounting on every navigation, and the work area can show up to four at once (`SplitViewContext.tsx`; rules and saved format in `src/lib/paneLayout.ts`, one layout per workspace; ⌘\\). Each kept tool renders through its own `<Routes location>`, so `useLocation`/`useSearchParams` keep answering for that tool. Consequences for tool code:
   - Any **window/document listener** (keydown, paste, OS file drop) must bail out unless `useToolActiveRef().current` (from `@/platform`) is true — otherwise a background tab reacts to keys meant for the tool in front. `useQuickPaste`, `useInputHistory`, `useImagePaste` and `ToolHeaderActions` already do.
   - Don't rely on "leaving the tool unmounts it" to reset state or stop work; closing the tab does. Background tools keep their timers/polls running (that's the point).
   - DOM-presence checks (`document.querySelector('[data-…]')`) must only mark the active tool (see API Client's `data-claims-shortcuts`).

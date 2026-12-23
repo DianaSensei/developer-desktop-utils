@@ -206,6 +206,7 @@ export const DICTIONARY = {
   'shell.layout.unzoom': { vi: 'Hiện lại các khung', en: 'Show all panes' },
   'shell.layout.reset': { vi: 'Đặt lại kích thước', en: 'Reset sizes' },
   'shell.layout.dragHint': { vi: 'Kéo một tab vào khung làm việc cũng chia được. Mỗi workspace nhớ cách chia riêng.', en: 'You can also drag a tab onto the work area. Each workspace remembers its own layout.' },
+  'shell.layout.tight': { vi: 'Cửa sổ chưa đủ chỗ cho “{{chosen}}” nên đang hiện “{{drawn}}”. Nới rộng cửa sổ là trở lại như đã chọn.', en: 'The window has no room for “{{chosen}}”, so it shows “{{drawn}}”. Make it larger and your choice is back.' },
   'palette.section.layouts': { vi: 'Cách chia khung', en: 'Layouts' },
   'palette.section.allTools': { vi: 'Tất cả tool', en: 'All tools' },
   'palette.workspace.switch': { vi: 'Chuyển sang', en: 'Switch to' },

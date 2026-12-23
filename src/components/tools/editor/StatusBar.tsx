@@ -4,7 +4,7 @@
 // formatter (click: Format Document, Format on Save) and word wrap. Only the
 // cursor readout re-renders on typing.
 
-import { Check, Minus, Plus, WrapText } from 'lucide-react';
+import { Check, Minus, PanelLeft, Plus, WrapText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -32,6 +32,8 @@ interface Props {
   appearance: EditorAppearance;
   onFormat: () => void;
   onChangeLanguage: () => void;
+  sidebarHidden: boolean;
+  onToggleSidebar: () => void;
 }
 
 const ITEM = cn(
@@ -39,15 +41,19 @@ const ITEM = cn(
   'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
 );
 
-export function StatusBar({ store, tab, wrap, formatOnSave, appearance, onFormat, onChangeLanguage }: Props) {
+export function StatusBar({ store, tab, wrap, formatOnSave, appearance, onFormat, onChangeLanguage, sidebarHidden, onToggleSidebar }: Props) {
   const m = useMessages(MESSAGES);
   const root = tab ? store.rootOf(tab.path) : null;
   const viewer = tab?.mode === 'viewer';
   const ready = tab?.status === 'ready' && !viewer;
   const fmt = ready ? formatterFor(tab.language) : null;
+  const sidebarLabel = `${m(sidebarHidden ? 'showSidebar' : 'hideSidebar')} (${IS_MAC ? '⌘B' : 'Ctrl+B'})`;
   const formatKeys = IS_MAC ? '⇧⌥F' : 'Shift+Alt+F';
   return (
     <div className="flex h-6 shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap border-t border-line bg-chrome px-2 text-[11px] text-fg-mute">
+      <button type="button" className={cn(ITEM, 'shrink-0')} title={sidebarLabel} aria-label={sidebarLabel} aria-expanded={!sidebarHidden} onClick={onToggleSidebar}>
+        <PanelLeft className="h-3 w-3" />
+      </button>
       <span className="min-w-0 truncate px-1" title={tab?.kind === 'untitled' ? m('untitledHint') : tab?.path}>
         {tab?.kind === 'untitled'
           ? <>{tab.name} <span className="text-fg-mute/80">· {m('untitledHint')}</span></>

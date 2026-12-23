@@ -1,12 +1,12 @@
 // Header control of the work area: one button divides it (or goes back to one
 // pane), the arrow beside it opens every arrangement.
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, Maximize2, Minimize2, Scale } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { IS_MAC } from '@/lib/platform';
 import type { TranslationKey } from '@/lib/i18n';
-import { LAYOUT_IDS, LAYOUT_SHAPE, defaultSizes, type LayoutId } from '@/lib/paneLayout';
+import { LAYOUT_IDS, LAYOUT_SHAPE, defaultSizes, fitLayout, type LayoutId } from '@/lib/paneLayout';
 import { useSplitView } from '@/contexts/SplitViewContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import {
@@ -46,6 +46,13 @@ export function SplitToggle({ compact = false }: { compact?: boolean }) {
   const split = useSplitView();
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
+  const chosen = split?.view.layout ?? 'single';
+  // What the window has room for, when that is not what was chosen.
+  const drawn = useMemo(() => {
+    const host = open ? document.querySelector('[data-pane-host]')?.getBoundingClientRect() : undefined;
+    const fit = host ? fitLayout(chosen, host.width, host.height) ?? 'single' : chosen;
+    return fit === chosen ? null : fit;
+  }, [open, chosen]);
   if (!split) return null;
   const { layout, zoomed, last, sizes } = split.view;
   const on = layout !== 'single';
@@ -117,7 +124,11 @@ export function SplitToggle({ compact = false }: { compact?: boolean }) {
               </DropdownMenuItem>
             </>
           )}
-          <p className="px-2 pb-1 pt-1.5 text-[11px] leading-snug text-fg-mute">{t('shell.layout.dragHint')}</p>
+          <p className="px-2 pb-1 pt-1.5 text-[11px] leading-snug text-fg-mute">
+            {drawn
+              ? t('shell.layout.tight', { chosen: t(LAYOUT_LABEL[chosen]), drawn: t(LAYOUT_LABEL[drawn]) })
+              : t('shell.layout.dragHint')}
+          </p>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

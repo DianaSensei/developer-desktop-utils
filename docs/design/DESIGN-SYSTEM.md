@@ -248,7 +248,8 @@ These patterns kept getting reimplemented per-tool with small drifting variation
     </DropdownMenuContent>
   </DropdownMenu>
   ```
-- **`SplitPane`** — any resizable two-pane layout (request/response split, sidebar/detail split). Handles pointer-drag resize, persisted-percent (controlled) or self-managed (uncontrolled), and reclamp-on-container-resize. Do not hand-roll pointer-drag divider logic again.
+- **`SplitPane`** — any resizable two-pane layout (request/response split, sidebar/detail split). Handles pointer-drag and arrow-key resize, stacking in a narrow pane, persisted-percent (controlled) or self-managed (uncontrolled), and clamping for display without touching the saved size. Do not hand-roll pointer-drag divider logic again.
+  A tool with an input and a result spreads `useSplitLayout(sdk, initialPercent)`: it remembers the size on each axis, side by side or stacked (`auto` until the user says so) and one pane shown alone. The panes' `PaneHeader`s then carry the buttons for it; a pane with a bar of its own renders `PaneLayoutButtons` there.
   ```tsx
   <SplitPane
     direction="horizontal"
