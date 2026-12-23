@@ -214,7 +214,8 @@ const behave = async () => {
     await btn(page, 'Chỉ xem khung này').last().click(); await page.waitForTimeout(200);
     check('the response fills the API Client', (await page.getByRole('separator').count()) === 0);
     await page.locator('main').getByText('Create product').first().click(); await page.waitForTimeout(300);
-    check('a request not sent yet shows its editor', await page.getByText('Authorization').first().isVisible());
+    check('a request not sent yet shows its editor', (await page.getByRole('separator').count()) > 0);
+    await page.screenshot({ path: path.join(out, 'x-unsent.png') });
     await context.close();
   }
   {
