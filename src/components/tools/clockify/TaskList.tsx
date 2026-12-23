@@ -11,6 +11,7 @@ import {
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { useLocale, useMessages } from '@/contexts/LocaleContext';
 import { Button } from '@/components/ui/button';
+import { IconSwap } from '@/components/ui/icon-motion';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -295,7 +296,7 @@ function TaskRow({ task, now, highlighted, onEdit }: { task: Task; now: number; 
           title={a.isRunning ? tr('todo.stop') : tr('todo.start')}
           aria-label={a.isRunning ? tr('todo.stop') : tr('todo.start')}
         >
-          {a.isRunning ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5" />}
+          <IconSwap on={a.isRunning} off={Play} icon={Square} className="h-3.5 w-3.5" onClassName="fill-current" />
         </Button>
       )}
       <ConfirmButton onConfirm={() => { if (task.jira) hideIssue(task.jira.key); deleteTask(task.id); }} title={tr('todo.delete')}>
@@ -524,7 +525,7 @@ function BoardCard({ task, now, highlighted, dragging, onPointerDown, onEdit, on
             title={a.isRunning ? tr('todo.stop') : tr('todo.start')}
             aria-label={a.isRunning ? tr('todo.stop') : tr('todo.start')}
           >
-            {a.isRunning ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5" />}
+            <IconSwap on={a.isRunning} off={Play} icon={Square} className="h-3.5 w-3.5" onClassName="fill-current" />
           </Button>
         )}
       </div>

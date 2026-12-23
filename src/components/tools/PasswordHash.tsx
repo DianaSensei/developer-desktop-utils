@@ -6,12 +6,13 @@
 import { useState } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Input } from '@/components/ui/input';
+import { RevealInput } from '@/components/ui/reveal-input';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';
 import { ToolForm, ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
-import { Eye, EyeOff, Fingerprint, Check, X } from 'lucide-react';
+import { Fingerprint, Check, X } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -165,26 +166,17 @@ export function PasswordHash() {
             <ToolSection>
               <ToolLabel>{m('password')}</ToolLabel>
               <ToolHint>{m('randomSaltHint')}</ToolHint>
-              <div className="relative">
-                <Input
-                  type={showPw ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={m('passwordToHash')}
-                  className="h-ctl-lg pr-9 font-mono text-sm"
-                  onKeyDown={(e) => { if (e.key === 'Enter' && password) void runHash(); }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  aria-label={showPw ? m('hidePassword') : m('showPassword')}
-                  title={showPw ? m('hidePassword') : m('showPassword')}
-                  aria-pressed={showPw}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded text-fg-mute hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
-                >
-                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <RevealInput
+                revealed={showPw}
+                onRevealedChange={setShowPw}
+                showLabel={m('showPassword')}
+                hideLabel={m('hidePassword')}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={m('passwordToHash')}
+                className="h-ctl-lg font-mono text-sm"
+                onKeyDown={(e) => { if (e.key === 'Enter' && password) void runHash(); }}
+              />
             </ToolSection>
 
             <Button onClick={() => void runHash()} disabled={!password || busy} size="sm" className="gap-1.5">
@@ -212,25 +204,16 @@ export function PasswordHash() {
           <>
             <ToolSection>
               <ToolLabel>{m('password')}</ToolLabel>
-              <div className="relative">
-                <Input
-                  type={showPw ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => { setPassword(e.target.value); setVerifyResult(null); }}
-                  placeholder={m('enterPassword')}
-                  className="h-ctl-lg pr-9 font-mono text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  aria-label={showPw ? m('hidePassword') : m('showPassword')}
-                  title={showPw ? m('hidePassword') : m('showPassword')}
-                  aria-pressed={showPw}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded text-fg-mute hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
-                >
-                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              <RevealInput
+                revealed={showPw}
+                onRevealedChange={setShowPw}
+                showLabel={m('showPassword')}
+                hideLabel={m('hidePassword')}
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setVerifyResult(null); }}
+                placeholder={m('enterPassword')}
+                className="h-ctl-lg font-mono text-sm"
+              />
             </ToolSection>
 
             <ToolSection>
@@ -253,7 +236,7 @@ export function PasswordHash() {
 
             {verifyResult !== null && (
               <div className={cn(
-                'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium',
+                'flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium motion-safe:animate-pop-in',
                 verifyResult
                   ? 'border-ok-edge bg-ok-tint text-ok'
                   : 'border-bad/30 bg-bad/8 text-bad',

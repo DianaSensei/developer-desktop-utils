@@ -3,9 +3,11 @@ import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Play, Trophy, ArrowDown, ArrowUp, Eraser, Check, Repeat, Timer } from 'lucide-react';
+import { Play, Trophy, ArrowDown, Eraser, Check, Repeat, Timer } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
 import { randomBelow } from '@/lib/secureRandom';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
@@ -394,7 +396,7 @@ export function LuckyWheel() {
                 className="flex items-center gap-1 transition-colors hover:text-fg"
                 title={m('sortByTime')}
               >
-                {m('time')} {sortDir === 'desc' ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />}
+                {m('time')} <ArrowDown className={cn('h-3 w-3 motion-safe:transition-transform motion-safe:duration-base motion-safe:ease-out-soft', sortDir === 'asc' && 'rotate-180')} />
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -461,7 +463,8 @@ export function LuckyWheel() {
             {spinning && !autoLeft ? m('spinning') : m('spin')}
           </Button>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-line bg-card p-1">
+          {/* How many, then draw them: the count belongs to the button. */}
+          <ButtonGroup>
             <Input
               type="number"
               min={1}
@@ -472,7 +475,7 @@ export function LuckyWheel() {
                 if (!Number.isNaN(v)) setAutoCount(Math.min(Math.max(1, v), Math.max(1, maxAuto)));
               }}
               disabled={spinning}
-              className="h-ctl w-14 text-center text-sm"
+              className="h-ctl-lg w-14 text-center text-sm"
               title={m('winnersToDraw')}
               aria-label={m('winnersToDraw')}
             />
@@ -480,12 +483,12 @@ export function LuckyWheel() {
               onClick={autoSpin}
               disabled={spinning || choices.length < 2 || autoCount < 1}
               variant="outline"
-              className="h-ctl gap-1.5"
+              className="h-ctl-lg gap-1.5"
             >
               {spinning && autoLeft ? <Spinner /> : <Repeat className="h-4 w-4" />}
               {spinning && autoLeft ? m('autoLeft', { n: autoLeft }) : m('autoSpin')}
             </Button>
-          </div>
+          </ButtonGroup>
         </div>
         {choices.length < 2 ? (
           <p className="text-xs text-fg-mute">{m('needTwo')}</p>

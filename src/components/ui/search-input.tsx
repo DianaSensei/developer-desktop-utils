@@ -13,12 +13,14 @@ export interface SearchInputProps extends Omit<InputProps, 'onChange' | 'value' 
   /** Shows a × button to clear the value when non-empty. Default true. */
   clearable?: boolean;
   containerClassName?: string;
+  /** Controls inside the field's right end (match count, next/previous). Leave room with a `pr-*` class. */
+  trailing?: React.ReactNode;
   /** Leading icon; a magnifier by default. Change it for non-search fields (e.g. a domain). */
   icon?: LucideIcon;
 }
 
 export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
-  ({ value, onChange, clearable = true, placeholder, className, containerClassName, icon: Icon = Search, ...props }, ref) => {
+  ({ value, onChange, clearable = true, placeholder, className, containerClassName, trailing, icon: Icon = Search, ...props }, ref) => {
     const ui = useMessages(UI);
     placeholder ??= ui('search');
     return (
@@ -33,20 +35,23 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         // Callers rarely add a visible label, so fall back to the placeholder
         // as the accessible name; an explicit `aria-label` wins.
         aria-label={props['aria-label'] ?? (typeof placeholder === 'string' ? placeholder : undefined)}
-        className={cn('pl-8', clearable && value && 'pr-7', className)}
+        className={cn('pl-8', clearable && value && !trailing && 'pr-7', className)}
         {...props}
       />
-      {clearable && value && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          aria-label={ui('clearSearch')}
-          title={ui('clear')}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-fg-mute transition-colors hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      )}
+      <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+        {trailing}
+        {clearable && value && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            aria-label={ui('clearSearch')}
+            title={ui('clear')}
+            className="rounded p-0.5 text-fg-mute transition-colors hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
     </div>
     );
   },

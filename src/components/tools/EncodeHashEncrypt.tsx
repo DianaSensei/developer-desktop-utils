@@ -6,8 +6,11 @@ import { StatusChip } from '@/components/ui/status-chip';
 import { ExplainBand } from '@/components/ui/explain-band';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
+import { RevealInput } from '@/components/ui/reveal-input';
+import { IconTurn } from '@/components/ui/icon-motion';
+import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Eye, EyeOff, Lock, ArrowLeftRight, Check, X, KeyRound, KeySquare, Code, AlertTriangle, ShieldCheck, Workflow, FileCheck, ImageIcon, Fingerprint } from 'lucide-react';
+import { Lock, LockOpen, ArrowLeftRight, ArrowRightFromLine, ArrowLeftToLine, Check, X, KeyRound, KeySquare, Code, AlertTriangle, ShieldCheck, Workflow, FileCheck, ImageIcon, Fingerprint } from 'lucide-react';
 import { PipelineTab } from './PipelineTab';
 import { JwtDebugger } from './jwt/JwtDebugger';
 import { KeyGenerator } from './keygen/KeyGenerator';
@@ -18,7 +21,7 @@ import { ToolForm, ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool
 import { Segmented } from '@/components/ui/segmented';
 import { Callout } from '@/components/ui/callout';
 import {
-  ToolPane, PaneHeader, PaneTextarea, PaneActions, PaneButton, PaneClearButton, PaneCopyButton, ToolToolbar,
+  ToolPane, PaneHeader, PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneInputButton, ToolToolbar,
 } from '@/components/ui/tool-layout';
 import { EnvelopeFormatError, decryptAesGcm, encryptAesGcm, isAesGcmEnvelope } from '@/lib/aesGcm';
 import { cn } from '@/lib/utils';
@@ -222,6 +225,15 @@ export function EncodeHashEncrypt() {
     return verifyValue.trim().toLowerCase() === hashes[verifyAlgo].toLowerCase();
   }, [verifyAlgo, verifyValue, hashes]);
 
+  // Runs the result back the other way: it becomes the input and the
+  // direction flips, to check a round trip without copying by hand.
+  const [reuses, setReuses] = useState(0);
+  const reuseResult = () => {
+    setReuses((n) => n + 1);
+    setInput(encodeOutput);
+    setEncodeMode(encodeMode === 'encode' ? 'decode' : 'encode');
+  };
+
   const toggleVerify = (id: AlgoId) => {
     if (verifyAlgo === id) { setVerifyAlgo(null); setVerifyValue(''); }
     else { setVerifyAlgo(id); setVerifyValue(''); }
@@ -237,6 +249,7 @@ export function EncodeHashEncrypt() {
       <ToolToolbar className="px-4 py-1.5 flex flex-col gap-1.5">
       <div className="flex min-w-0 items-center gap-3">
         <Segmented
+          collapse
           value={tab}
           onValueChange={setTab}
           options={[
@@ -267,11 +280,22 @@ export function EncodeHashEncrypt() {
               size="sm"
               tone="quiet"
               options={[
-                { value: 'encode', label: m('encode') },
-                { value: 'decode', label: m('decode') },
+                { value: 'encode', label: m('encode'), icon: ArrowRightFromLine },
+                { value: 'decode', label: m('decode'), icon: ArrowLeftToLine },
               ]}
               aria-label={m('encodeModeLabel')}
             />
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={reuseResult}
+              disabled={!encodeOutput || !!encodeError}
+              title={m('reuseResult')}
+              aria-label={m('reuseResult')}
+              className="text-fg-mute"
+            >
+              <IconTurn icon={ArrowLeftRight} turns={reuses} by={180} />
+            </Button>
             <span className="text-xs text-fg-mute truncate hidden @lg:block">{m(`codec.${codec.id}` as 'codec.base64')}</span>
           </div>
         )}
@@ -279,7 +303,7 @@ export function EncodeHashEncrypt() {
 
       {/* ── Encode tab ───────────────────────────────────────────────────────── */}
       {tab === 'encode' && (
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden motion-safe:animate-view-in">
           <SplitPane
             direction="horizontal"
             percent={splitPercent}
@@ -290,7 +314,7 @@ export function EncodeHashEncrypt() {
                 <PaneHeader
                   label={c('input')}
                   hint={quickPasteHint}
-                  action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+                  action={<PaneInputButton value={input} onChange={setInput} />}
                 />
                 <PaneTextarea
                   value={input}
@@ -369,7 +393,7 @@ export function EncodeHashEncrypt() {
                       </p>
                     <PaneActions>
                       <PaneButton disabled={!value} onClick={() => toggleVerify(id)} title={m('verifyHash')} aria-pressed={isVerifying} className={cn(isVerifying && 'bg-acc-tint text-acc-ink')}>
-                        <Check className="h-3.5 w-3.5" />
+                        <ShieldCheck className="h-3.5 w-3.5" />
                         {m('verifyShort')}
                       </PaneButton>
                       <PaneCopyButton value={value} disabled={!value} />
@@ -389,7 +413,7 @@ export function EncodeHashEncrypt() {
                         />
                         {verifyValue.trim() && verifyMatch !== null && (
                           <div className={cn(
-                            'flex items-center gap-1 text-xs font-medium shrink-0',
+                            'flex items-center gap-1 text-xs font-medium shrink-0 motion-safe:animate-pop-in',
                             verifyMatch ? 'text-ok' : 'text-bad'
                           )}>
                             {verifyMatch
@@ -413,25 +437,16 @@ export function EncodeHashEncrypt() {
               <ToolLabel>{m('hmacTitle')}</ToolLabel>
             </div>
             <ToolHint>{m('hmacHint')}</ToolHint>
-            <div className="relative">
-              <Input
-                type={showHmacKey ? 'text' : 'password'}
-                value={hmacKey}
-                onChange={(e) => setHmacKey(e.target.value)}
-                placeholder={m('hmacPlaceholder')}
-                className="h-ctl text-sm pr-9 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowHmacKey((v) => !v)}
-                aria-label={showHmacKey ? m('hideHmacKey') : m('showHmacKey')}
-                title={showHmacKey ? m('hideHmacKey') : m('showHmacKey')}
-                aria-pressed={showHmacKey}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded text-fg-mute hover:text-fg transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
-              >
-                {showHmacKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
+            <RevealInput
+              revealed={showHmacKey}
+              onRevealedChange={setShowHmacKey}
+              showLabel={m('showHmacKey')}
+              hideLabel={m('hideHmacKey')}
+              value={hmacKey}
+              onChange={(e) => setHmacKey(e.target.value)}
+              placeholder={m('hmacPlaceholder')}
+              className="h-ctl text-sm font-mono"
+            />
             {hmacKey ? (
               <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-card">
                 {HMAC_ALGORITHMS.map(({ id, label, bits, chars }) => {
@@ -461,14 +476,14 @@ export function EncodeHashEncrypt() {
 
       {/* ── Image ↔ Base64 tab ───────────────────────────────────────────────── */}
       {tab === 'image' && (
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 motion-safe:animate-view-in">
           <ImageBase64Tool />
         </div>
       )}
 
       {/* ── JWT tab (the former JWT Debugger tool) ───────────────────────────── */}
       {tab === 'jwt' && (
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 motion-safe:animate-view-in">
           <JwtDebugger />
         </div>
       )}
@@ -478,14 +493,14 @@ export function EncodeHashEncrypt() {
 
       {/* ── Checksum (file hash) tab ─────────────────────────────────────────── */}
       {tab === 'checksum' && (
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 motion-safe:animate-view-in">
           <ChecksumTool />
         </div>
       )}
 
       {/* ── Password (bcrypt / Argon2) tab ───────────────────────────────────── */}
       {tab === 'password' && (
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 motion-safe:animate-view-in">
           <PasswordHash />
         </div>
       )}
@@ -520,8 +535,8 @@ export function EncodeHashEncrypt() {
               size="sm"
               tone="quiet"
               options={[
-                { value: 'encrypt', label: m('encrypt') },
-                { value: 'decrypt', label: m('decrypt') },
+                { value: 'encrypt', label: m('encrypt'), icon: Lock },
+                { value: 'decrypt', label: m('decrypt'), icon: LockOpen },
               ]}
               aria-label={m('cryptoModeLabel')}
             />
@@ -557,25 +572,16 @@ export function EncodeHashEncrypt() {
           <ToolSection>
             <ToolLabel>{m('encryptionKey')}</ToolLabel>
             <ToolHint>{m('strongPassphrase')}</ToolHint>
-            <div className="relative">
-              <Input
-                type={showKey ? 'text' : 'password'}
-                value={encryptKey}
-                onChange={(e) => setEncryptKey(e.target.value)}
-                placeholder={m('passphrasePlaceholder')}
-                className="h-ctl text-sm pr-9 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((v) => !v)}
-                aria-label={showKey ? m('hidePassphrase') : m('showPassphrase')}
-                title={showKey ? m('hidePassphrase') : m('showPassphrase')}
-                aria-pressed={showKey}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded text-fg-mute hover:text-fg transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
-              >
-                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
+            <RevealInput
+              revealed={showKey}
+              onRevealedChange={setShowKey}
+              showLabel={m('showPassphrase')}
+              hideLabel={m('hidePassphrase')}
+              value={encryptKey}
+              onChange={(e) => setEncryptKey(e.target.value)}
+              placeholder={m('passphrasePlaceholder')}
+              className="h-ctl text-sm font-mono"
+            />
           </ToolSection>
 
           <ToolSection>

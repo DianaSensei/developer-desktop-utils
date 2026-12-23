@@ -20,6 +20,8 @@ export default defineMessages({
   transparent: { vi: 'Trong suốt', en: 'Transparent' },
   transparentBg: { vi: 'Nền trong suốt', en: 'Transparent BG' },
   copied: { vi: 'Đã sao chép!', en: 'Copied!' },
+  swapColors: { vi: 'Đổi màu mã và màu nền cho nhau', en: 'Swap code and background colors' },
+  exportLabel: { vi: 'Lấy ảnh mã QR', en: 'Get the QR image' },
   copyImage: { vi: 'Sao chép ảnh', en: 'Copy Image' },
   downloadPng: { vi: 'Tải PNG', en: 'Download PNG' },
   noQrFound: { vi: 'Không tìm thấy mã QR trong ảnh này.', en: 'No QR code found in this image.' },

@@ -192,6 +192,7 @@ export default defineMessages({
   todayVsTarget: { vi: 'Hôm nay so với mục tiêu {{h}}h mỗi ngày', en: 'Today vs your {{h}}h daily target' },
   search: { vi: 'Tìm…', en: 'Search…' },
   clear: { vi: 'Xoá', en: 'Clear' },
+  listTools: { vi: 'Tìm, lọc và xuất danh sách', en: 'Search, filter and export the list' },
   searchTasks: { vi: 'Tìm task', en: 'Search tasks' },
   exportVisible: { vi: 'Xuất các bản ghi đang hiện', en: 'Export visible entries' },
   nothingToExport: { vi: 'Không có gì để xuất', en: 'Nothing to export' },

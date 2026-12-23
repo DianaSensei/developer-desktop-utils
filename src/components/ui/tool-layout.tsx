@@ -1,10 +1,11 @@
 import * as React from 'react';
-import { Eraser } from 'lucide-react';
+import { ClipboardPaste, Eraser, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { CopyButton, type CopyButtonProps } from '@/components/ui/copy-button';
 import { Textarea, type TextareaProps } from '@/components/ui/textarea';
 import { useMessages } from '@/contexts/LocaleContext';
+import { readTextFromClipboard } from '@/lib/clipboard';
 import UI from '@/components/ui/ui.messages';
 
 /**
@@ -14,7 +15,7 @@ import UI from '@/components/ui/ui.messages';
  *   <ToolToolbar>            ← fixed glass header row for mode toggles / controls
  *   <ToolPanes>             ← vertical input/output split (each child = one pane)
  *     <ToolPane>
- *       <PaneHeader label="Input" hint={quickPasteHint} action={<PaneClearButton … />} />
+ *       <PaneHeader label="Input" hint={quickPasteHint} action={<PaneInputButton … />} />
  *       <PaneTextarea … />
  *     </ToolPane>
  *     <ToolPane>
@@ -77,7 +78,9 @@ const PaneHeader = React.forwardRef<HTMLDivElement, PaneHeaderProps>(
         // Solid `--chrome` bar separated by a `--line` border. `min-h-ctl`: the
         // same height with or without actions, so headers of side-by-side
         // panes line up.
-        'shrink-0 min-h-ctl px-4 py-1 border-b border-line bg-chrome flex items-center justify-between gap-2',
+        // `@container/pane`: action labels fold away when this bar is narrow
+        // (see `PaneActionLabel`).
+        '@container/pane shrink-0 min-h-ctl px-4 py-1 border-b border-line bg-chrome flex items-center justify-between gap-2',
         className
       )}
       {...props}
@@ -109,12 +112,22 @@ const PaneTextarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
 );
 PaneTextarea.displayName = 'PaneTextarea';
 
+/**
+ * Label of a pane action. In a narrow `PaneHeader` it is hidden and the icon
+ * stands alone (the button's `title` shows as a hint), so the bar keeps one
+ * line. Outside a `PaneHeader` it always shows.
+ */
+function PaneActionLabel({ children }: { children: React.ReactNode }) {
+  return <span className="@max-xs/pane:hidden">{children}</span>;
+}
+
 /** Copy action of a `PaneHeader`: icon plus label, the same in every tool. */
 function PaneCopyButton({ className, label, ...props }: CopyButtonProps) {
   const ui = useMessages(UI);
   return (
     <CopyButton
       label={label ?? ui('copy')}
+      labelClassName="@max-xs/pane:hidden"
       variant="ghost"
       size="sm"
       className={cn('h-6 px-2 text-xs text-fg-mute', className)}
@@ -124,27 +137,108 @@ function PaneCopyButton({ className, label, ...props }: CopyButtonProps) {
   );
 }
 
+export interface PaneButtonProps extends ButtonProps {
+  /**
+   * Icon plus label, the label folding away in a narrow header. Prefer this
+   * to passing both as children, which never folds.
+   */
+  icon?: React.ReactNode;
+  label?: string;
+}
+
 /** Text action in a `PaneHeader` (Clear, Add…), sized like `PaneCopyButton`. */
-function PaneButton({ className, ...props }: ButtonProps) {
+function PaneButton({ className, icon, label, title, children, ...props }: PaneButtonProps) {
   return (
     <Button
+      title={title ?? label}
+      aria-label={label}
       type="button"
       variant="ghost"
       size="sm"
       className={cn('h-6 gap-1.5 px-2 text-xs text-fg-mute', className)}
       {...props}
-    />
+    >
+      {icon}
+      {label && <PaneActionLabel>{label}</PaneActionLabel>}
+      {children}
+    </Button>
   );
 }
 
-/** Empties the pane's input. Undo (⌘Z / Ctrl+Z) brings the text back. */
+/** Empties the pane's input. For a text input prefer `PaneInputButton`. */
 function PaneClearButton(props: Omit<ButtonProps, 'children'>) {
   const ui = useMessages(UI);
+  return <PaneButton icon={<Eraser className="h-3.5 w-3.5" />} label={ui('clear')} {...props} />;
+}
+
+/** How long "Undo" is offered after a clear. */
+const UNDO_MS = 8000;
+
+export interface PaneInputButtonProps {
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/**
+ * The one action an input pane needs right now, in one place: Paste while it
+ * is empty, Clear once it has text, Undo for a moment after a clear. Keyboard
+ * undo (⌘Z / Ctrl+Z) and paste keep working as before.
+ */
+function PaneInputButton({ value, onChange }: PaneInputButtonProps) {
+  const ui = useMessages(UI);
+  const [cleared, setCleared] = React.useState('');
+  const [nothingToPaste, setNothingToPaste] = React.useState(false);
+
+  // The offer ends when new text arrives or the time is up.
+  React.useEffect(() => { if (value) { setCleared(''); setNothingToPaste(false); } }, [value]);
+  React.useEffect(() => {
+    if (!cleared) return;
+    const t = setTimeout(() => setCleared(''), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [cleared]);
+  React.useEffect(() => {
+    if (!nothingToPaste) return;
+    const t = setTimeout(() => setNothingToPaste(false), 1600);
+    return () => clearTimeout(t);
+  }, [nothingToPaste]);
+
+  const paste = async () => {
+    const text = await readTextFromClipboard();
+    if (text) onChange(text);
+    else setNothingToPaste(true);
+  };
+
+  const state = value ? 'clear' : cleared ? 'undo' : 'paste';
+  const icon = 'h-3.5 w-3.5 motion-safe:animate-pop-in';
+  // `key` on the icon: each state pops in, so the change of meaning is seen.
+  // The button itself stays, and keeps keyboard focus.
+  if (state === 'clear') {
+    return (
+      <PaneButton
+        icon={<Eraser key="clear" className={icon} />}
+        label={ui('clear')}
+        onClick={() => { setCleared(value); onChange(''); }}
+      />
+    );
+  }
+  if (state === 'undo') {
+    return (
+      <PaneButton
+        icon={<Undo2 key="undo" className={icon} />}
+        label={ui('undo')}
+        title={ui('undoClear')}
+        onClick={() => onChange(cleared)}
+        className="text-acc-ink"
+      />
+    );
+  }
   return (
-    <PaneButton {...props}>
-      <Eraser className="h-3.5 w-3.5" />
-      {ui('clear')}
-    </PaneButton>
+    <PaneButton
+      icon={<ClipboardPaste key="paste" className={icon} />}
+      label={nothingToPaste ? ui('clipboardEmpty') : ui('paste')}
+      title={nothingToPaste ? undefined : ui('pasteTitle')}
+      onClick={() => { void paste(); }}
+    />
   );
 }
 
@@ -155,5 +249,5 @@ function PaneActions({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
 
 export {
   ToolToolbar, ToolPanes, ToolPane, PaneHeader,
-  PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneClearButton,
+  PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneClearButton, PaneInputButton,
 };

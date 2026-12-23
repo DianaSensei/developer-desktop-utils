@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
-import { PaneHeader, PaneTextarea, PaneClearButton } from '@/components/ui/tool-layout';
+import { PaneHeader, PaneTextarea, PaneInputButton } from '@/components/ui/tool-layout';
 import { Stat, StatGrid } from '@/components/ui/stat';
 import { Check, X } from 'lucide-react';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
@@ -57,7 +57,7 @@ export function TextCounter() {
         <PaneHeader
           label={m('textInput')}
           hint={quickPasteHint}
-          action={<PaneClearButton onClick={() => setText('')} disabled={!text} />}
+          action={<PaneInputButton value={text} onChange={setText} />}
         />
         <PaneTextarea
           value={text}

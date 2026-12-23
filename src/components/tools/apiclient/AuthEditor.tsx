@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { IconSwap } from '@/components/ui/icon-motion';
 import { cn } from '@/lib/utils';
 import { InlineCodeField } from '@/design-system';
 import { clearOAuthTokenCache } from './request';
@@ -64,7 +65,7 @@ function AuthField({ label, value, onValue, placeholder, vars, masked }: {
               title={revealed ? t('auth.hideValue') : t('auth.revealValue')}
               aria-label={revealed ? t('auth.hideValue') : t('auth.revealValue')}
             >
-              {revealed ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <IconSwap on={revealed} off={Eye} icon={EyeOff} className="h-3.5 w-3.5" />
             </button>
           )}
         </div>

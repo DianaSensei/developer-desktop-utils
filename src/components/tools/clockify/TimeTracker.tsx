@@ -3,6 +3,8 @@ import { usePluginSdkFor } from '@/platform';
 import { Play, Square, Trash2, Plus, ChevronRight, Coffee, Timer as TimerIcon, Search, Download, SlidersHorizontal, Check, Pencil, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { IconSwap } from '@/components/ui/icon-motion';
 import { Badge } from '@/components/ui/badge';
 import { Segmented } from '@/components/ui/segmented';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -123,6 +125,25 @@ function AddSubtaskInput({ onAdd }: { onAdd: (name: string) => void }) {
       />
       <Button size="sm" variant="outline" className="h-ctl" onClick={submit} disabled={!v.trim()}>{tr('add')}</Button>
     </div>
+  );
+}
+
+// Start/stop of one task or subtask: one button whose icon changes.
+function TimerToggle({ running, onStart, onStop, startLabel, stopLabel }: {
+  running: boolean; onStart: () => void; onStop: () => void; startLabel: string; stopLabel: string;
+}) {
+  const label = running ? stopLabel : startLabel;
+  return (
+    <Button
+      size="icon"
+      variant="ghost"
+      className={running ? 'text-[var(--live)] hover:bg-[hsl(var(--live-c)/0.10)] hover:text-[var(--live)]' : 'text-fg-mute hover:text-fg'}
+      onClick={running ? onStop : onStart}
+      title={label}
+      aria-label={label}
+    >
+      <IconSwap on={running} off={Play} icon={Square} onClassName="fill-current" />
+    </Button>
   );
 }
 
@@ -728,69 +749,76 @@ export function TimeTracker() {
             <span className="font-mono tabular-nums text-fg">{fmtTotal(periodTotal)}</span>
           </span>
 
-          {/* Search — expands inline on demand */}
-          {searchOpen || query ? (
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-mute" />
-              <Input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => { if (!query) setSearchOpen(false); }}
-                onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearchOpen(false); } }}
-                placeholder={tr('search')}
-                aria-label={tr('searchTasks')}
-                className="h-ctl w-44 pl-8 pr-7 text-xs"
-              />
-              {query && (
-                <button onClick={() => { setQuery(''); setSearchOpen(false); }} title={tr('clear')} aria-label={tr('clear')} className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-mute hover:text-fg">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          ) : (
-            <button onClick={() => setSearchOpen(true)} title={tr('searchTasks')} aria-label={tr('searchTasks')} className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg">
-              <Search className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          {/* Filters (icon + active-count badge) */}
-          <FilterControls
-            projectId={filterProject}
-            onProject={setFilterProject}
-            tagIds={filterTags}
-            onTags={setFilterTags}
-            activeCount={filterCount}
-            onClear={() => { setFilterProject('all'); setFilterTags([]); }}
-          />
-
-          {/* Export */}
-          <Popover
-            align="right"
-            className="w-40"
-            trigger={({ toggle }) => (
-              <button
-                onClick={() => hasExportable && toggle()}
-                disabled={!hasExportable}
-                className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg disabled:opacity-40"
-                title={hasExportable ? tr('exportVisible') : tr('nothingToExport')}
-                aria-label={tr('exportVisible')}
-              >
-                <Download className="h-3.5 w-3.5" />
+          {/* Search, filter and export all act on the list below: one group.
+              Two of them sit in a popover's wrapper, hence the inner rules. */}
+          <ButtonGroup
+            aria-label={tr('listTools')}
+            className="[&>div>button]:rounded-none [&>div:last-child>button]:rounded-r-sm [&>div:first-child>input]:rounded-r-none"
+          >
+            {/* Search — expands inline on demand */}
+            {searchOpen || query ? (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-mute" />
+                <Input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onBlur={() => { if (!query) setSearchOpen(false); }}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearchOpen(false); } }}
+                  placeholder={tr('search')}
+                  aria-label={tr('searchTasks')}
+                  className="h-ctl w-44 pl-8 pr-7 text-xs"
+                />
+                {query && (
+                  <button onClick={() => { setQuery(''); setSearchOpen(false); }} title={tr('clear')} aria-label={tr('clear')} className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-mute hover:text-fg">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button onClick={() => setSearchOpen(true)} title={tr('searchTasks')} aria-label={tr('searchTasks')} className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg">
+                <Search className="h-3.5 w-3.5" />
               </button>
             )}
-          >
-            {(close) => (
-              <div className="space-y-0.5">
-                <button onClick={() => doExport('csv', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
-                  <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportCsv')}
+
+            {/* Filters (icon + active-count badge) */}
+            <FilterControls
+              projectId={filterProject}
+              onProject={setFilterProject}
+              tagIds={filterTags}
+              onTags={setFilterTags}
+              activeCount={filterCount}
+              onClear={() => { setFilterProject('all'); setFilterTags([]); }}
+            />
+
+            {/* Export */}
+            <Popover
+              align="right"
+              className="w-40"
+              trigger={({ toggle }) => (
+                <button
+                  onClick={() => hasExportable && toggle()}
+                  disabled={!hasExportable}
+                  className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg disabled:opacity-40"
+                  title={hasExportable ? tr('exportVisible') : tr('nothingToExport')}
+                  aria-label={tr('exportVisible')}
+                >
+                  <Download className="h-3.5 w-3.5" />
                 </button>
-                <button onClick={() => doExport('json', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
-                  <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportJson')}
-                </button>
-              </div>
-            )}
-          </Popover>
+              )}
+            >
+              {(close) => (
+                <div className="space-y-0.5">
+                  <button onClick={() => doExport('csv', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
+                    <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportCsv')}
+                  </button>
+                  <button onClick={() => doExport('json', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
+                    <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportJson')}
+                  </button>
+                </div>
+              )}
+            </Popover>
+          </ButtonGroup>
         </div>
       </div>
 
@@ -866,22 +894,13 @@ export function TimeTracker() {
                     </button>
                   )}
                   <span className={cn('shrink-0 font-mono text-sm tabular-nums', isRunning && 'text-[var(--live)]')}>{fmtTotal(total)}</span>
-                  {isRunning ? (
-                    <Button size="icon" variant="ghost" className="h-ctl w-ctl text-[var(--live)] hover:bg-[hsl(var(--live-c)/0.10)]" onClick={stopRunning} title={tr('stop')} aria-label={tr('stop')}>
-                      <Square className="h-4 w-4 fill-current" />
-                    </Button>
-                  ) : (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-ctl w-ctl text-fg-mute hover:text-fg"
-                      title={g.hasSub ? tr('resumeLatestSubtask') : tr('startThisTask')}
-                      aria-label={g.hasSub ? tr('resumeLatestSubtask') : tr('startThisTask')}
-                      onClick={startTask}
-                    >
-                      <Play className="h-4 w-4" />
-                    </Button>
-                  )}
+                  <TimerToggle
+                    running={isRunning}
+                    onStart={startTask}
+                    onStop={stopRunning}
+                    startLabel={g.hasSub ? tr('resumeLatestSubtask') : tr('startThisTask')}
+                    stopLabel={tr('stop')}
+                  />
                 </div>
 
                 {/* Expanded: subtasks (if any) or plain history, plus an add-subtask input */}
@@ -903,15 +922,13 @@ export function TimeTracker() {
                                   {sg.running && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--live)]" />}
                                 </button>
                                 <span className={cn('shrink-0 font-mono text-xs tabular-nums', sg.running && 'text-[var(--live)]')}>{fmtTotal(subTotal)}</span>
-                                {sg.running ? (
-                                  <Button size="icon" variant="ghost" className="h-ctl w-ctl text-[var(--live)] hover:bg-[hsl(var(--live-c)/0.10)]" onClick={stopRunning} title={tr('stop')} aria-label={tr('stop')}>
-                                    <Square className="h-3.5 w-3.5 fill-current" />
-                                  </Button>
-                                ) : (
-                                  <Button size="icon" variant="ghost" className="h-ctl w-ctl text-fg-mute hover:text-fg" title={tr('startThisSubtask')} aria-label={tr('startThisSubtask')} onClick={() => resumeTask(g.name, g.projectId, g.tagIds, sg.name)}>
-                                    <Play className="h-3.5 w-3.5" />
-                                  </Button>
-                                )}
+                                <TimerToggle
+                                  running={sg.running}
+                                  onStart={() => resumeTask(g.name, g.projectId, g.tagIds, sg.name)}
+                                  onStop={stopRunning}
+                                  startLabel={tr('startThisSubtask')}
+                                  stopLabel={tr('stop')}
+                                />
                                 <ConfirmButton onConfirm={() => deleteSubtask(g.name, sg.name)} title={tr('deleteSubtask')} className="flex h-ctl w-ctl items-center justify-center rounded text-fg-mute hover:bg-bg-2">
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </ConfirmButton>

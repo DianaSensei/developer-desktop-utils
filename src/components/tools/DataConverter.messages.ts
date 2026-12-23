@@ -1,6 +1,7 @@
 import { defineMessages } from '@/lib/i18n';
 
 export default defineMessages({
+  direction: { vi: 'Định dạng nguồn và đích', en: 'Source and target formats' },
   swapDirections: { vi: 'Đảo chiều chuyển đổi', en: 'Swap directions' },
   prettyXml: { vi: 'XML có thụt lề', en: 'Pretty XML' },
   source: { vi: 'Nguồn · {{format}}', en: 'Source · {{format}}' },

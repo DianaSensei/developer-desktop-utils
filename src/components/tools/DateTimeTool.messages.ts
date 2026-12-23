@@ -105,6 +105,7 @@ export default defineMessages({
     en: 'Could not parse — try a unix timestamp, ISO 8601, or "June 14 2026 14:30"',
   },
   inputTz: { vi: 'Múi giờ vào', en: 'Input TZ' },
+  swapTz: { vi: 'Đổi chỗ hai múi giờ', en: 'Swap the two time zones' },
   outputTz: { vi: 'Múi giờ ra', en: 'Output TZ' },
   formats: { vi: 'Định dạng', en: 'Formats' },
   in: { vi: 'Vào', en: 'In' },

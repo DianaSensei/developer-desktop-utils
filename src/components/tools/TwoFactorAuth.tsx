@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { IconButton } from '@/components/ui/icon-button';
+import { IconSwap, IconTurn } from '@/components/ui/icon-motion';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   ShieldCheck, Check, Plus, Trash2, Eye, EyeOff,
-  RefreshCw, ChevronDown, ChevronUp, ArrowRight,
+  RefreshCw, Info, ArrowRight,
   Upload, Download, QrCode, FileText, ClipboardPaste,
 } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -135,7 +138,7 @@ function CodeDisplay({ code, digits }: { code: string; digits: number }) {
   const isEmpty = !code || code === '------' || code === '--------';
 
   return (
-    <div className="flex items-center gap-2 select-all">
+    <div key={code} className="flex items-center gap-2 select-all motion-safe:animate-view-in">
       <span className={cn(
         'font-mono font-bold tabular-nums tracking-[0.2em] transition-opacity duration-300',
         'text-[1.75rem] leading-none',
@@ -262,20 +265,6 @@ function OTPCard({ account, onDelete, onCounterIncrement }: OTPCardProps) {
         )}
       </div>
 
-      {/* ── Progress bar (TOTP only) ── */}
-      {isTotp && !error && (() => {
-        const pct = (remaining / account.period) * 100;
-        const barColor = remaining <= 5 ? 'bg-bad' : remaining <= 10 ? 'bg-warn' : 'bg-ok';
-        return (
-          <div className="h-[3px] w-full bg-bg-2 shrink-0">
-            <div
-              className={cn('h-full transition-all duration-1000', barColor)}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        );
-      })()}
-
       {/* ── HOTP next-code row ── */}
       {!isTotp && !error && (
         <div className="px-4 py-2 border-t bg-bg-2/30 shrink-0">
@@ -284,7 +273,7 @@ function OTPCard({ account, onDelete, onCounterIncrement }: OTPCardProps) {
             className="h-ctl w-full text-xs gap-1.5 text-acc-ink hover:bg-acc-tint"
             onClick={() => onCounterIncrement(account.id)}
           >
-            <RefreshCw className="h-3 w-3" />
+            <IconTurn icon={RefreshCw} turns={account.counter % 1000} className="h-3.5 w-3.5" />
             {m('nextCode')}
             <ArrowRight className="h-3 w-3 ml-auto" />
           </Button>
@@ -310,7 +299,7 @@ function OTPCard({ account, onDelete, onCounterIncrement }: OTPCardProps) {
           aria-label={showSecret ? m('hideSecret') : m('revealSecret')}
           aria-pressed={showSecret}
         >
-          {showSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          <IconSwap on={showSecret} off={Eye} icon={EyeOff} className="h-3.5 w-3.5" />
         </Button>
         <Button
           variant="ghost" size="icon"
@@ -325,7 +314,7 @@ function OTPCard({ account, onDelete, onCounterIncrement }: OTPCardProps) {
 
       {/* ── Secret reveal ── */}
       {showSecret && (
-        <div className="px-4 pb-3 pt-1 border-t bg-bg-2/10">
+        <div className="px-4 pb-3 pt-1 border-t bg-bg-2/10 motion-safe:animate-view-in">
           <p className="text-[11px] font-mono text-fg-mute break-all bg-bg-2/60 rounded-md px-2.5 py-2 border leading-relaxed">
             {account.secret || m('emptySecret')}
           </p>
@@ -936,35 +925,39 @@ export function TwoFactorAuth() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <Button
-            variant="ghost" size="sm"
-            className="h-ctl text-xs gap-1 text-fg-mute"
+          <IconButton
             onClick={() => setShowInfo((s) => !s)}
+            active={showInfo}
+            aria-expanded={showInfo}
+            title={m('info')}
+            aria-label={m('info')}
           >
-            {showInfo ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-            {m('info')}
-          </Button>
-          {accounts.length > 0 && (
+            <Info className="h-4 w-4" />
+          </IconButton>
+          {/* Accounts in and out, one group. */}
+          <ButtonGroup aria-label={m('transferLabel')}>
             <Button
-              variant="ghost" size="icon"
-              className="h-ctl w-ctl text-fg-mute"
-              onClick={() => {
-                exportAccounts(sdk, accounts).catch((e) => flashNotice(m('exportFailed', { error: (e as Error).message })));
-              }}
-              title={m('exportAll')}
-              aria-label={m('exportAll')}
+              variant="outline" size="sm"
+              className="text-xs gap-1.5"
+              onClick={() => setShowImport(true)}
             >
-              <Download className="h-3.5 w-3.5" />
+              <Upload className="h-3.5 w-3.5" />
+              {m('import')}
             </Button>
-          )}
-          <Button
-            variant="outline" size="sm"
-            className="h-ctl text-xs gap-1.5"
-            onClick={() => setShowImport(true)}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {m('import')}
-          </Button>
+            {accounts.length > 0 && (
+              <Button
+                variant="outline" size="icon"
+                className="text-fg-mute"
+                onClick={() => {
+                  exportAccounts(sdk, accounts).catch((e) => flashNotice(m('exportFailed', { error: (e as Error).message })));
+                }}
+                title={m('exportAll')}
+                aria-label={m('exportAll')}
+              >
+                <Download className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </ButtonGroup>
           <Button
             size="sm"
             className="h-ctl text-xs gap-1.5"
@@ -979,7 +972,7 @@ export function TwoFactorAuth() {
       <ToolForm>
         {/* ── Notice ── */}
         {notice && (
-          <div className="flex items-center gap-2 rounded-md bg-ok-tint text-ok px-3 py-2 text-xs ring-1 ring-ok-edge">
+          <div className="flex items-center gap-2 rounded-md bg-ok-tint text-ok px-3 py-2 text-xs ring-1 ring-ok-edge motion-safe:animate-pop-in">
             <Check className="h-3.5 w-3.5 shrink-0" />
             <span>{notice}</span>
           </div>

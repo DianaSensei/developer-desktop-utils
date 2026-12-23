@@ -14,16 +14,16 @@ import { lintGutter } from '@codemirror/lint';
 // completions, which doesn't fit the fixed-language component shapes.
 import { smartBracketSkip, useCodeTheme, syntaxErrorLinter } from '@/design-system';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
-import { Wand2 } from 'lucide-react';
+import { CaseUpper, Check, FoldHorizontal, Wand2, WrapText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { IconSwap, useFlash } from '@/components/ui/icon-motion';
+import { IndentSelect } from '@/components/ui/indent-select';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
-import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/SqlFormatter.messages';
-import { PaneActions, PaneClearButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneActions, PaneCopyButton, PaneHeader, PaneInputButton, ToolToolbar } from '@/components/ui/tool-layout';
 
 // ─── SQL formatter ───────────────────────────────────────────────────────────
 
@@ -350,7 +350,6 @@ type Mode = 'sql' | 'mongo';
 
 export function SqlFormatter() {
   const m = useMessages(MESSAGES);
-  const c = useMessages(COMMON);
   const sdk = usePluginSdkFor('sql-formatter');
   const [mode, setMode]               = usePluginState<Mode>(sdk, 'sql:mode', 'sql', { legacyKey: 'devtool:sql:mode' });
   const [sqlInput, setSqlInput]       = usePluginState(sdk, 'sql:input', '', { legacyKey: 'devtool:sql:input' });
@@ -445,6 +444,8 @@ export function SqlFormatter() {
   // (When it is focused, useQuickPaste defers to CodeMirror's native paste.)
   useQuickPaste(setEditorContent);
 
+  // The tick also answers a Format that had nothing left to change.
+  const [formattedNow, flashFormatted] = useFlash();
   const handleFormat = useCallback(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -460,12 +461,11 @@ export function SqlFormatter() {
           })
         : formatMongo(current, Number(indentSize));
     setEditorContent(formatted);
-  }, [indentSize, uppercaseKw, collapseSpaces, lineBreaks, setEditorContent]);
+    flashFormatted();
+  }, [indentSize, uppercaseKw, collapseSpaces, lineBreaks, setEditorContent, flashFormatted]);
 
   const quickPasteHint = useQuickPasteHint();
   const isEmpty = !(mode === 'sql' ? sqlInput : mongoInput).trim();
-
-  const handleClear = useCallback(() => setEditorContent(''), [setEditorContent]);
 
   const handleModeChange = useCallback((next: Mode) => {
     // Save current editor content before switching
@@ -495,32 +495,21 @@ export function SqlFormatter() {
             className="shrink-0"
           />
 
-          <div className="h-4 w-px bg-line shrink-0" />
-
-          {/* Indent size */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-fg-mute">{c('indent')}</span>
-            <Select value={indentSize} onValueChange={(v) => setIndentSize(v as '2' | '4')}>
-              <SelectTrigger className="h-ctl w-[88px] text-xs rounded-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="2">{c('spaces', { n: 2 })}</SelectItem>
-                <SelectItem value="4">{c('spaces', { n: 4 })}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <IndentSelect value={indentSize} onValueChange={setIndentSize} options={['2', '4']} />
 
           {/* SQL-only options */}
           {mode === 'sql' && (
             <>
-              <ToggleChip pressed={uppercaseKw} onPressedChange={setUppercaseKw}>
+              <ToggleChip pressed={uppercaseKw} onPressedChange={setUppercaseKw} className="gap-1.5">
+                <CaseUpper className="h-4 w-4" />
                 {m('uppercaseKeywords')}
               </ToggleChip>
-              <ToggleChip pressed={collapseSpaces} onPressedChange={setCollapseSpaces}>
+              <ToggleChip pressed={collapseSpaces} onPressedChange={setCollapseSpaces} className="gap-1.5">
+                <FoldHorizontal className="h-3.5 w-3.5" />
                 {m('collapseSpaces')}
               </ToggleChip>
-              <ToggleChip pressed={lineBreaks} onPressedChange={setLineBreaks}>
+              <ToggleChip pressed={lineBreaks} onPressedChange={setLineBreaks} className="gap-1.5">
+                <WrapText className="h-3.5 w-3.5" />
                 {m('lineBreaks')}
               </ToggleChip>
             </>
@@ -529,7 +518,7 @@ export function SqlFormatter() {
           {/* The main action sits in the toolbar next to its options, as in
               the other tools, not in a bar under the editor. */}
           <Button size="sm" onClick={handleFormat} disabled={isEmpty} className="ml-auto gap-1.5 text-xs">
-            <Wand2 className="h-3.5 w-3.5" />
+            <IconSwap on={formattedNow} off={Wand2} icon={Check} className="h-3.5 w-3.5" />
             {m('format')}
           </Button>
         </div>
@@ -540,7 +529,7 @@ export function SqlFormatter() {
         hint={quickPasteHint}
         action={(
           <PaneActions>
-            <PaneClearButton onClick={handleClear} disabled={isEmpty} />
+            <PaneInputButton key={mode} value={mode === 'sql' ? sqlInput : mongoInput} onChange={setEditorContent} />
             <PaneCopyButton value={() => viewRef.current?.state.doc.toString() ?? ''} disabled={isEmpty} />
           </PaneActions>
         )}

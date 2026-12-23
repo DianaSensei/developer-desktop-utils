@@ -42,6 +42,7 @@ export default defineMessages({
   'kind.insert': { vi: 'thêm', en: 'added' },
   'kind.delete': { vi: 'xoá', en: 'removed' },
   'kind.replace': { vi: 'sửa', en: 'changed' },
+  viewActions: { vi: 'Đảo hai bên và thu gọn', en: 'Swap sides and collapse' },
   identical: {
     vi: 'Không có khác biệt — hai giá trị JSON giống hệt nhau về cấu trúc.',
     en: 'No differences — the two JSON values are structurally identical.',

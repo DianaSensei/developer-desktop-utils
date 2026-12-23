@@ -2,14 +2,14 @@
 // realistic fake records as JSON, NDJSON, CSV, TSV, or SQL inserts — for seeding
 // databases or feeding the Mock Server / API Client. Deterministic per seed.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CodeViewer, IconButton } from '@/design-system';
+import { ButtonGroup, CodeViewer, IconButton, IconTurn } from '@/design-system';
 import { saveTextFile } from '@/lib/fileio';
 import { usePluginSdkFor, usePluginState } from '@/platform';
-import { Plus, X, Download, RefreshCw } from 'lucide-react';
+import { Plus, X, Download, Dices } from 'lucide-react';
 import { generateRows, serializeRows, ROW_FORMATS, DATE_FORMATS, FAKER_TYPE_GROUPS, type FieldDef, type FakerType, type RowFormat, type DateFormat } from '@/lib/faker';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/Generator.messages';
@@ -25,7 +25,7 @@ const DEFAULT_FIELDS: FieldDef[] = [
 
 const newId = () => `f${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 
-export function FakeDataGenerator() {
+export function FakeDataGenerator({ leading }: { leading?: ReactNode }) {
   const m = useMessages(MESSAGES);
   const c = useMessages(COMMON);
   const sdk = usePluginSdkFor('generator');
@@ -58,6 +58,7 @@ export function FakeDataGenerator() {
     setFields((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   const addField = () =>
     setFields((prev) => [...prev, { id: newId(), name: `field${prev.length + 1}`, type: 'word' }]);
+  const [rolls, setRolls] = useState(0);
   const removeField = (id: string) => setFields((prev) => prev.filter((f) => f.id !== id));
 
   const handleDownload = () => {
@@ -69,6 +70,7 @@ export function FakeDataGenerator() {
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <ToolToolbar className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {leading}
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-fg-mute">{m('rows')}</span>
           <Input
@@ -82,24 +84,25 @@ export function FakeDataGenerator() {
         </div>
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-fg-mute">{m('seed')}</span>
-          <Input
-            type="number"
-            value={seed}
-            onChange={(e) => setSeed(parseInt(e.target.value) || 0)}
-            className="h-ctl w-24 text-xs rounded-sm"
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setSeed(Math.floor(Math.random() * 1e9))}
-            title={m('newSeed')}
-            aria-label={m('newSeed')}
-            className="h-ctl w-ctl rounded-sm text-fg-mute hover:text-fg"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-          </Button>
+          <ButtonGroup>
+            <Input
+              type="number"
+              value={seed}
+              onChange={(e) => setSeed(parseInt(e.target.value) || 0)}
+              className="h-ctl w-24 text-xs rounded-sm"
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => { setRolls((n) => n + 1); setSeed(Math.floor(Math.random() * 1e9)); }}
+              title={m('newSeed')}
+              aria-label={m('newSeed')}
+              className="text-fg-mute hover:text-fg"
+            >
+              <IconTurn icon={Dices} turns={rolls} />
+            </Button>
+          </ButtonGroup>
         </div>
-        <div className="h-4 w-px bg-line" />
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-fg-mute">{m('format')}</span>
           <Select value={format} onValueChange={(v) => setFormat(v as RowFormat)}>
@@ -140,14 +143,12 @@ export function FakeDataGenerator() {
           <PaneHeader
             label={m('fields')}
             action={
-              <PaneButton onClick={addField}>
-                <Plus className="h-3.5 w-3.5" /> {m('add')}
-              </PaneButton>
+              <PaneButton icon={<Plus className="h-3.5 w-3.5" />} label={m('add')} onClick={addField} />
             }
           />
           <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2">
             {fields.map((f) => (
-              <div key={f.id} className="rounded-lg border border-line bg-bg-2/20 p-2 space-y-2">
+              <div key={f.id} className="rounded-lg border border-line bg-bg-2/20 p-2 space-y-2 motion-safe:animate-fade-in-up">
                 <div className="flex items-center gap-1.5">
                   <Input
                     value={f.name}
@@ -223,9 +224,7 @@ export function FakeDataGenerator() {
             label={m(safeCount === 1 ? 'rowCountOne' : 'rowCount', { n: safeCount.toLocaleString() })}
             action={
               <PaneActions>
-                <PaneButton onClick={handleDownload} disabled={!output}>
-                  <Download className="h-3.5 w-3.5" /> {c('download')}
-                </PaneButton>
+                <PaneButton icon={<Download className="h-3.5 w-3.5" />} label={c('download')} onClick={handleDownload} disabled={!output} />
                 <PaneCopyButton value={() => output} disabled={!output} />
               </PaneActions>
             }

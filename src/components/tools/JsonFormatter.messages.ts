@@ -18,6 +18,8 @@ export default defineMessages({
   item: { vi: '{{n}} phần tử', en: '{{n}} item' },
   fields: { vi: '{{n}} trường', en: '{{n}} fields' },
   field: { vi: '{{n}} trường', en: '{{n}} field' },
+  foldLabel: { vi: 'Mở hoặc thu gọn cây', en: 'Expand or collapse the tree' },
+  styleLabel: { vi: 'Cách viết kết quả', en: 'Output style' },
   modeLabel: { vi: 'Chế độ JSON', en: 'JSON mode' },
   beautify: { vi: 'Làm đẹp', en: 'Beautify' },
   jsonString: { vi: 'Chuỗi JSON', en: 'JSON String' },

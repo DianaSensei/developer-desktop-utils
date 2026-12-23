@@ -180,7 +180,7 @@ Two layout patterns exist. Pick the right one for the tool:
 draggable divider, stacked by itself in a narrow pane; use `ToolPanes` only for a fixed vertical stack):
 ```tsx
 import {
-  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneClearButton, PaneCopyButton,
+  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneInputButton, PaneCopyButton,
 } from '@/components/ui/tool-layout';
 import { SplitPane } from '@/components/ui/split-pane';
 
@@ -194,7 +194,7 @@ const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
     direction="horizontal" percent={splitPercent} onPercentChange={setSplitPercent} minPanePx={260}
     first={<ToolPane>
       <PaneHeader label="Input" hint={quickPasteHint}
-        action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />} />
+        action={<PaneInputButton value={input} onChange={setInput} />} />
       <PaneTextarea … />
     </ToolPane>}
     second={<ToolPane>
@@ -209,7 +209,9 @@ Rules shared by every tool: Clear and Copy sit in the header of the pane they ac
 groups several); copy buttons are always visible, not only on hover; the main action sits at the right
 of the `ToolToolbar`; the tool's main mode switch is a solid `Segmented`, any switch below it uses
 `tone="quiet"`; the result pane is there before there is a result (`EmptyState`), so typing does not move
-the layout.
+the layout. A text input's pane has one `PaneInputButton` (Paste when empty, Clear when not, Undo right after
+a clear). Which control for which job, and which motion means what: "Combining icons and buttons" and
+"Motion" in `docs/design/DESIGN-SYSTEM.md`.
 
 **Pattern B — `ToolSection` / `ToolLabel` / `ToolHint`** (for form-style tools):
 ```tsx
@@ -290,7 +292,7 @@ the one difference from pre-Platform code is that persisted state goes through t
 ```tsx
 import { useMemo } from 'react';
 import {
-  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneClearButton, PaneCopyButton,
+  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneInputButton, PaneCopyButton,
 } from '@/components/ui/tool-layout';
 import { SplitPane } from '@/components/ui/split-pane';
 import { quickPasteHint, useQuickPaste } from '@/hooks/useQuickPaste';
@@ -313,7 +315,7 @@ export function YourTool() {
         direction="horizontal" percent={splitPercent} onPercentChange={setSplitPercent} minPanePx={260}
         first={<ToolPane>
           <PaneHeader label="Input" hint={quickPasteHint}
-            action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />} />
+            action={<PaneInputButton value={input} onChange={setInput} />} />
           <PaneTextarea value={input} onChange={(e) => setInput(e.target.value)} aria-label="Input" />
         </ToolPane>}
         second={<ToolPane>
