@@ -73,7 +73,7 @@ export function MeetingNotes({ focusId, onFocused }: { focusId?: string | null; 
       <div className="flex min-h-0 flex-col border-r">
         <div className="shrink-0 space-y-2 border-b border-line p-2.5">
           <Button onClick={createNew} size="sm" className="w-full gap-1.5">
-            <Plus className="h-4 w-4" /> New note
+            <Plus className="h-4 w-4" /> {tr('newNote')}
           </Button>
           <SearchInput value={query} onChange={setQuery} placeholder={tr('searchNotes')} className="h-ctl text-xs" />
         </div>
@@ -120,6 +120,7 @@ export function MeetingNotes({ focusId, onFocused }: { focusId?: string | null; 
         <div className="flex min-h-0 flex-col">
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-bg-2/10 px-4 py-2">
             <Segmented
+              tone="quiet"
               value={mode}
               onValueChange={setMode}
               options={[
@@ -135,7 +136,7 @@ export function MeetingNotes({ focusId, onFocused }: { focusId?: string | null; 
                 label={tr('copyMarkdown')}
                 variant="outline"
                 size="sm"
-                className="h-auto rounded-lg px-2.5 py-1.5 text-xs text-fg-mute"
+                className="text-xs text-fg-mute"
                 iconClassName="h-3.5 w-3.5"
               />
               <ConfirmButton
@@ -171,7 +172,7 @@ export function MeetingNotes({ focusId, onFocused }: { focusId?: string | null; 
             {tr('selectNote')}
           </p>
           <Button onClick={createNew} size="sm" className="gap-1.5">
-            <Plus className="h-4 w-4" /> New note
+            <Plus className="h-4 w-4" /> {tr('newNote')}
           </Button>
         </div>
       )}

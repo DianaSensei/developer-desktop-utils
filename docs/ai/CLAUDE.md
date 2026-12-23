@@ -176,34 +176,48 @@ AppConfigProvider          ← tunable numbers (src/config/appConfig.ts)
 
 Two layout patterns exist. Pick the right one for the tool:
 
-**Pattern A — `ToolToolbar` + `ToolPanes`** (preferred for input/output tools):
+**Pattern A — `ToolToolbar` + `SplitPane`** (preferred for input/output tools: side by side with a
+draggable divider, stacked by itself in a narrow pane; use `ToolPanes` only for a fixed vertical stack):
 ```tsx
-import { ToolToolbar, ToolPanes, ToolPane, PaneHeader } from '@/components/ui/tool-layout';
-import { CopyButton } from '@/components/ui/copy-button';
+import {
+  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneClearButton, PaneCopyButton,
+} from '@/components/ui/tool-layout';
+import { SplitPane } from '@/components/ui/split-pane';
+
+const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
 
 <div className="flex flex-col h-full">
   <ToolToolbar>
     {/* mode toggles, format selectors, action buttons */}
   </ToolToolbar>
-  <ToolPanes rows={2}>          {/* rows={2} or rows={3} */}
-    <ToolPane>
-      <PaneHeader label="Input" hint={quickPasteHint} />
-      <Textarea className="flex-1 min-h-0 resize-none font-mono rounded-none border-0" … />
-    </ToolPane>
-    <ToolPane>
-      <PaneHeader label="Output" action={<CopyButton value={output} />} />
-      <Textarea readOnly className="flex-1 min-h-0 resize-none font-mono rounded-none border-0" … />
-    </ToolPane>
-  </ToolPanes>
+  <SplitPane
+    direction="horizontal" percent={splitPercent} onPercentChange={setSplitPercent} minPanePx={260}
+    first={<ToolPane>
+      <PaneHeader label="Input" hint={quickPasteHint}
+        action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />} />
+      <PaneTextarea … />
+    </ToolPane>}
+    second={<ToolPane>
+      <PaneHeader label="Output" action={<PaneCopyButton value={output} disabled={!output} />} />
+      <PaneTextarea readOnly … />
+    </ToolPane>}
+  />
 </div>
 ```
 
+Rules shared by every tool: Clear and Copy sit in the header of the pane they act on (`PaneActions`
+groups several); copy buttons are always visible, not only on hover; the main action sits at the right
+of the `ToolToolbar`; the tool's main mode switch is a solid `Segmented`, any switch below it uses
+`tone="quiet"`; the result pane is there before there is a result (`EmptyState`), so typing does not move
+the layout.
+
 **Pattern B — `ToolSection` / `ToolLabel` / `ToolHint`** (for form-style tools):
 ```tsx
-import { ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
+import { ToolForm, ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
 
-<div className="tool-full-height">
-  <div className="tool-scrollable tool-padding tool-spacer">
+<div className="flex h-full flex-col">
+  <ToolToolbar>{/* optional */}</ToolToolbar>
+  <ToolForm>                    {/* scrolls, pads, caps the line width */}
     <ToolSection>
       <ToolLabel>Label</ToolLabel>
       <ToolHint>Helper text</ToolHint>
@@ -213,7 +227,7 @@ import { ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
       <ToolLabel>Output</ToolLabel>
       <Textarea readOnly />
     </ToolSection>
-  </div>
+  </ToolForm>
 </div>
 ```
 
@@ -275,9 +289,10 @@ the one difference from pre-Platform code is that persisted state goes through t
 
 ```tsx
 import { useMemo } from 'react';
-import { ToolToolbar, ToolPanes, ToolPane, PaneHeader } from '@/components/ui/tool-layout';
-import { Textarea } from '@/components/ui/textarea';
-import { CopyButton } from '@/components/ui/copy-button';
+import {
+  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneClearButton, PaneCopyButton,
+} from '@/components/ui/tool-layout';
+import { SplitPane } from '@/components/ui/split-pane';
 import { quickPasteHint, useQuickPaste } from '@/hooks/useQuickPaste';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { useInputHistory } from '@/hooks/useInputHistory';
@@ -285,6 +300,7 @@ import { useInputHistory } from '@/hooks/useInputHistory';
 export function YourTool() {
   const sdk = usePluginSdkFor('your-tool');
   const [input, setInput] = usePluginState(sdk, 'input', '');
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
   const output = useMemo(() => input.toUpperCase(), [input]);
 
   useQuickPaste(setInput);
@@ -293,18 +309,18 @@ export function YourTool() {
   return (
     <div className="flex flex-col h-full">
       <ToolToolbar>{/* mode selectors, options */}</ToolToolbar>
-      <ToolPanes>
-        <ToolPane>
-          <PaneHeader label="Input" hint={quickPasteHint} />
-          <Textarea value={input} onChange={(e) => setInput(e.target.value)}
-            className="flex-1 min-h-0 resize-none font-mono rounded-none border-0" />
-        </ToolPane>
-        <ToolPane>
-          <PaneHeader label="Output" action={<CopyButton value={output} iconClassName="h-3.5 w-3.5" />} />
-          <Textarea value={output} readOnly
-            className="flex-1 min-h-0 resize-none font-mono rounded-none border-0" />
-        </ToolPane>
-      </ToolPanes>
+      <SplitPane
+        direction="horizontal" percent={splitPercent} onPercentChange={setSplitPercent} minPanePx={260}
+        first={<ToolPane>
+          <PaneHeader label="Input" hint={quickPasteHint}
+            action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />} />
+          <PaneTextarea value={input} onChange={(e) => setInput(e.target.value)} aria-label="Input" />
+        </ToolPane>}
+        second={<ToolPane>
+          <PaneHeader label="Output" action={<PaneCopyButton value={output} disabled={!output} />} />
+          <PaneTextarea value={output} readOnly aria-label="Output" />
+        </ToolPane>}
+      />
     </div>
   );
 }

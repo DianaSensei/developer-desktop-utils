@@ -381,7 +381,7 @@ export function ColorPicker() {
         <span className="min-w-0 flex-1 truncate">{value.d}</span>
         {copied === id
           ? <Check className="h-3 w-3 shrink-0 text-ok" />
-          : <Copy className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />}
+          : <Copy className="h-3 w-3 shrink-0 text-fg-mute/60 group-hover:text-fg-mute" />}
       </button>
     ) : (
       <span className="px-1.5 py-1 text-xs text-fg-mute">—</span>
@@ -406,9 +406,21 @@ export function ColorPicker() {
         {/* ── Left: image ── */}
         <div className="min-w-0 space-y-5">
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-semibold">{m('image')}</h2>
-              <Help text={m('imageHelp')} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold">{m('image')}</h2>
+                <Help text={m('imageHelp')} />
+              </div>
+              <div className="flex items-center gap-2">
+                {hasEyeDropper && (
+                  <Button onClick={pickFromScreen} variant="outline" size="sm" className="gap-1.5">
+                    <Pipette className="h-3.5 w-3.5" /> {m('pickFromScreen')}
+                  </Button>
+                )}
+                <Button onClick={onUpload} size="sm" className="gap-1.5">
+                  <ImageIcon className="h-3.5 w-3.5" /> {m('useImage')}
+                </Button>
+              </div>
             </div>
             <div className="relative w-full overflow-hidden rounded-lg border bg-bg-2/30">
               <canvas
@@ -416,7 +428,7 @@ export function ColorPicker() {
                 onPointerMove={onMove}
                 onPointerLeave={() => { setLoupe(null); setHoverColor(null); }}
                 onPointerDown={onPick}
-                className="block w-full max-h-[80vh] object-contain cursor-crosshair touch-none select-none"
+                className="block w-full max-h-[70vh] object-contain cursor-crosshair touch-none select-none"
               />
               {/* Magnifier loupe */}
               {loupe && (
@@ -435,7 +447,7 @@ export function ColorPicker() {
           </div>
         </div>
 
-        {/* ── Right: colors + palette + actions ── */}
+        {/* ── Right: colors + palette ── */}
         <div className="min-w-0 space-y-5">
           <div className="space-y-3">
             <div className="flex items-center gap-1.5">
@@ -510,19 +522,6 @@ export function ColorPicker() {
               {palette.length > 0 ? palette.map((hex, i) => swatch(hex, i))
                 : <div className="flex flex-1 items-center justify-center text-xs text-fg-mute">{m('noColors')}</div>}
             </div>
-          </div>
-
-          {/* Use your own image */}
-          <div className="space-y-2 rounded-lg border bg-bg-2/30 p-3">
-            <h3 className="text-sm font-semibold">{m('ownImage')}</h3>
-            <Button onClick={onUpload} className="w-full gap-2">
-              <ImageIcon className="h-4 w-4" /> {m('useImage')}
-            </Button>
-            {hasEyeDropper && (
-              <Button onClick={pickFromScreen} variant="outline" className="w-full gap-2">
-                <Pipette className="h-4 w-4" /> {m('pickFromScreen')}
-              </Button>
-            )}
           </div>
         </div>
 

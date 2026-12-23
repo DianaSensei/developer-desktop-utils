@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ToolToolbar } from '@/components/ui/tool-layout';
 import { cn } from '@/lib/utils';
 import { ClockifyProvider, PROJECT_COLORS, useClockify } from './store';
 import { ConfirmButton, Modal, NumberStepper, Toggle } from './ui';
@@ -77,7 +78,7 @@ function SuiteInner() {
   return (
     <div className="flex h-full flex-col">
       {/* Header: tabs + actions */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1.5">
+      <ToolToolbar className="flex items-center gap-1 px-3 py-2">
         <nav aria-label="Time Tracker" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto no-scrollbar">
           {TABS.map((t) => {
             const Icon = t.icon;
@@ -85,9 +86,10 @@ function SuiteInner() {
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
+                aria-current={tab === t.id ? 'page' : undefined}
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
-                  tab === t.id ? 'bg-fg/10 text-fg' : 'text-fg-mute hover:bg-bg-2 hover:text-fg'
+                  tab === t.id ? 'bg-acc-tint text-acc-ink' : 'text-fg-mute hover:bg-bg-2 hover:text-fg'
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -119,7 +121,7 @@ function SuiteInner() {
         <Button variant="ghost" size="icon" className="h-ctl w-ctl shrink-0" title={tr('settings')} aria-label={tr('settings')} onClick={() => setShowSettings(true)}>
           <SettingsIcon className="h-4 w-4" />
         </Button>
-      </div>
+      </ToolToolbar>
 
       {/* Active tab */}
       <div className="min-h-0 flex-1">{active.render({ target: focus, clear: clearFocus })}</div>
@@ -147,7 +149,7 @@ function ProjectManager({ onClose }: { onClose: () => void }) {
             className="h-ctl flex-1"
           />
           <Button size="sm" className="gap-1.5" onClick={() => { if (name.trim()) { addProject(name.trim()); setName(''); } }}>
-            <Plus className="h-4 w-4" /> Add
+            <Plus className="h-4 w-4" /> {tr('add')}
           </Button>
         </div>
 
@@ -161,7 +163,7 @@ function ProjectManager({ onClose }: { onClose: () => void }) {
                 onClick={() => updateProject(p.id, { archived: !p.archived })}
                 className="text-[11px] text-fg-mute hover:text-fg"
               >
-                {p.archived ? 'restore' : 'archive'}
+                {p.archived ? tr('restore') : tr('archive')}
               </button>
               <ConfirmButton onConfirm={() => deleteProject(p.id)} title={tr('deleteProject')}>
                 <Trash2 className="h-3.5 w-3.5" />
@@ -217,7 +219,7 @@ function SettingsPanel({ onClose }: { onClose: () => void }) {
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-fg-mute">{tr('workHours')}</h4>
             <span className="text-[11px] text-fg-mute">
-              Target <span className="font-mono font-medium text-fg">{dailyTarget}h</span>/day
+              {tr('dailyTargetLabel')} <span className="font-mono font-medium text-fg">{dailyTarget}h</span>
             </span>
           </div>
           <div className="flex items-center justify-between gap-3 text-xs">

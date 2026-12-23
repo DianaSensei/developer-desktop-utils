@@ -41,6 +41,17 @@ const ToolContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDi
 );
 ToolContent.displayName = 'ToolContent';
 
+// Body of a form-style tool: scrolls, pads, and keeps lines at a readable
+// width instead of stretching inputs across a wide window.
+const ToolForm = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, children, ...props }, ref) => (
+    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto" {...props}>
+      <div className={cn('mx-auto w-full max-w-6xl space-y-5 p-4', className)}>{children}</div>
+    </div>
+  )
+);
+ToolForm.displayName = 'ToolForm';
+
 // One labelled form control: label row (+ optional right-aligned actions),
 // the control itself, and an optional hint underneath. `ToolLabel`/`ToolHint`
 // give the type styles but leave the assembly to the caller, which is why the
@@ -84,4 +95,4 @@ const Field = React.forwardRef<HTMLDivElement, FieldProps>(
 );
 Field.displayName = 'Field';
 
-export { ToolSection, ToolLabel, ToolHint, ToolContent, Field, type FieldProps };
+export { ToolSection, ToolLabel, ToolHint, ToolContent, ToolForm, Field, type FieldProps };

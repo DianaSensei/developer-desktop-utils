@@ -804,3 +804,14 @@
   dòng — sửa ở component dùng chung bao được nhiều tool một lúc hơn là vá từng tool.
 - Bài học: audit "tràn" chỉ bắt được một nửa; layout bị bóp (cột 120px chữ xuống từng từ) phải
   nhìn ảnh. Ghép ảnh thành contact sheet (PIL) để duyệt 20+ tool một lượt.
+
+## [2026-12-22] UI — nút `h-6` vẫn cao 34px: tailwind-merge không biết token tự đặt
+- Triệu chứng: khoảng 35 nút "nhỏ" (`<Button size="sm" className="h-6 …">`) vẫn cao 34px, làm header
+  của pane cao thấp khác nhau giữa các tool.
+- Nguyên nhân: `cn()` dùng `twMerge` mặc định, chỉ biết thang mặc định của Tailwind. `h-ctl`/`h-ctl-lg`
+  là token tự đặt nên không bị coi là cùng nhóm với `h-6`; cả hai class cùng ở lại và class đứng sau
+  trong file CSS (`.h-ctl`) thắng. `text-dense` cũng bị hiểu nhầm là màu chữ.
+- Cách fix: `extendTailwindMerge` khai báo `ctl`, `ctl-lg` (spacing) và `dense` (text) trong
+  `src/lib/utils.ts`; test ở `src/lib/cn.test.ts`.
+- Bài học chung: thêm token vào `tailwind.config` thì thêm luôn vào `cn()`. Khi `className` truyền vào
+  "không ăn", xem class cuối cùng trên phần tử trước khi thêm `!important` hay một class mạnh hơn.

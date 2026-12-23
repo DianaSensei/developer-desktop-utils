@@ -61,7 +61,7 @@ export function Timesheet() {
         </Button>
         <span className="ml-2 text-sm font-medium">{weekRangeLabel(anchor, settings.weekStartsMon)}</span>
         <span className="ml-auto text-xs text-fg-mute">
-          Week total <span className="font-mono tabular-nums text-fg">{fmtHM(grandTotal)}</span>
+          {tr('weekTotal')} <span className="font-mono tabular-nums text-fg">{fmtHM(grandTotal)}</span>
         </span>
       </div>
 

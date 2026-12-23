@@ -1,13 +1,12 @@
 import { useCallback, useMemo, useState, useId } from 'react';
-import { Field } from '@/components/ui/tool-section';
+import { Field, ToolForm } from '@/components/ui/tool-section';
 import { AlertTriangle, BadgeCheck, FileSignature, PenLine, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Segmented } from '@/components/ui/segmented';
 import { Callout } from '@/components/ui/callout';
-import { CopyButton } from '@/components/ui/copy-button';
-import { PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneActions, PaneButton, PaneClearButton, PaneCopyButton, PaneHeader, PaneTextarea, ToolToolbar } from '@/components/ui/tool-layout';
 import { CodeViewer } from '@/design-system';
 import { JsonEditor } from '@/components/ui/code-editor';
 import { usePluginSdkFor, usePluginState, useSecretState } from '@/platform';
@@ -146,7 +145,7 @@ export function JwtDebugger() {
   return (
     <div className="flex h-full flex-col">
       <ToolToolbar className="flex flex-wrap items-center gap-2">
-        <Segmented value={mode} onValueChange={(m) => { setMode(m); setOutcome(null); }} options={MODES.map(({ labelKey, ...o }) => ({ ...o, label: m(labelKey) }))} aria-label={m('modeLabel')} />
+        <Segmented size="sm" tone="quiet" value={mode} onValueChange={(m) => { setMode(m); setOutcome(null); }} options={MODES.map(({ labelKey, ...o }) => ({ ...o, label: m(labelKey) }))} aria-label={m('modeLabel')} />
         {mode !== 'decode' && (
           <>
             <AlgorithmSelect value={algorithm} onChange={(a) => { setAlgorithm(a); setOutcome(null); }} support={support} />
@@ -164,18 +163,22 @@ export function JwtDebugger() {
 
       {mode !== 'sign' && (
         <div className="flex shrink-0 flex-col border-b border-line" style={{ height: '150px' }}>
-          <PaneHeader label={m('jwtToken')} hint={quickPasteHint} action={token ? <CopyButton value={token} variant="ghost" size="sm" className="h-ctl text-[11px]" /> : undefined} />
-          <Textarea
+          <PaneHeader label={m('jwtToken')} hint={quickPasteHint} action={(
+            <PaneActions>
+              <PaneClearButton onClick={() => { setToken(''); setOutcome(null); }} disabled={!token} />
+              <PaneCopyButton value={token} disabled={!token} />
+            </PaneActions>
+          )} />
+          <PaneTextarea
+            aria-label={m('jwtToken')}
             value={token}
             onChange={(e) => { setToken(e.target.value); setOutcome(null); }}
-            spellCheck={false}
             placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-            className="min-h-0 flex-1 resize-none rounded-none border-0 p-4 font-mono text-sm focus-visible:ring-0 focus-visible:ring-offset-0"
           />
         </div>
       )}
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 @lg:p-5">
+      <ToolForm>
         {mode === 'decode' && <DecodeBody decoded={decoded} tokenReady={tokenReady} />}
 
         {mode === 'verify' && (
@@ -229,7 +232,7 @@ export function JwtDebugger() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-fg">{m('publicKeyForVerifier')}</span>
-                  <CopyButton value={publicKey} variant="ghost" size="sm" className="h-ctl text-[11px]" />
+                  <PaneCopyButton value={publicKey} />
                 </div>
                 <Textarea value={publicKey} onChange={(e) => setPublicKey(e.target.value)} spellCheck={false} className="min-h-[80px] resize-y font-mono text-xs" />
               </div>
@@ -244,19 +247,17 @@ export function JwtDebugger() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-fg">{m('signedToken')}</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Button variant="outline" size="sm" className="h-ctl text-[11px]" onClick={() => { setToken(signed); setMode('decode'); }}>
-                      {m('openInDecode')}
-                    </Button>
-                    <CopyButton value={signed} variant="ghost" size="sm" className="h-ctl text-[11px]" />
-                  </span>
+                  <PaneActions>
+                    <PaneButton onClick={() => { setToken(signed); setMode('decode'); }}>{m('openInDecode')}</PaneButton>
+                    <PaneCopyButton value={signed} />
+                  </PaneActions>
                 </div>
                 <Textarea value={signed} readOnly spellCheck={false} className="min-h-[92px] resize-y break-all font-mono text-xs" />
               </div>
             )}
           </>
         )}
-      </div>
+      </ToolForm>
     </div>
   );
 }
@@ -285,17 +286,27 @@ function DecodeBody({ decoded, tokenReady }: { decoded: Decoded; tokenReady: boo
 
   return (
     <>
-      <div className="space-y-2">
-        <div className="text-xs font-semibold uppercase tracking-wider text-fg-mute">{m('header')}</div>
-        <div className="flex min-h-[100px] flex-col overflow-hidden rounded-md border border-line bg-sunk">
+      {/* Header and payload side by side when there is room, so both and the
+          claims below fit without scrolling. */}
+      <div className="grid gap-4 @4xl:grid-cols-[2fr_3fr]">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-mute">{m('header')}</span>
+          <PaneCopyButton value={JSON.stringify(decoded.header, null, 2)} />
+        </div>
+        <div className="flex min-h-[100px] flex-1 flex-col overflow-hidden rounded-md border border-line bg-sunk">
           <CodeViewer value={JSON.stringify(decoded.header, null, 2)} language="json" />
         </div>
       </div>
-      <div className="space-y-2">
-        <div className="text-xs font-semibold uppercase tracking-wider text-fg-mute">{m('payload')}</div>
-        <div className="flex min-h-[180px] flex-col overflow-hidden rounded-md border border-line bg-sunk">
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-mute">{m('payload')}</span>
+          <PaneCopyButton value={JSON.stringify(decoded.payload, null, 2)} />
+        </div>
+        <div className="flex min-h-[180px] flex-1 flex-col overflow-hidden rounded-md border border-line bg-sunk">
           <CodeViewer value={JSON.stringify(decoded.payload, null, 2)} language="json" />
         </div>
+      </div>
       </div>
       <ClaimTable rows={decoded.claims.rows} />
       {/* This pane doesn't verify the signature; point to the mode that does. */}

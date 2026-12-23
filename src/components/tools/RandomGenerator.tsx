@@ -11,7 +11,8 @@ import MESSAGES from '@/components/tools/Generator.messages';
 import COMMON from '@/components/tools/common.messages';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { Button } from '@/components/ui/button';
-import { ToolToolbar } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
+import { PaneCopyButton, ToolToolbar } from '@/components/ui/tool-layout';
 
 type Mode = 'uuid' | 'number' | 'text';
 
@@ -41,24 +42,20 @@ function ResultList({ items }: { items: string[] }) {
       <div className="flex items-center justify-between">
         <span className="text-xs text-fg-mute">{m(items.length === 1 ? 'result' : 'results', { n: items.length })}</span>
         {items.length > 1 && (
-          <CopyButton
+          <PaneCopyButton
             value={() => items.join('\n')}
             label={c('copyAll')}
-            variant="ghost"
-            size="sm"
-            className="h-6 px-1.5 text-[11px] text-fg-mute hover:text-fg"
-            iconClassName="h-3 w-3"
           />
         )}
       </div>
-      <div className="max-h-72 overflow-y-auto rounded-lg border border-line divide-y">
+      <div className="divide-y divide-line rounded-lg border border-line bg-card">
         {items.map((v, i) => (
-          <div key={i} className="flex items-center gap-2 px-3 py-1.5 group hover:bg-bg-2/40 transition-colors">
+          <div key={i} className="flex items-center gap-2 px-3 py-1.5 transition-colors hover:bg-bg-2/40">
             <span className="flex-1 font-mono text-xs break-all">{v}</span>
             <CopyButton
               value={v}
               variant="ghost"
-              className="shrink-0 h-6 w-6 p-0 rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-fg-mute"
+              className="h-6 w-6 shrink-0 p-0 text-fg-mute"
               iconClassName="h-3 w-3"
             />
           </div>
@@ -137,8 +134,9 @@ export function RandomGenerator() {
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
-      <ToolToolbar className="flex items-center gap-3">
+      <ToolToolbar className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Segmented
+          tone="quiet"
           value={mode}
           onValueChange={setMode}
           options={[
@@ -159,7 +157,7 @@ export function RandomGenerator() {
         )}
 
         {mode === 'number' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1">
               <span className="text-xs text-fg-mute">{m('min')}</span>
               <Input type="number" value={numMin} onChange={(e) => setNumMin(parseFloat(e.target.value) || 0)} className="h-ctl text-xs w-20 rounded-sm" />
@@ -206,15 +204,13 @@ export function RandomGenerator() {
       </ToolToolbar>
 
       {/* Results */}
-      <div className="flex-1 min-h-0 overflow-y-auto p-4">
+      <ToolForm>
         <ResultList items={results} />
         {mode === 'number' && numError && <p role="alert" className="text-xs text-bad">{numError}</p>}
         {!results.length && !(mode === 'number' && numError) && (
-          <div className="flex items-center justify-center h-full text-fg-mute text-sm">
-            {m('configureHint')}
-          </div>
+          <p className="py-16 text-center text-sm text-fg-mute">{m('configureHint')}</p>
         )}
-      </div>
+      </ToolForm>
     </div>
   );
 }

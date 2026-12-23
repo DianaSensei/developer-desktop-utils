@@ -3,6 +3,9 @@ import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Upload, X, AlertCircle, ClipboardPaste } from 'lucide-react';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
+import { PaneActions, PaneCopyButton, ToolToolbar } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
+import { Textarea } from '@/components/ui/textarea';
 import { DropZone } from '@/components/ui/drop-zone';
 import { useImagePaste } from '@/hooks/useImagePaste';
 import { copyImageToClipboard, readImageFromClipboard } from '@/lib/clipboard';
@@ -111,19 +114,22 @@ export function ImageBase64Tool() {
   const decodeUrl = useObjectUrl(decodeBlob);
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="p-4 space-y-4">
-
-        {/* Mode tabs */}
+    <div className="flex h-full flex-col">
+      <ToolToolbar className="flex items-center gap-3">
         <Segmented
           value={mode}
           onValueChange={setMode}
+          size="sm"
+          tone="quiet"
           options={[
             { value: 'encode', label: m('imageToBase64') },
             { value: 'decode', label: m('base64ToImage') },
           ]}
           aria-label={m('imageModeLabel')}
         />
+      </ToolToolbar>
+
+      <ToolForm>
 
         {mode === 'encode' ? (
           <div className="space-y-3">
@@ -173,30 +179,16 @@ export function ImageBase64Tool() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-fg-mute">{m('rawBase64')}</span>
-                    <div className="flex gap-1.5">
-                      <CopyButton
-                        value={base64Only}
-                        label={m('copyRaw')}
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-1.5 text-[11px] text-fg-mute hover:text-fg"
-                        iconClassName="h-3 w-3"
-                      />
-                      <CopyButton
-                        value={() => encodeDataUrl ?? ''}
-                        label={m('copyDataUrl')}
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 px-1.5 text-[11px] text-fg-mute hover:text-fg"
-                        iconClassName="h-3 w-3"
-                      />
-                    </div>
+                    <PaneActions>
+                      <PaneCopyButton value={base64Only} label={m('copyRaw')} />
+                      <PaneCopyButton value={() => encodeDataUrl ?? ''} label={m('copyDataUrl')} />
+                    </PaneActions>
                   </div>
                   <div className="rounded-lg border border-line bg-bg-2/30 px-3 py-2 max-h-36 overflow-y-auto">
                     <p className="font-mono text-[11px] break-all text-fg/80 leading-relaxed">{base64Only}</p>
                   </div>
                   <p className="text-[11px] text-fg-mute">
-                    Base64 length: {base64Only.length.toLocaleString()} chars · ~{formatBytes(Math.ceil(base64Only.length * 0.75))}
+                    {m('base64Length', { n: base64Only.length.toLocaleString(), size: formatBytes(Math.ceil(base64Only.length * 0.75)) })}
                   </p>
                 </div>
               </div>
@@ -207,11 +199,12 @@ export function ImageBase64Tool() {
             {/* Input */}
             <div className="space-y-1.5">
               <span className="text-xs text-fg-mute">{m('pasteBase64')}</span>
-              <textarea
+              <Textarea
                 value={decodeInput}
                 onChange={(e) => { setDecodeInput(e.target.value); setDecodeError(false); }}
                 placeholder={m('base64Placeholder')}
-                className="w-full rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[11px] leading-relaxed resize-none h-24 outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus placeholder:text-fg-mute/50"
+                aria-label={m('pasteBase64')}
+                className="h-32 resize-y font-mono text-xs leading-relaxed"
               />
             </div>
 
@@ -258,8 +251,7 @@ export function ImageBase64Tool() {
             )}
           </div>
         )}
-
-      </div>
+      </ToolForm>
     </div>
   );
 }

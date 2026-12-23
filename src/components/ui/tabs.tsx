@@ -211,7 +211,7 @@ function TabOverflow({ tabs, onSelect }: { tabs: TabDef[]; onSelect: (id: string
             <button
               key={t.id}
               onClick={() => { onSelect(t.id); setOpen(false); }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-acc"
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-acc-tint hover:text-acc-ink"
             >
               {t.label}{t.badge}
             </button>

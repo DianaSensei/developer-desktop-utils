@@ -25,7 +25,6 @@ export default defineMessages({
   bytes: { vi: '{{n}} byte', en: '{{n}} bytes' },
   textDetails: { vi: 'Chi tiết văn bản', en: 'Text Details' },
   spaces: { vi: 'Dấu cách:', en: 'Spaces:' },
-  avgCharsPerWord: { vi: 'Ký tự TB/từ:', en: 'Avg chars/word:' },
   composition: { vi: 'Thành phần ký tự', en: 'Character Composition' },
   supplementary: { vi: 'Ngoài BMP (U+10000+):', en: 'Supplementary (U+10000+):' },
   statsLabel: { vi: 'Thống kê', en: 'Statistics' },

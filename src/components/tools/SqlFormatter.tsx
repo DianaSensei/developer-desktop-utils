@@ -13,17 +13,16 @@ import { lintGutter } from '@codemirror/lint';
 // completions, which doesn't fit the fixed-language component shapes.
 import { smartBracketSkip, useCodeTheme, syntaxErrorLinter } from '@/design-system';
 import type { CompletionContext, CompletionResult, Completion } from '@codemirror/autocomplete';
-import { Trash2, Wand2 } from 'lucide-react';
+import { Wand2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleChip } from '@/components/ui/toggle-chip';
-import { useQuickPaste } from '@/hooks/useQuickPaste';
+import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/SqlFormatter.messages';
-import { ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneActions, PaneClearButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 
 // ─── SQL formatter ───────────────────────────────────────────────────────────
 
@@ -479,6 +478,9 @@ export function SqlFormatter() {
     setEditorContent(formatted);
   }, [indentSize, uppercaseKw, collapseSpaces, lineBreaks, setEditorContent]);
 
+  const quickPasteHint = useQuickPasteHint();
+  const isEmpty = !(mode === 'sql' ? sqlInput : mongoInput).trim();
+
   const handleClear = useCallback(() => setEditorContent(''), [setEditorContent]);
 
   const handleModeChange = useCallback((next: Mode) => {
@@ -539,8 +541,26 @@ export function SqlFormatter() {
               </ToggleChip>
             </>
           )}
+
+          {/* The main action sits in the toolbar next to its options, as in
+              the other tools, not in a bar under the editor. */}
+          <Button size="sm" onClick={handleFormat} disabled={isEmpty} className="ml-auto gap-1.5 text-xs">
+            <Wand2 className="h-3.5 w-3.5" />
+            {m('format')}
+          </Button>
         </div>
       </ToolToolbar>
+
+      <PaneHeader
+        label={mode === 'sql' ? 'SQL' : 'MongoDB'}
+        hint={quickPasteHint}
+        action={(
+          <PaneActions>
+            <PaneClearButton onClick={handleClear} disabled={isEmpty} />
+            <PaneCopyButton value={() => viewRef.current?.state.doc.toString() ?? ''} disabled={isEmpty} />
+          </PaneActions>
+        )}
+      />
 
       {/* Editor — fills remaining height. overflow-hidden on the mount container
           is required for CodeMirror's flex layout to resolve on WebKitGTK (Linux)
@@ -553,32 +573,6 @@ export function SqlFormatter() {
         />
       </div>
 
-      {/* Action bar */}
-      <div className="shrink-0 border-t border-line bg-bg-2/10 px-4 py-2.5 flex items-center justify-between">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleClear}
-          className="h-ctl gap-1.5 px-2 text-xs text-fg-mute hover:text-fg rounded-sm"
-        >
-          <Trash2 className="h-3 w-3" />
-          {c('clear')}
-        </Button>
-        <div className="flex items-center gap-2">
-          <CopyButton
-            value={() => viewRef.current?.state.doc.toString() ?? ''}
-            label={c('copy')}
-            variant="outline"
-            size="sm"
-            className="h-ctl gap-1.5 text-xs rounded-sm"
-            iconClassName="h-3 w-3"
-          />
-          <Button size="sm" onClick={handleFormat} className="h-ctl gap-1.5 text-xs rounded-sm">
-            <Wand2 className="h-3 w-3" />
-            {m('format')}
-          </Button>
-        </div>
-      </div>
     </div>
   );
 }

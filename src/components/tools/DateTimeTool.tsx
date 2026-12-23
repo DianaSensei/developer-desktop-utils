@@ -23,6 +23,8 @@ import {
 import { useQuickPaste } from '@/hooks/useQuickPaste';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { cn } from '@/lib/utils';
+import { PaneButton } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
 import { useMessages } from '@/contexts/LocaleContext';
 import { Tooltip } from '@/components/ui/tooltip';
 import MESSAGES from '@/components/tools/DateTimeTool.messages';
@@ -324,13 +326,13 @@ function InfoTip({ text, label }: { text: string; label: string }) {
 
 function CopyValue({ value, dim = false }: { value: string; dim?: boolean }) {
   return (
-    <div className="flex items-center gap-1 group min-w-0">
-      <span className={cn('font-mono text-xs truncate flex-1', dim && 'text-fg-mute')}>{value}</span>
+    <div className="flex min-w-0 items-center gap-1">
+      <span className={cn('min-w-0 font-mono text-xs break-words', dim && 'text-fg-mute')}>{value}</span>
       {!dim && (
         <CopyButton
           value={value}
           variant="ghost"
-          className="h-6 w-6 p-0 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+          className="h-6 w-6 shrink-0 p-0 text-fg-mute"
           iconClassName="h-3 w-3"
         />
       )}
@@ -572,9 +574,8 @@ export function DateTimeTool() {
 
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="p-4 space-y-4">
-
+    <div className="flex h-full flex-col">
+      <ToolForm>
         {/* Input */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -587,13 +588,10 @@ export function DateTimeTool() {
                 </span>
               )}
             </div>
-            <button
-              onClick={resetToNow}
-              className="flex items-center gap-1 text-xs text-fg-mute hover:text-fg transition-colors"
-            >
-              <RotateCcw className="h-3 w-3" />
+            <PaneButton onClick={resetToNow}>
+              <RotateCcw className="h-3.5 w-3.5" />
               {m('resetToNow')}
-            </button>
+            </PaneButton>
           </div>
 
           <div className="relative" ref={pickerRef}>
@@ -639,8 +637,8 @@ export function DateTimeTool() {
         {/* Timezone selectors. Input labels use text-info and output labels
             text-warn throughout, as a consistent input/output pair (not a
             warning). */}
-        <div className="flex items-start gap-3">
-          <div className="flex-1 space-y-0.5">
+        <div className="flex flex-col gap-2 @xl:flex-row @xl:items-start @xl:gap-3">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <TzSelect label={m('inputTz')} value={inputTz} onChange={setInputTz} availableTzs={availableTzs} />
             {tzsDiffer && parsedDate && (
               <p className="text-[11px] font-mono text-fg-mute">
@@ -649,8 +647,8 @@ export function DateTimeTool() {
               </p>
             )}
           </div>
-          <ChevronRight className="h-3.5 w-3.5 text-fg-mute shrink-0 mt-2" />
-          <div className="flex-1 space-y-0.5">
+          <ChevronRight className="mt-2.5 hidden h-3.5 w-3.5 shrink-0 text-fg-mute @xl:block" />
+          <div className="min-w-0 flex-1 space-y-0.5">
             <TzSelect label={m('outputTz')} value={outputTz} onChange={setOutputTz} availableTzs={availableTzs} />
             {tzsDiffer && parsedDate && (
               <p className="text-[11px] font-mono text-fg-mute">
@@ -661,192 +659,195 @@ export function DateTimeTool() {
           </div>
         </div>
 
-        {/* ── Formats ── */}
-        <CollapsibleSection variant="bordered" eyebrow title={m('formats')} open={showFormats} onOpenChange={setShowFormats}>
-          <div className="grid grid-cols-2 gap-x-4">
-            {FORMAT_ROWS.map((row) => {
-              const showDual = row.tzSensitive && tzsDiffer;
-              const inVal  = parsedDate ? row.value(parsedDate, inputTz, m)  : '—';
-              const outVal = parsedDate ? row.value(parsedDate, outputTz, m) : '—';
+        <div className="grid gap-5 @4xl:grid-cols-[1.15fr_1fr] @4xl:items-start">
+          {/* ── Formats ── */}
+          <CollapsibleSection variant="bordered" eyebrow title={m('formats')} open={showFormats} onOpenChange={setShowFormats}>
+            <div className="grid grid-cols-2 gap-x-4">
+              {FORMAT_ROWS.map((row) => {
+                const showDual = row.tzSensitive && tzsDiffer;
+                const inVal  = parsedDate ? row.value(parsedDate, inputTz, m)  : '—';
+                const outVal = parsedDate ? row.value(parsedDate, outputTz, m) : '—';
 
-              return (
-                <div key={row.label} className="py-1.5 space-y-0.5 border-b last:border-b-0 [&:nth-last-child(2)]:border-b-0">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[11px] text-fg-mute">{m(`fmt.${row.label}` as 'fmt.Date')}</span>
-                    <InfoTip label={m(`fmt.${row.label}` as 'fmt.Date')} text={m(`desc.${row.label}` as 'desc.Date')} />
-                  </div>
-                  {showDual ? (
-                    <>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] w-10 shrink-0 text-info">{getLocalTzLabel(inputTz) || m('in')}</span>
-                        <CopyValue value={inVal} dim={!parsedDate} />
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] w-10 shrink-0 text-warn">{getLocalTzLabel(outputTz) || m('out')}</span>
-                        <CopyValue value={outVal} dim={!parsedDate} />
-                      </div>
-                    </>
-                  ) : (
-                    <CopyValue value={inVal} dim={!parsedDate} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          {/* Custom format */}
-          <div className="border-t mt-0.5 pt-2 space-y-0.5">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-fg-mute shrink-0 w-10">{m('custom')}</span>
-              <Input
-                value={customFmt}
-                onChange={(e) => setCustomFmt(e.target.value)}
-                placeholder={m('customPlaceholder')}
-                className="h-6 text-[11px] font-mono py-0"
-              />
-            </div>
-            {customFmt.trim() && parsedDate && (() => {
-              const inVal  = tryFormatInTz(parsedDate, inputTz,  customFmt);
-              const outVal = tryFormatInTz(parsedDate, outputTz, customFmt);
-              if (inVal === null) return (
-                <p className="text-[11px] text-bad pl-12">{m('invalidFormat')}</p>
-              );
-              return tzsDiffer ? (
-                <>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] w-10 shrink-0 text-info">{getLocalTzLabel(inputTz) || m('in')}</span>
-                    <CopyValue value={inVal} />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] w-10 shrink-0 text-warn">{getLocalTzLabel(outputTz) || m('out')}</span>
-                    <CopyValue value={outVal ?? inVal} />
-                  </div>
-                </>
-              ) : (
-                <div className="pl-12">
-                  <CopyValue value={inVal} />
-                </div>
-              );
-            })()}
-          </div>
-        </CollapsibleSection>
-
-        {/* ── Boundaries ── */}
-        <CollapsibleSection variant="bordered" eyebrow title={m('boundaries')} open={showBoundaries} onOpenChange={setShowBoundaries}>
-          <div className="pt-1">
-            <div className="grid grid-cols-[4rem_1fr_1fr] gap-2 pb-1">
-              <span />
-              <span className="text-[11px] font-medium text-fg-mute">{m('start')}</span>
-              <span className="text-[11px] font-medium text-fg-mute">{m('end')}</span>
-            </div>
-            {BOUNDARY_PAIRS.map(([label, startFn, endFn]) => {
-              // Compute boundary in the inputTz context
-              const s = parsedDate ? applyBoundaryInTz(startFn, parsedDate, inputTz) : null;
-              const e = parsedDate ? applyBoundaryInTz(endFn,   parsedDate, inputTz) : null;
-
-              const renderCell = (bd: Date | null) => {
-                if (!bd) return <span className="text-xs text-fg-mute">—</span>;
-                const inStr  = formatInTz(bd, inputTz, 'yyyy-MM-dd HH:mm:ss');
-                const outStr = formatInTz(bd, outputTz, 'yyyy-MM-dd HH:mm:ss');
-                const ts = getUnixTime(bd);
                 return (
-                  <div className="flex flex-col gap-0.5 group">
+                  <div key={row.label} className="py-1.5 space-y-0.5 border-b last:border-b-0 [&:nth-last-child(2)]:border-b-0">
                     <div className="flex items-center gap-1">
-                      <span className="font-mono text-xs">{inStr}</span>
-                      <CopyButton value={inStr} variant="ghost" className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity" iconClassName="h-2.5 w-2.5" />
+                      <span className="text-[11px] text-fg-mute">{m(`fmt.${row.label}` as 'fmt.Date')}</span>
+                      <InfoTip label={m(`fmt.${row.label}` as 'fmt.Date')} text={m(`desc.${row.label}` as 'desc.Date')} />
                     </div>
-                    {tzsDiffer && inStr !== outStr && (
-                      <span className="font-mono text-[11px] text-fg-mute">
-                        {outStr}{' '}(<span className="text-warn">{getLocalTzLabel(outputTz)}</span>)
-                      </span>
+                    {showDual ? (
+                      <>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] w-10 shrink-0 text-info">{getLocalTzLabel(inputTz) || m('in')}</span>
+                          <CopyValue value={inVal} dim={!parsedDate} />
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] w-10 shrink-0 text-warn">{getLocalTzLabel(outputTz) || m('out')}</span>
+                          <CopyValue value={outVal} dim={!parsedDate} />
+                        </div>
+                      </>
+                    ) : (
+                      <CopyValue value={inVal} dim={!parsedDate} />
                     )}
-                    <div className="flex items-center gap-1">
-                      <span className="font-mono text-[11px] text-fg-mute">{ts}</span>
-                      <CopyButton value={String(ts)} variant="ghost" className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity" iconClassName="h-2.5 w-2.5" />
-                    </div>
                   </div>
                 );
-              };
-
-              return (
-                <div key={label} className="grid grid-cols-[4rem_1fr_1fr] gap-2 py-1.5 border-t">
-                  <span className="text-xs text-fg-mute self-start pt-0.5">{m(`boundary.${label}` as 'boundary.Day')}</span>
-                  {renderCell(s)}
-                  {renderCell(e)}
-                </div>
-              );
-            })}
-          </div>
-        </CollapsibleSection>
-
-        {/* ── Time Diff ── */}
-        <CollapsibleSection variant="bordered" eyebrow title={m('timeDifference')} icon={<Timer className="h-3.5 w-3.5" />} open={showDiff} onOpenChange={setShowDiff}>
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              {([['from', diffA, setDiffA], ['to', diffB, setDiffB]] as const).map(([lbl, val, set]) => (
-                <div key={lbl} className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <SectionLabel>{m(lbl)}</SectionLabel>
-                    <button
-                      onClick={() => set(formatInTz(new Date(), inputTz, "yyyy-MM-dd'T'HH:mm:ss"))}
-                      className="text-[11px] text-fg-mute hover:text-fg transition-colors"
-                    >
-                      {m('now')}
-                    </button>
-                  </div>
-                  <DiffDateInput value={val} onChange={set} tz={inputTz} />
-                </div>
-              ))}
+              })}
             </div>
-            {diffResult ? (() => {
-              const aDate = parseInTz(diffA, inputTz)!;
-              const bDate = parseInTz(diffB, inputTz)!;
-              const isForward = bDate >= aDate;
-              const duration = humanReadableDuration(aDate, bDate, m);
-              return (
-                <div className="space-y-2">
-                  <div className="rounded-lg border border-line px-3 py-2.5 space-y-2.5">
-                    {/* Timeline visual */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-semibold text-fg shrink-0">{m('from')}</span>
-                      <div className="flex flex-1 items-center gap-1.5 min-w-0">
-                        <div className={cn('h-0.5 flex-1 rounded-full', isForward ? 'bg-ok' : 'bg-bad')} />
-                        <span className="shrink-0 text-xs"><DurationParts a={aDate} b={bDate} t={m} /></span>
-                        <div className={cn('h-0.5 flex-1 rounded-full', isForward ? 'bg-ok' : 'bg-bad')} />
+            {/* Custom format */}
+            <div className="border-t mt-0.5 pt-2 space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-fg-mute shrink-0 w-10">{m('custom')}</span>
+                <Input
+                  value={customFmt}
+                  onChange={(e) => setCustomFmt(e.target.value)}
+                  placeholder={m('customPlaceholder')}
+                  className="h-6 text-[11px] font-mono py-0"
+                />
+              </div>
+              {customFmt.trim() && parsedDate && (() => {
+                const inVal  = tryFormatInTz(parsedDate, inputTz,  customFmt);
+                const outVal = tryFormatInTz(parsedDate, outputTz, customFmt);
+                if (inVal === null) return (
+                  <p className="text-[11px] text-bad pl-12">{m('invalidFormat')}</p>
+                );
+                return tzsDiffer ? (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] w-10 shrink-0 text-info">{getLocalTzLabel(inputTz) || m('in')}</span>
+                      <CopyValue value={inVal} />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] w-10 shrink-0 text-warn">{getLocalTzLabel(outputTz) || m('out')}</span>
+                      <CopyValue value={outVal ?? inVal} />
+                    </div>
+                  </>
+                ) : (
+                  <div className="pl-12">
+                    <CopyValue value={inVal} />
+                  </div>
+                );
+              })()}
+            </div>
+          </CollapsibleSection>
+
+          <div className="space-y-5">
+            {/* ── Boundaries ── */}
+            <CollapsibleSection variant="bordered" eyebrow title={m('boundaries')} open={showBoundaries} onOpenChange={setShowBoundaries}>
+              <div className="pt-1">
+                <div className="grid grid-cols-[4rem_1fr_1fr] gap-2 pb-1">
+                  <span />
+                  <span className="text-[11px] font-medium text-fg-mute">{m('start')}</span>
+                  <span className="text-[11px] font-medium text-fg-mute">{m('end')}</span>
+                </div>
+                {BOUNDARY_PAIRS.map(([label, startFn, endFn]) => {
+                  // Compute boundary in the inputTz context
+                  const s = parsedDate ? applyBoundaryInTz(startFn, parsedDate, inputTz) : null;
+                  const e = parsedDate ? applyBoundaryInTz(endFn,   parsedDate, inputTz) : null;
+
+                  const renderCell = (bd: Date | null) => {
+                    if (!bd) return <span className="text-xs text-fg-mute">—</span>;
+                    const inStr  = formatInTz(bd, inputTz, 'yyyy-MM-dd HH:mm:ss');
+                    const outStr = formatInTz(bd, outputTz, 'yyyy-MM-dd HH:mm:ss');
+                    const ts = getUnixTime(bd);
+                    return (
+                      <div className="flex flex-col gap-0.5">
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-xs">{inStr}</span>
+                          <CopyButton value={inStr} variant="ghost" className="h-5 w-5 shrink-0 p-0 text-fg-mute" iconClassName="h-3 w-3" />
+                        </div>
+                        {tzsDiffer && inStr !== outStr && (
+                          <span className="font-mono text-[11px] text-fg-mute">
+                            {outStr}{' '}(<span className="text-warn">{getLocalTzLabel(outputTz)}</span>)
+                          </span>
+                        )}
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-[11px] text-fg-mute">{ts}</span>
+                          <CopyButton value={String(ts)} variant="ghost" className="h-5 w-5 shrink-0 p-0 text-fg-mute" iconClassName="h-3 w-3" />
+                        </div>
                       </div>
-                      <div className={cn('flex items-center gap-0.5 shrink-0', isForward ? 'text-ok' : 'text-bad')}>
-                        {isForward ? <ChevronRight className="h-4 w-4 stroke-[2.5]" /> : <ChevronLeft className="h-4 w-4 stroke-[2.5]" />}
-                        <span className="text-[11px] font-semibold text-fg">{m('to')}</span>
+                    );
+                  };
+
+                  return (
+                    <div key={label} className="grid grid-cols-[4rem_1fr_1fr] gap-2 py-1.5 border-t">
+                      <span className="text-xs text-fg-mute self-start pt-0.5">{m(`boundary.${label}` as 'boundary.Day')}</span>
+                      {renderCell(s)}
+                      {renderCell(e)}
+                    </div>
+                  );
+                })}
+              </div>
+            </CollapsibleSection>
+
+            {/* ── Time Diff ── */}
+            <CollapsibleSection variant="bordered" eyebrow title={m('timeDifference')} icon={<Timer className="h-3.5 w-3.5" />} open={showDiff} onOpenChange={setShowDiff}>
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  {([['from', diffA, setDiffA], ['to', diffB, setDiffB]] as const).map(([lbl, val, set]) => (
+                    <div key={lbl} className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <SectionLabel>{m(lbl)}</SectionLabel>
+                        <button
+                          onClick={() => set(formatInTz(new Date(), inputTz, "yyyy-MM-dd'T'HH:mm:ss"))}
+                          className="text-[11px] text-fg-mute hover:text-fg transition-colors"
+                        >
+                          {m('now')}
+                        </button>
+                      </div>
+                      <DiffDateInput value={val} onChange={set} tz={inputTz} />
+                    </div>
+                  ))}
+                </div>
+                {diffResult ? (() => {
+                  const aDate = parseInTz(diffA, inputTz)!;
+                  const bDate = parseInTz(diffB, inputTz)!;
+                  const isForward = bDate >= aDate;
+                  const duration = humanReadableDuration(aDate, bDate, m);
+                  return (
+                    <div className="space-y-2">
+                      <div className="rounded-lg border border-line px-3 py-2.5 space-y-2.5">
+                        {/* Timeline visual */}
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-semibold text-fg shrink-0">{m('from')}</span>
+                          <div className="flex flex-1 items-center gap-1.5 min-w-0">
+                            <div className={cn('h-0.5 flex-1 rounded-full', isForward ? 'bg-ok' : 'bg-bad')} />
+                            <span className="shrink-0 text-xs"><DurationParts a={aDate} b={bDate} t={m} /></span>
+                            <div className={cn('h-0.5 flex-1 rounded-full', isForward ? 'bg-ok' : 'bg-bad')} />
+                          </div>
+                          <div className={cn('flex items-center gap-0.5 shrink-0', isForward ? 'text-ok' : 'text-bad')}>
+                            {isForward ? <ChevronRight className="h-4 w-4 stroke-[2.5]" /> : <ChevronLeft className="h-4 w-4 stroke-[2.5]" />}
+                            <span className="text-[11px] font-semibold text-fg">{m('to')}</span>
+                          </div>
+                        </div>
+                        {/* Plain-language explanation */}
+                        <p className="text-[11px] text-fg-mute leading-relaxed">
+                          {richText(m('diffSentence'), {
+                            dur: <span className="font-semibold text-fg">{duration}</span>,
+                            rel: isForward
+                              ? <span className="font-semibold text-ok">{m('earlier')}</span>
+                              : <span className="font-semibold text-bad">{m('later')}</span>,
+                          })}
+                        </p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 border border-line rounded-lg px-3 py-1">
+                        {(Object.entries(diffResult) as [string, number][])
+                          .filter(([, val]) => val !== 0)
+                          .map(([label, val]) => (
+                            <div key={label} className="flex flex-col py-1.5 border-b [&:nth-last-child(-n+2)]:border-b-0">
+                              <span className="text-[11px] text-fg-mute">{m(`unit.${label}` as 'unit.Days')}</span>
+                              <CopyValue value={val.toLocaleString()} />
+                            </div>
+                          ))}
                       </div>
                     </div>
-                    {/* Plain-language explanation */}
-                    <p className="text-[11px] text-fg-mute leading-relaxed">
-                      {richText(m('diffSentence'), {
-                        dur: <span className="font-semibold text-fg">{duration}</span>,
-                        rel: isForward
-                          ? <span className="font-semibold text-ok">{m('earlier')}</span>
-                          : <span className="font-semibold text-bad">{m('later')}</span>,
-                      })}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-x-4 border border-line rounded-lg px-3 py-1">
-                    {(Object.entries(diffResult) as [string, number][])
-                      .filter(([, val]) => val !== 0)
-                      .map(([label, val]) => (
-                        <div key={label} className="flex flex-col py-1.5 border-b [&:nth-last-child(-n+2)]:border-b-0">
-                          <span className="text-[11px] text-fg-mute">{m(`unit.${label}` as 'unit.Days')}</span>
-                          <CopyValue value={val.toLocaleString()} />
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              );
-            })() : (
-              <p className="text-xs text-fg-mute">{m('enterTwoDates')}</p>
-            )}
+                  );
+                })() : (
+                  <p className="text-xs text-fg-mute">{m('enterTwoDates')}</p>
+                )}
+              </div>
+            </CollapsibleSection>
           </div>
-        </CollapsibleSection>
-
-      </div>
+        </div>
+      </ToolForm>
     </div>
   );
 }

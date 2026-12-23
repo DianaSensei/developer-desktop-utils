@@ -2,10 +2,12 @@ import { useMemo } from 'react';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { SplitPane } from '@/components/ui/split-pane';
 import { CopyButton } from '@/components/ui/copy-button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ToolToolbar, ToolPanes, ToolPane, PaneHeader } from '@/components/ui/tool-layout';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneClearButton, PaneCopyButton,
+} from '@/components/ui/tool-layout';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -28,21 +30,17 @@ type TransformMode =
   | 'vn-phone-new'
   | 'vn-phone-old';
 
-const MODE_OPTIONS: Array<{ value: TransformMode; label: string }> = [
-  { value: 'single-line',    label: 'To Single Line' },
-  { value: 'multiple-lines', label: 'To Multiple Lines' },
-  { value: 'array',          label: 'To Array' },
-  { value: 'uppercase',      label: 'To UPPERCASE' },
-  { value: 'lowercase',      label: 'To lowercase' },
-  { value: 'all-cases',      label: 'All cases at once' },
-  { value: 'camelcase',      label: 'To camelCase' },
-  { value: 'pascalcase',     label: 'To PascalCase' },
-  { value: 'snakecase',      label: 'To snake_case' },
-  { value: 'constantcase',   label: 'To CONSTANT_CASE' },
-  { value: 'kebabcase',      label: 'To kebab-case' },
-  { value: 'titlecase',      label: 'To Title Case' },
-  { value: 'vn-phone-new',   label: 'VN Phone → New (10-digit)' },
-  { value: 'vn-phone-old',   label: 'VN Phone → Old (11-digit)' },
+/** The transforms by kind: a flat list of 14 is slow to scan. */
+const MODE_GROUPS: Array<{ id: 'lines' | 'case' | 'phone'; modes: TransformMode[] }> = [
+  { id: 'lines', modes: ['single-line', 'multiple-lines', 'array'] },
+  {
+    id: 'case',
+    modes: [
+      'all-cases', 'uppercase', 'lowercase', 'camelcase', 'pascalcase',
+      'snakecase', 'constantcase', 'kebabcase', 'titlecase',
+    ],
+  },
+  { id: 'phone', modes: ['vn-phone-new', 'vn-phone-old'] },
 ];
 
 // Vietnamese mobile prefix migration (effective Sept 2018): 11-digit numbers
@@ -199,6 +197,8 @@ export function TextTransformer() {
   const [removeChars, setRemoveChars] = usePluginState(sdk, 'textTransform:removeChars', '', { legacyKey: 'devtool:textTransform:removeChars' });
   const [delimiters, setDelimiters] = usePluginState(sdk, 'textTransform:delimiters', ',;', { legacyKey: 'devtool:textTransform:delimiters' });
 
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+
   const output = useMemo(() => {
     if (!input) return '';
     switch (mode) {
@@ -234,8 +234,13 @@ export function TextTransformer() {
               <SelectValue placeholder={m('selectTransform')} />
             </SelectTrigger>
             <SelectContent>
-              {MODE_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{m(`mode.${o.value}`)}</SelectItem>
+              {MODE_GROUPS.map((g) => (
+                <SelectGroup key={g.id}>
+                  <SelectLabel className="text-[11px] uppercase tracking-wide text-fg-mute">{m(`group.${g.id}`)}</SelectLabel>
+                  {g.modes.map((mode) => (
+                    <SelectItem key={mode} value={mode}>{m(`mode.${mode}`)}</SelectItem>
+                  ))}
+                </SelectGroup>
               ))}
             </SelectContent>
           </Select>
@@ -271,18 +276,27 @@ export function TextTransformer() {
         </div>
       </ToolToolbar>
 
-      <ToolPanes>
-        <ToolPane>
-          <PaneHeader label={c('input')} hint={quickPasteHint} />
-          <Textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={m('inputPlaceholder')}
-            className="flex-1 min-h-0 resize-none rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm p-4"
-          />
-        </ToolPane>
-
-        {mode === 'all-cases' ? (
+      <SplitPane
+        direction="horizontal"
+        percent={splitPercent}
+        onPercentChange={setSplitPercent}
+        minPanePx={260}
+        first={(
+          <ToolPane>
+            <PaneHeader
+              label={c('input')}
+              hint={quickPasteHint}
+              action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+            />
+            <PaneTextarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={m('inputPlaceholder')}
+              aria-label={c('input')}
+            />
+          </ToolPane>
+        )}
+        second={mode === 'all-cases' ? (
           // Show every case at once, each with its own Copy button, so trying them
           // out doesn't mean reopening a dropdown each time.
           <ToolPane>
@@ -296,7 +310,7 @@ export function TextTransformer() {
                     <pre className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-sm">
                       {value || <span className="text-fg-mute">—</span>}
                     </pre>
-                    <CopyButton value={value} disabled={!value} variant="ghost" size="icon" className="h-6 w-6 shrink-0" iconClassName="h-3.5 w-3.5" />
+                    <CopyButton value={value} disabled={!value} className="h-6 w-6 shrink-0 text-fg-mute" />
                   </div>
                 );
               })}
@@ -304,29 +318,11 @@ export function TextTransformer() {
           </ToolPane>
         ) : (
           <ToolPane>
-            <PaneHeader
-              label={c('output')}
-              action={
-                <CopyButton
-                  value={output}
-                  label={c('copy')}
-                  size="sm"
-                  variant="ghost"
-                  disabled={!output}
-                  className="h-6 px-2 text-xs rounded-lg"
-                  iconClassName="h-3 w-3"
-                />
-              }
-            />
-            <Textarea
-              value={output}
-              readOnly
-              placeholder={m('outputPlaceholder')}
-              className="flex-1 min-h-0 resize-none rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm p-4"
-            />
+            <PaneHeader label={c('output')} action={<PaneCopyButton value={output} disabled={!output} />} />
+            <PaneTextarea value={output} readOnly placeholder={m('outputPlaceholder')} aria-label={c('output')} />
           </ToolPane>
         )}
-      </ToolPanes>
+      />
     </div>
   );
 }

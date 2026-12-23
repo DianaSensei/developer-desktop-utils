@@ -1,6 +1,9 @@
 import { defineMessages } from '@/lib/i18n';
 
 export default defineMessages({
+  'group.lines': { vi: 'Dòng', en: 'Lines' },
+  'group.case': { vi: 'Kiểu chữ', en: 'Letter case' },
+  'group.phone': { vi: 'Số điện thoại', en: 'Phone numbers' },
   'mode.single-line': { vi: 'Gộp thành một dòng', en: 'To Single Line' },
   'mode.multiple-lines': { vi: 'Tách thành nhiều dòng', en: 'To Multiple Lines' },
   'mode.array': { vi: 'Thành mảng', en: 'To Array' },

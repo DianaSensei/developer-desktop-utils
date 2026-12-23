@@ -159,6 +159,7 @@ export function StubEditor({ stub, onChange, testScript }: Props) {
           <ToolLabel>{m('response')}</ToolLabel>
           <Segmented<ResponseMode>
             size="sm"
+            tone="quiet"
             value={stub.mode}
             onValueChange={(mode) => onChange({ mode })}
             options={[
@@ -210,6 +211,7 @@ export function StubEditor({ stub, onChange, testScript }: Props) {
                 </div>
                 <Segmented<BodyType>
                   size="sm"
+                  tone="quiet"
                   value={stub.bodyType}
                   onValueChange={(bodyType) => onChange({ bodyType })}
                   options={[

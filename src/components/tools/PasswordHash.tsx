@@ -10,15 +10,13 @@ import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Segmented } from '@/components/ui/segmented';
-import { CopyButton } from '@/components/ui/copy-button';
-import { ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
+import { ToolForm, ToolSection, ToolLabel, ToolHint } from '@/components/ui/tool-section';
 import { Eye, EyeOff, Fingerprint, Check, X } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/EncodeHashEncrypt.messages';
-import COMMON from '@/components/tools/common.messages';
-import { ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneCopyButton, ToolToolbar } from '@/components/ui/tool-layout';
 
 type Mode = 'hash' | 'verify';
 type Algo = 'bcrypt' | 'argon2id' | 'argon2i' | 'argon2d';
@@ -38,7 +36,6 @@ function randomSalt(len = 16): Uint8Array {
 
 export function PasswordHash() {
   const m = useMessages(MESSAGES);
-  const c = useMessages(COMMON);
   const sdk = usePluginSdkFor('base64');
   const [mode, setMode] = usePluginState<Mode>(sdk, 'pwhash:mode', 'hash', { legacyKey: 'devtool:pwhash:mode' });
   const [algo, setAlgo] = usePluginState<Algo>(sdk, 'pwhash:algo', 'bcrypt', { legacyKey: 'devtool:pwhash:algo' });
@@ -121,6 +118,8 @@ export function PasswordHash() {
             { value: 'hash', label: m('hash') },
             { value: 'verify', label: m('verify') },
           ]}
+          size="sm"
+          tone="quiet"
           aria-label={m('mode')}
         />
         <span className="hidden text-xs text-fg-mute @lg:block">
@@ -128,7 +127,7 @@ export function PasswordHash() {
         </span>
       </ToolToolbar>
 
-      <div className="tool-scrollable tool-padding tool-spacer">
+      <ToolForm>
         {mode === 'hash' && (
           <>
             {/* Algorithm + params */}
@@ -199,7 +198,7 @@ export function PasswordHash() {
               <ToolSection>
                 <div className="flex items-center justify-between">
                   <ToolLabel>{m('hash')}</ToolLabel>
-                  <CopyButton value={hashOut} label={c('copy')} variant="ghost" size="sm" className="h-6 px-2 text-xs" iconClassName="h-3 w-3" />
+                  <PaneCopyButton value={hashOut} />
                 </div>
                 <div className="rounded-lg border border-line bg-bg-2/30 px-3 py-2.5">
                   <p className="break-all font-mono text-xs text-fg/90">{hashOut}</p>
@@ -264,7 +263,7 @@ export function PasswordHash() {
             )}
           </>
         )}
-      </div>
+      </ToolForm>
     </div>
   );
 }

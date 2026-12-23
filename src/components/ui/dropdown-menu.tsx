@@ -230,9 +230,9 @@ export const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenu
         onClick={(e) => { onClick?.(e); if (closeOnSelect) setOpen(false); }}
         className={cn(
           'flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-left text-xs',
-          'transition-colors duration-press ease-out-soft hover:bg-acc',
+          'transition-colors duration-press ease-out-soft hover:bg-acc-tint hover:text-acc-ink',
           active && 'bg-acc/10 text-acc-ink',
-          danger && 'text-bad hover:bg-bad/10',
+          danger && 'text-bad hover:bg-bad/10 hover:text-bad',
           className,
         )}
         {...props}
