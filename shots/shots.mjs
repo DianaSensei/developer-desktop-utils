@@ -113,7 +113,7 @@ const shoot = async (o) => {
   await s.context.close();
 };
 
-const send = async (page) => { await page.locator('button', { hasText: /^(Send|Gửi)/ }).first().click(); await page.getByText('200 OK').first().waitFor(); };
+const send = async (page) => { await page.keyboard.press('Control+Enter'); await page.getByText('200 OK').first().waitFor(); };
 const after = version !== 'before';
 const btn = (page, name) => page.getByRole('button', { name, exact: true });
 const two = ['json', 'base64'];
@@ -134,6 +134,7 @@ const scenes = [
   { name: '16-test-data', url: '/generator', tabs: ['generator'], extra: { 'devtool:generator:generator:tab': 'fake' } },
   { name: '17-dedup', url: '/deduplicate', tabs: ['deduplicate'], run: async (p) => { await p.locator('textarea').first().fill('a\nb\na\nc\nb'); await p.waitForTimeout(500); if (after) await btn(p, 'Xếp trên dưới').click(); } },
   { name: '18-mock', url: '/mock-server', tabs: ['mock-server'], run: async (p) => { if (after) await btn(p, 'Xếp trên dưới').click(); } },
+  { name: '08-api-narrow', width: 1360, height: 820, url: '/api-client', tabs: ['api-client', 'json'], panes: ['api-client', 'json'], layout: 'cols', run: send },
   { name: '19-markdown', url: '/markdown', tabs: ['markdown'], run: async (p) => { if (after) await btn(p, 'Chỉ xem khung này').last().click(); } },
   ...(after ? [
     { name: '20-menu', url: '/json', tabs: two, panes: two, layout: 'cols', run: async (p) => { await btn(p, 'Chọn cách chia khung').click(); } },
@@ -146,6 +147,8 @@ const scenes = [
     { name: '24-pick', width: 1680, height: 980, url: '/json', tabs: ['json', 'base64', 'unix-time'], panes: ['json', 'base64'], layout: 'cols', run: async (p) => { await p.getByRole('button', { name: /đổi tool ở khung này/ }).first().click(); } },
     { name: '25-palette', url: '/json', tabs: two, run: async (p) => { await p.keyboard.press('Control+k'); await p.waitForTimeout(300); await p.keyboard.type('chia khung'); } },
     { name: '26-dark', width: 1680, height: 980, theme: 'dark', url: '/api-client', tabs: ['api-client', 'json', 'base64'], panes: ['api-client', 'json', 'base64'], layout: 'main', run: send },
+    { name: '28-tight-menu', width: 700, height: 860, url: '/json', tabs: ['json', 'base64', 'unix-time'], panes: ['json', 'base64', 'unix-time'], layout: 'cols3', run: async (p) => { await btn(p, 'Chọn cách chia khung').click(); } },
+    { name: '29-editor', url: '/text-editor', tabs: ['text-editor'], run: async (p) => { await p.keyboard.press('Control+b'); } },
     { name: '27-tab-menu', url: '/json', tabs: two, run: async (p) => { await p.locator('[data-tab-id="base64"]').click({ button: 'right' }); } },
   ] : []),
 ];
@@ -205,6 +208,26 @@ const behave = async () => {
     check('a tool size survives a small window', Math.abs((await sep.boundingBox()).x - s1.x) <= 2);
     await context.close();
   }
+  {
+    const { page, context } = await open({ name: 'solo', url: '/api-client', tabs: ['api-client'] });
+    await send(page);
+    await btn(page, 'Chỉ xem khung này').last().click(); await page.waitForTimeout(200);
+    check('the response fills the API Client', (await page.getByRole('separator').count()) === 0);
+    await page.locator('main').getByText('Create product').first().click(); await page.waitForTimeout(300);
+    check('a request not sent yet shows its editor', await page.getByText('Authorization').first().isVisible());
+    await context.close();
+  }
+  {
+    const { page, context } = await open({ name: 'close-all', url: '/json', tabs: ['json', 'base64', 'unix-time'], panes: ['json', 'base64', 'unix-time'], layout: 'main' });
+    await page.getByRole('button', { name: /^Đóng Encode.*ở khung này/ }).click(); await page.waitForTimeout(200);
+    const left = Object.values(await boxes(page)).map((v) => v[0]);
+    check('closing a pane keeps the others', JSON.stringify(left) === JSON.stringify(['JSON Formatter', 'Date / Time']), JSON.stringify(left));
+    await page.getByText('Cài đặt').first().click(); await page.waitForTimeout(500);
+    const hidden = Object.keys(await boxes(page)).length;
+    await page.locator('[data-tab-id="unix-time"]').click(); await page.waitForTimeout(400);
+    check('Settings covers the panes and gives them back', hidden === 0 && Object.keys(await boxes(page)).length === 2);
+    await context.close();
+  }
   // Every tool in a narrow pane and in a short one.
   const all = ['json', 'text-transform', 'text-counter', 'regex', 'sql-formatter', 'markdown', 'data-converter', 'deduplicate', 'base64', 'cron-generator', 'unix-time', 'qrcode', 'color-picker', 'generator', 'network', 'mock-server', 'task-tracker', '2fa', 'diff', 'lucky-wheel', 'text-editor', 'api-client'];
   const url = { json: '/json', 'cron-generator': '/' };
@@ -220,6 +243,7 @@ const behave = async () => {
   }));
 };
 
+// A long response fills the API Client; a request not sent yet shows its editor.
 const queue = [...scenes];
 await Promise.all([1, 2, 3, 4].map(async () => { while (queue.length) await shoot(queue.shift()); }));
 if (after) await behave().catch((e) => { problems.push('behave'); note('behave FAILED', e.message); });
