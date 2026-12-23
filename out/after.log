@@ -1,0 +1,16 @@
+after PASS divider between columns follows the pointer 906 -> 656
+after PASS divider between rows follows the pointer 435 -> 525
+after PASS a small window rearranges, a large one restores the sizes {"0":["JSON Formatter",0,49,340,771],"1":["Encode·Hash·Encrypt",340,49,360,476],"2":["Date / Time",340,525,360,295]}
+after PASS a restart at / reopens the same panes and sizes http://localhost:4173/json
+after overflow after restart []
+after PASS a tab dropped at the bottom opens below {"0":["JSON Formatter",224,49,1136,386],"1":["Encode·Hash·Encrypt",224,435,1136,386]}
+after PASS F6 moves the focus http://localhost:4173/json
+after PASS Ctrl+Shift+\ shows one pane 
+after PASS Ctrl+\ closes and brings back the layout 
+after PASS a tool divider follows the pointer 792 -> 592
+after PASS a tool size survives a small window 
+after PASS the response fills the API Client 
+after FAIL a request not sent yet shows its editor 
+after FAIL closing a pane keeps the others ["Encode·Hash·Encrypt","Date / Time"]
+after PASS Settings covers the panes and gives them back 
+after done, problems: ["a request not sent yet shows its editor","closing a pane keeps the others"]
