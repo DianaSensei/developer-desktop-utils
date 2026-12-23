@@ -70,6 +70,42 @@ describe('requireModule', () => {
     expect($('.item').first().text()).toBe('a');
   });
 
+  // cheerio runs on a newer domutils than it was written for (see
+  // domutilsCompat.ts). These calls cover the places it reaches into domutils.
+  it('keeps cheerio selectors, traversal and edits working on the patched domutils', () => {
+    const { load } = requireModule('cheerio') as typeof import('cheerio');
+    const $ = load(
+      '<main><!-- note --><h1 id="t">Title</h1>text<p class="x">one <b>bold</b></p><p>two</p><div><p>three</p></div></main>',
+    );
+    const texts = (sel: string) => $(sel).toArray().map((el) => $(el).text());
+
+    expect(texts('main > p')).toEqual(['one bold', 'two']);
+    expect(texts('h1 + p')).toEqual(['one bold']);
+    expect(texts('h1 ~ p')).toEqual(['one bold', 'two']);
+    expect(texts('p:has(b), p:contains("three")')).toEqual(['one bold', 'three']);
+    expect(texts('p:not(.x)')).toEqual(['two', 'three']);
+    expect(texts('main > :nth-child(2)')).toEqual(['one bold']);
+    expect(texts('p:first')).toEqual(['one bold']);
+    expect(texts('p:eq(1), h1')).toEqual(['Title', 'two']);
+
+    expect($('main').children().length).toBe(4);
+    expect($('main').contents().length).toBe(6);
+    expect($('main').find('p').filter('.x').length).toBe(1);
+    expect($('b').closest('main').length).toBe(1);
+    expect($('b').is('p b')).toBe(true);
+    expect($('#t').next().text()).toBe('one bold');
+    expect($('div').prevAll('p').length).toBe(2);
+    expect($('.x').siblings().length).toBe(3);
+
+    $('.x').remove();
+    $('h1').after('<p>new</p>');
+    expect(texts('main > p')).toEqual(['new', 'two']);
+    expect($('div').html()).toBe('<p>three</p>');
+
+    const xml = load('<r><i n="1"/><i n="2">v</i></r>', { xml: true });
+    expect(xml('i[n="2"]').text()).toBe('v');
+  });
+
   it('resolves nanoid and generates URL-safe ids of the requested length', () => {
     const mod = requireModule('nanoid') as {
       nanoid: (size?: number) => string;
