@@ -16,6 +16,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      // cheerio's packages still expect domutils 3's exports — see the file.
+      domutils: path.resolve(import.meta.dirname, './src/components/tools/apiclient/domutilsCompat.ts'),
     },
   },
   build: {

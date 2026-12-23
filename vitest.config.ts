@@ -7,12 +7,22 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      // cheerio's packages still expect domutils 3's exports — see the file.
+      domutils: path.resolve(import.meta.dirname, './src/components/tools/apiclient/domutilsCompat.ts'),
     },
   },
   test: {
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
+    server: {
+      deps: {
+        // Dependencies normally load straight from node_modules, which skips
+        // resolve.alias. These import domutils, so run them through Vite to
+        // test the same wiring the app build ships.
+        inline: [/\/node_modules\/(cheerio|cheerio-select|css-select|htmlparser2)\//],
+      },
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],
