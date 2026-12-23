@@ -1211,10 +1211,10 @@ function PortsView() {
                   side="bottom"
                   width={300}
                 >
-                  <span tabIndex={0} className="flex cursor-help items-center gap-1 uppercase tracking-wide focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus">
+                  <button type="button" className="flex cursor-help items-center gap-1 uppercase tracking-wide focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus">
                     {m('scope')}
                     <Info className="h-3 w-3 text-fg-mute/50" />
-                  </span>
+                  </button>
                 </Tooltip>
                 {sortHeader('process', m('process'))}
                 {sortHeader('mem', m('mem'), true)}

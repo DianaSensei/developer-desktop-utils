@@ -194,7 +194,7 @@ function hexDecode(input: string) {
   if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
     throw new Error('Not valid hex — expected an even number of 0-9 a-f characters.');
   }
-  return dec.decode(Uint8Array.from(clean.match(/../g) ?? [], (t) => parseInt(t, 16)));
+  return dec.decode(Uint8Array.from(clean.match(/../g) ?? [], (t) => Number.parseInt(t, 16)));
 }
 
 const byId = (id: string) => CODECS.find((c) => c.id === id)!;
@@ -370,7 +370,7 @@ function formatDigest(hex: string, step: PipelineStep): string {
   const format = step.digest ?? 'hex';
   if (format === 'hex') return step.upperHex ? hex.toUpperCase() : hex;
   const b64 = CryptoJS.enc.Hex.parse(hex).toString(CryptoJS.enc.Base64);
-  return format === 'base64' ? b64 : b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return format === 'base64' ? b64 : b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/={1,2}$/, '');
 }
 
 // ─── JWT / JWS helpers ─────────────────────────────────────────────────────────

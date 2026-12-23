@@ -7,7 +7,7 @@ import type { PluginSdk } from './sdk';
  */
 const PluginContext = createContext<PluginSdk | null>(null);
 
-export function PluginProvider({ sdk, children }: { sdk: PluginSdk; children: ReactNode }) {
+export function PluginProvider({ sdk, children }: { sdk: PluginSdk; children?: ReactNode }) {
   return createElement(PluginContext.Provider, { value: sdk }, children);
 }
 
@@ -30,7 +30,7 @@ export function usePluginSdkOptional(): PluginSdk | null {
 /** Wraps a plugin's root component in the provider. */
 export function withPluginSdk(sdk: PluginSdk, Component: ComponentType): ComponentType {
   const Wrapped = (props: Record<string, unknown>) =>
-    createElement(PluginProvider, { sdk, children: createElement(Component, props) });
+    createElement(PluginProvider, { sdk }, createElement(Component, props));
   Wrapped.displayName = `PluginHost(${sdk.id})`;
   return Wrapped as ComponentType;
 }

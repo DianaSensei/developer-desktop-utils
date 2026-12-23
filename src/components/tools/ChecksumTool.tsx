@@ -59,7 +59,7 @@ export function ChecksumTool() {
     if (!isTauri) return;
     let unlisten: (() => void) | undefined;
 
-    (async () => {
+    void (async () => {
       unlisten = await sdk.native.onFileDrop((event) => {
         // Only the tool in front takes a drop (others may be kept alive in
         // background tabs or the other split pane).

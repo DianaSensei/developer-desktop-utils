@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
+import { protectLiterals } from '@/components/tools/protectLiterals';
 import { EditorView, basicSetup } from 'codemirror';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
@@ -107,27 +108,13 @@ function applyClauseBreaks(text: string, ind: string): string {
   return result;
 }
 
-function protect(code: string, re: RegExp): [string, string[]] {
-  const store: string[] = [];
-  return [
-    code.replace(re, (m) => { const i = store.length; store.push(m); return `\x00${i}\x00`; }),
-    store,
-  ];
-}
-
 function restore(text: string, store: string[]): string {
   return text.replace(/\x00(\d+)\x00/g, (_, i) => store[Number(i)]);
 }
 
 export function formatSQL(input: string, opts: SqlFormatOptions): string {
   const ind = ' '.repeat(opts.indentSize);
-  const [text1, store] = protect(
-    input,
-    // A line comment keeps the newline that ends it, otherwise collapsing
-    // whitespace pulls the next line into the comment. `$tag$…$tag$` is a
-    // Postgres function body, not SQL to reformat.
-    /('(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`|\$([A-Za-z_]*)\$[\s\S]*?\$\2\$|--[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)/g
-  );
+  const [text1, store] = protectLiterals(input, 'sql');
   let text = text1;
   if (opts.collapseSpaces) text = text.replace(/[ \t]+/g, ' ');
   if (opts.uppercaseKeywords) text = text.replace(SQL_KEYWORD_RE, (m) => m.toUpperCase());
@@ -139,10 +126,7 @@ export function formatSQL(input: string, opts: SqlFormatOptions): string {
 
 export function formatMongo(input: string, indentSize: number): string {
   const ind = ' '.repeat(indentSize);
-  const [text1, store] = protect(
-    input,
-    /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\/[^\r\n]*(?:\r?\n|$)|\/\*[\s\S]*?\*\/)/g
-  );
+  const [text1, store] = protectLiterals(input, 'mongo');
   let text = text1.replace(/\s+/g, ' ').trim();
 
   let result = '';

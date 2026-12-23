@@ -36,7 +36,7 @@ function kindOf(v: unknown): 'array' | 'object' | 'null' | 'primitive' {
 // than a double keeps by their text, so 9007199254740993 and …992 differ.
 function scalarKey(v: unknown): string {
   if (v instanceof JsonNumberText) {
-    const digits = v.text.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '').length;
+    const digits = v.text.split(/e/i, 1)[0].replace(/\D/g, '').replace(/^0+/, '').length;
     const value = Number(v.text);
     return `n:${digits > 15 || !Number.isFinite(value) ? v.text : value}`;
   }
@@ -119,17 +119,18 @@ export function reindentJson(s: string): string {
   const unit = '  ';
   let out = '';
   let depth = 0;
-  for (let i = 0; i < t.length; i++) {
-    const c = t[i];
+  let i = 0;
+  while (i < t.length) {
+    const start = i;
+    const c = t[i++];
     if (c === '"') {
-      let j = i + 1;
-      while (j < t.length && t[j] !== '"') j += t[j] === '\\' ? 2 : 1;
-      out += t.slice(i, j + 1);
-      i = j;
+      while (i < t.length && t[i] !== '"') i += t[i] === '\\' ? 2 : 1;
+      i++;
+      out += t.slice(start, i);
     } else if (c === '{' || c === '[') {
-      let j = i + 1;
-      while (/\s/.test(t[j] ?? '')) j++;
-      if (t[j] === (c === '{' ? '}' : ']')) { out += c + t[j]; i = j; continue; }
+      let next = i;
+      while (/\s/.test(t[next] ?? '')) next++;
+      if (t[next] === (c === '{' ? '}' : ']')) { out += c + t[next]; i = next + 1; continue; }
       depth++;
       out += c + '\n' + unit.repeat(depth);
     } else if (c === '}' || c === ']') {

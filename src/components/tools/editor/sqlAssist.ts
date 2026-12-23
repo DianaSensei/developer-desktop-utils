@@ -94,7 +94,14 @@ const INSERT_MODIFIERS = new Set([
 
 const isName = (t: Tok | undefined) => !!t && (t.kind === 'ident' || (t.kind === 'word' && !/^@/.test(t.text)));
 const upper = (t: Tok | undefined) => (t && t.kind === 'word' ? t.text.toUpperCase() : '');
-const bare = (s: string) => s.replace(/^[@`"[]+|[`"\]]+$/g, '').toLowerCase();
+/** A name without its quotes and sigils, for comparing. */
+const bare = (s: string) => {
+  let from = 0;
+  let to = s.length;
+  while (from < to && '@`"['.includes(s[from])) from++;
+  while (to > from && '`"]'.includes(s[to - 1])) to--;
+  return s.slice(from, to).toLowerCase();
+};
 
 /** Value items between `start` (inclusive) and the first top-level token for
  *  which `stop` is true: each item's tokens, split on top-level commas. */
@@ -138,11 +145,12 @@ function pushHints(out: ColumnHint[], items: Tok[][], columns: string[]) {
 export function insertColumnHints(src: string): ColumnHint[] {
   const toks = tokenizeSql(src);
   const out: ColumnHint[] = [];
-  for (let i = 0; i < toks.length; i++) {
-    const kw = upper(toks[i]);
+  let i = 0;
+  while (i < toks.length) {
+    const kw = upper(toks[i++]);
     if (kw !== 'INSERT' && kw !== 'REPLACE') continue;
     // INSERT [IGNORE | OR REPLACE | …] [INTO] schema.table (columns)
-    let j = i + 1;
+    let j = i;
     while (INSERT_MODIFIERS.has(upper(toks[j]))) j++;
     if (!isName(toks[j])) continue;
     j++;
@@ -163,13 +171,13 @@ export function insertColumnHints(src: string): ColumnHint[] {
         if (toks[k]?.kind !== 'comma') break;
         k++;
       }
-      i = k - 1;
+      i = k;
     } else if (next === 'SELECT') {
       k++;
       while (SELECT_MODIFIERS.has(upper(toks[k]))) k++;
       const sel = splitItems(toks, k, (t, d) => d === 0 && (t.kind === 'semi' || t.kind === 'close' || SELECT_END.has(upper(t))));
       pushHints(out, sel.items, columns);
-      i = sel.end - 1;
+      i = sel.end;
     }
   }
   return out;

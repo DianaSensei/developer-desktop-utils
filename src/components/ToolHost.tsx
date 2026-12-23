@@ -218,20 +218,25 @@ function SplitDivider({ ratio, onChange, label }: { ratio: number; onChange: (ra
   return (
     <div
       ref={ref}
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={label}
-      aria-valuenow={Math.round(ratio)}
-      tabIndex={0}
-      onPointerDown={start}
+      role="presentation"
       onKeyDown={(e) => {
         if (e.key === 'ArrowLeft') { e.preventDefault(); onChange(ratio - 5); }
         if (e.key === 'ArrowRight') { e.preventDefault(); onChange(ratio + 5); }
       }}
-      className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize focus-visible:outline-hidden"
+      className="relative z-10 -mx-1 w-2 shrink-0"
       style={{ order: 1 }}
     >
-      <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover:bg-acc-edge group-focus-visible:bg-acc" />
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={label}
+        aria-valuenow={Math.round(ratio)}
+        tabIndex={0}
+        onPointerDown={start}
+        className="group absolute inset-0 cursor-col-resize focus-visible:outline-hidden"
+      >
+        <span className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover:bg-acc-edge group-focus-visible:bg-acc" />
+      </div>
     </div>
   );
 }
