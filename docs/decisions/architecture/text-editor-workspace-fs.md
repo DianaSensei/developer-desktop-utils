@@ -6,7 +6,7 @@ Tool **Text Editor** (`src/plugins/text-editor`, `src/components/tools/editor/`)
 những việc một editor kiểu VS Code làm: mở thư mục, liệt kê cây, đọc/ghi file, tạo / đổi tên
 / di chuyển / xoá file và thư mục. SDK hiện có (`sdk.files`) chỉ đọc/ghi **từng file** người
 dùng chọn qua hộp thoại — không liệt kê thư mục, không tạo/xoá/đổi tên. Còn `fs` plugin của
-Tauri thì scope chỉ có `fs:scope-appdata-recursive`.
+Tauri thì webview chỉ được các file đã chọn qua hộp thoại (không có `fs:scope-*` nào).
 
 Hai cách hiển nhiên đều sai:
 
@@ -22,7 +22,7 @@ Ranh giới ở **cấp thư mục**, giống ý tưởng của `dropped.rs` ở
 - **Workspace root** chỉ được thêm bởi `editor_pick_folder` — lệnh này **tự mở hộp thoại chọn
   thư mục từ Rust** (`tauri_plugin_dialog::DialogExt`) rồi ghi folder người dùng chọn vào
   `Roots`. Webview không bao giờ gửi "hãy cấp quyền cho folder X". Danh sách root được lưu ở
-  `<app_data>/editor-roots.json` (chỉ Rust ghi) nên mở lại "Recent" sau khi khởi động lại vẫn
+  `<app_data>/editor-roots.json` (chỉ Rust ghi được: webview không có quyền nào trong `app_data`) nên mở lại "Recent" sau khi khởi động lại vẫn
   an toàn. Xoá khỏi Recent (`editor_forget_root`) = thu hồi quyền.
 - Mọi lệnh khác (`editor_list_dir`, `_list_files`, `_stat`, `_read_file`, `_write_file`,
   `_create_file`, `_create_dir`, `_rename`, `_move`, `_delete`) đi qua `Roots` trong

@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/EncodeHashEncrypt.messages';
 import {
-  HASH_ALGORITHMS, PART_OPS, PIPELINE_CODECS, flattenJson,
+  HASH_ALGORITHMS, PART_OPS, PIPELINE_CODECS, flattenJsonText,
   type ComposePart, type ComposeSource, type PipelineStep, type StepOp,
 } from './pipelineEngine';
 
@@ -53,7 +53,7 @@ export function ComposeSection({ step, input, priorSteps, onUpdate, makeId, defa
     if (!input?.trim()) return [];
     try {
       const parsed: unknown = JSON.parse(input);
-      return parsed !== null && typeof parsed === 'object' ? Object.keys(flattenJson(parsed)) : [];
+      return parsed !== null && typeof parsed === 'object' ? Object.keys(flattenJsonText(input)) : [];
     } catch { return []; }
   }, [input]);
 

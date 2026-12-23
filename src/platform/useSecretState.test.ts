@@ -87,3 +87,17 @@ describe('useSecretState', () => {
     expect(result.current[0]).toEqual(['mac-dinh']);
   });
 });
+
+describe('kho không đọc được', () => {
+  it('không ghi giá trị đang hiện đè lên dữ liệu trong kho', async () => {
+    await secretSet('demo', 'accounts', JSON.stringify(['da-luu']));
+    const locked = { ...sdk, secrets: { ...sdk.secrets, get: async () => { throw new Error('keychain locked'); } } };
+
+    const { result } = renderHook(() => useSecretState<string[]>(locked, 'accounts', []));
+    await waitFor(() => expect(result.current[2]).toBe(true));
+    act(() => result.current[1](['moi']));
+
+    expect(result.current[0]).toEqual(['moi']);
+    expect(await secretGet('demo', 'accounts')).toBe(JSON.stringify(['da-luu']));
+  });
+});

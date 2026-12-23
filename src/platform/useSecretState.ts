@@ -7,7 +7,9 @@ import type { PluginSdk } from './sdk';
  *
  * The vault is asynchronous, so the first render has no data. The hook
  * returns a `ready` flag and writes nothing until the read finishes;
- * otherwise the initial value would overwrite the stored data.
+ * otherwise the initial value would overwrite the stored data. When the read
+ * fails it never writes: the vault may only be locked for now, and what the
+ * tool shows then is not what is stored.
  */
 export function useSecretState<T>(
   sdk: PluginSdk,
@@ -17,11 +19,13 @@ export function useSecretState<T>(
   const [state, setState] = useState<T>(initial);
   const [ready, setReady] = useState(false);
 
+  const unreadable = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
 
   useEffect(() => {
     let cancelled = false;
+    unreadable.current = false;
     void (async () => {
       try {
         const raw = await sdk.secrets.get(key);
@@ -38,6 +42,7 @@ export function useSecretState<T>(
         }
       } catch {
         // Missing permission or vault unavailable: keep the initial value.
+        unreadable.current = true;
         // The SDK has already recorded it in the audit log.
       } finally {
         if (!cancelled) setReady(true);
@@ -49,7 +54,7 @@ export function useSecretState<T>(
   }, [sdk, key]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || unreadable.current) return;
     void sdk.secrets.set(key, JSON.stringify(stateRef.current)).catch(() => {
       // Already recorded in the audit log by the SDK.
     });

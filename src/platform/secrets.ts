@@ -11,8 +11,7 @@ import { storageGet, storageRemove } from '@/lib/persistentStore';
  * - In Tauri: the encrypted Rust vault (`src-tauri/src/secrets_vault.rs`),
  *   AES-256-GCM with the key in the OS keychain. Per-plugin separation is
  *   enforced only by sdk.ts: any webview code can call `secret_vault_*`
- *   directly. Without a keychain the key file lives in app data, which the
- *   webview's fs scope can read.
+ *   directly.
  * - On the web (`npm run dev`): an in-memory map. Not `localStorage`, which
  *   the web build mirrors into the shared cache, and not `sessionStorage`,
  *   which still writes the values in clear text where any script on the
@@ -23,7 +22,6 @@ import { storageGet, storageRemove } from '@/lib/persistentStore';
  * reports which mode is active so Settings can show it.
  */
 
-const LEGACY_STORE_FILE = 'secrets.json';
 /** Web-build fallback vault; lives only as long as the page. */
 const webVault = new Map<string, string>();
 
@@ -33,8 +31,10 @@ export type VaultKeyMode = 'keychain' | 'file';
 export interface VaultStatus {
   encrypted: boolean;
   keyMode: VaultKeyMode;
-  /** `false` when data exists but the current key cannot decrypt it. */
+  /** `false` when data exists but cannot be opened (see `error`). */
   readable: boolean;
+  /** Why the vault cannot be opened, for display. */
+  error: string | null;
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -84,13 +84,27 @@ export async function secretKeys(pluginId: string): Promise<string[]> {
     .sort();
 }
 
-/** Current key mode, so Settings can state the protection in effect. */
+/**
+ * Current key mode, so Settings can state the protection in effect. Also
+ * tries again to open a vault that could not be opened (e.g. the keychain was
+ * locked at startup).
+ */
 export async function vaultStatus(): Promise<VaultStatus | null> {
   if (!isTauri) return null;
-  const raw = await call<{ encrypted: boolean; key_mode: VaultKeyMode; readable: boolean }>(
+  const raw = await call<{ encrypted: boolean; key_mode: VaultKeyMode; readable: boolean; error?: string | null }>(
     'secret_vault_status',
   );
-  return { encrypted: raw.encrypted, keyMode: raw.key_mode, readable: raw.readable };
+  return { encrypted: raw.encrypted, keyMode: raw.key_mode, readable: raw.readable, error: raw.error ?? null };
+}
+
+/** Deletes the vault and its key, so secrets can be saved again after the old
+ *  ones became unreadable. Only on the user's explicit choice. */
+export async function resetVault(): Promise<void> {
+  if (!isTauri) {
+    webVault.clear();
+    return;
+  }
+  await call<void>('secret_vault_reset');
 }
 
 /** No-op: the vault writes to disk on every command. Kept as the call site
@@ -185,31 +199,50 @@ export async function migrateVaultMoves(): Promise<string[]> {
 }
 
 /**
- * Moves secrets from the earlier unencrypted `secrets.json` (tauri-plugin-
- * store) into the encrypted vault, then clears the old store. A no-op for
- * new installs.
+ * Moves secrets from the earlier unencrypted `secrets.json` into the
+ * encrypted vault, then deletes that file. A no-op for new installs.
  */
 export async function migrateSecretsFromPlainStore(): Promise<number> {
   // Same reason as above; the plain store only existed in Tauri builds.
   if (!isTauri) return 0;
   let moved = 0;
-  try {
-    const { load } = await import('@tauri-apps/plugin-store');
-    const legacy = await load(LEGACY_STORE_FILE, { defaults: {}, autoSave: false });
-    const entries = await legacy.entries<string>();
-    for (const [key, value] of entries) {
-      if (typeof value !== 'string') continue;
-      await call<void>('secret_vault_set', { key, value });
-      moved += 1;
-    }
-    if (moved > 0) {
-      await legacy.clear();
-      await legacy.save();
-    }
-  } catch {
-    // No legacy file, or the store plugin failed to open it: nothing to move.
+  const entries = await call<Record<string, unknown> | null>('settings_legacy_secrets');
+  for (const [key, value] of Object.entries(entries ?? {})) {
+    if (typeof value !== 'string') continue;
+    await call<void>('secret_vault_set', { key, value });
+    moved += 1;
   }
+  // Only once every value is in the vault; a failure above leaves the file
+  // for the next launch.
+  if (moved > 0) await call<void>('settings_legacy_secrets_done');
   return moved;
+}
+
+let startupError: string | null = null;
+
+/** Why the vault could not be opened when the app started, or null. */
+export function vaultStartupError(): string | null {
+  return startupError;
+}
+
+/**
+ * All secret migrations, in order: the plain legacy vault first, then
+ * leftovers in the shared store, then entries whose owning plugin changed.
+ *
+ * Never throws. Each step can run again, so one that fails is picked up at
+ * the next launch; stopping startup here would leave a blank window with no
+ * way to fix the vault from inside the app (StartupProblems.tsx offers one).
+ */
+export async function migrateSecrets(): Promise<void> {
+  startupError = null;
+  try {
+    await migrateSecretsFromPlainStore();
+    await migrateSecretsFromSharedStore();
+    await migrateVaultMoves();
+  } catch (e) {
+    startupError = e instanceof Error ? e.message : String(e);
+    console.error('[secrets] the vault could not be opened at startup', e);
+  }
 }
 
 /** Test hook; there is no module state left to reset. */

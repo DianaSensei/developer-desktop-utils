@@ -51,6 +51,24 @@ describe('export', () => {
   });
 });
 
+describe('API Client credentials', () => {
+  const collections = JSON.stringify([{ id: 'c', name: 'Pay', items: [], auth: { type: 'bearer', token: 'tok' } }]);
+
+  it('are not exported, and an import leaves cookies and history in place', () => {
+    clear();
+    storageSet('devtool:api-client:apiclient:collections', collections);
+    storageSet('devtool:api-client:apiclient:cookies', '[{"value":"sid"}]');
+    storageSet('devtool:api-client:apiclient:history', '[1]');
+    const file = buildExport({ toolIds: ['api-client'], includeApp: false, now: NOW });
+    expect(Object.keys(file.tools['api-client'])).toEqual(['apiclient:collections']);
+    expect(serializeConfig(file)).not.toContain('tok"');
+
+    importConfig(file, { toolIds: ['api-client'], includeApp: false, mode: 'replace', label: 'x', now: NOW });
+    expect(storageGet('devtool:api-client:apiclient:cookies')).toBe('[{"value":"sid"}]');
+    expect(storageGet('devtool:api-client:apiclient:history')).toBe('[1]');
+  });
+});
+
 describe('parse', () => {
   it('rejects what is not a DevTool settings file', () => {
     expect(parseConfigFile('nope')).toEqual({ ok: false, error: 'notJson' });

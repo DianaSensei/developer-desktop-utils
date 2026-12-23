@@ -3,7 +3,9 @@ import { ChevronDown, ChevronRight, Globe, Search, ShieldCheck, Terminal, X } fr
 import { useFeatures } from '@/contexts/FeatureContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { VaultProblemDialog } from '@/components/StartupProblems';
 import { PLUGINS, SDK_VERSION, pluginAudit, vaultStatus, type AuditEntry, type VaultStatus } from '@/platform';
 
 /**
@@ -28,6 +30,7 @@ export function SettingsPlugins() {
   const { isFeatureEnabled } = useFeatures();
   const [entries, setEntries] = useState<AuditEntry[]>(() => pluginAudit.recent(MAX_ROWS));
   const [vault, setVault] = useState<VaultStatus | null>(null);
+  const [fixVault, setFixVault] = useState(false);
   // Collapsed by default: the log is long and rarely needed right away.
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditQuery, setAuditQuery] = useState('');
@@ -81,7 +84,15 @@ export function SettingsPlugins() {
             : vault.keyMode === 'keychain'
               ? t('settings.plugins.vaultKeychain')
               : t('settings.plugins.vaultFile')}
+          {!vault.readable && (
+            <Button variant="link" size="sm" className="ml-1.5 h-auto p-0 text-[11px]" onClick={() => setFixVault(true)}>
+              {t('settings.plugins.vaultFix')}
+            </Button>
+          )}
         </p>
+      )}
+      {fixVault && vault && !vault.readable && (
+        <VaultProblemDialog error={vault.error ?? t('settings.plugins.vaultUnreadable')} onClose={() => setFixVault(false)} />
       )}
 
       <div className="rounded-lg border divide-y">

@@ -87,9 +87,8 @@ mật — nó không phải, và biết chính xác nó LÀ gì quan trọng hơ
      một plugin mới kèm sidecar không đòi phát hành lại app.
 
   **Quyết định đồng ý lưu ở keychain của OS, không phải file trong
-  `app_data`:** capability mặc định cho webview ghi tự do vào `app_data`
-  (`fs:allow-write-file` + `fs:scope-appdata-recursive`), nên mọi thứ ở đó —
-  kể cả `extensions/index.json` — webview tự sửa được. Mỗi mục gắn với SHA-256
+  `app_data`:** webview không còn quyền ghi vào `app_data`, nhưng mọi chương
+  trình khác của người dùng thì có. Mỗi mục gắn với SHA-256
   của file: binary bị thay hay cập nhật thì hỏi lại. Máy không có keychain thì
   quyết định chỉ sống trong phiên (hỏi thừa, không bao giờ hỏi thiếu). Gỡ
   cài đặt thu hồi quyết định.

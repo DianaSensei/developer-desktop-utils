@@ -11,6 +11,7 @@ import { getPluginSdk, type PluginFetchInit } from '@/platform';
 import type { ApiRequest, ApiResponse, KeyValue, OAuth2Auth, VarMap } from './types';
 import { newKeyValue } from './types';
 import { substituteVars } from './vars';
+import { reformatJson } from '@/lib/exactJson';
 import { expandRequest, expandRows } from './dynamicVars';
 import { buildDigestHeader, parseDigestChallenge } from './digest';
 import { type Cookie, cookieHeader } from './cookies';
@@ -140,7 +141,7 @@ function buildHeaders(req: ApiRequest, sub: Sub, inheritedHeaders: KeyValue[][] 
   } else if (req.auth.type === 'basic') {
     const user = sub(req.auth.username);
     const pass = sub(req.auth.password);
-    setHeader('Authorization', `Basic ${btoa(`${user}:${pass}`)}`);
+    setHeader('Authorization', `Basic ${toBase64Utf8(`${user}:${pass}`)}`);
   } else if (req.auth.type === 'apikey' && req.auth.apiKey.placement === 'header' && req.auth.apiKey.key.trim()) {
     setHeader(sub(req.auth.apiKey.key), sub(req.auth.apiKey.value));
   }
@@ -152,6 +153,14 @@ function buildHeaders(req: ApiRequest, sub: Sub, inheritedHeaders: KeyValue[][] 
     if (ct) setHeader('Content-Type', ct === 'file' ? (req.body.fileType || 'application/octet-stream') : ct);
   }
   return headers;
+}
+
+// Base64 of the UTF-8 bytes (RFC 7617). `btoa` alone throws on any character
+// outside Latin-1, which a Vietnamese password has.
+function toBase64Utf8(text: string): string {
+  let bin = '';
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCodePoint(b);
+  return btoa(bin);
 }
 
 /** A header Send adds that isn't a row in the request's Headers table. */
@@ -232,6 +241,14 @@ function base64ToBlob(base64: string, type: string): Blob {
   return new Blob([bytes], { type: type || 'application/octet-stream' });
 }
 
+// The variables go in as written (minified), so a 64-bit id is not rounded on
+// its way out. Text that is not JSON is sent as no variables, as before.
+function graphqlBody(query: string, variables: string): string {
+  let vars = '{}';
+  try { if (variables.trim()) vars = reformatJson(variables, ''); } catch { /* not JSON */ }
+  return `{"query":${JSON.stringify(query)},"variables":${vars}}`;
+}
+
 // Build the request body. Returns undefined for methods/modes without a body.
 function buildBody(req: ApiRequest, sub: Sub): BodyInit | undefined {
   if (req.method === 'GET' || req.method === 'HEAD') return undefined;
@@ -243,9 +260,7 @@ function buildBody(req: ApiRequest, sub: Sub): BodyInit | undefined {
       return req.body.raw ? sub(req.body.raw) : undefined;
     case 'graphql': {
       const gql = req.body.graphql ?? { query: '', variables: '' };
-      let variables: unknown = {};
-      try { variables = gql.variables.trim() ? JSON.parse(sub(gql.variables)) : {}; } catch { variables = {}; }
-      return JSON.stringify({ query: sub(gql.query), variables });
+      return graphqlBody(sub(gql.query), sub(gql.variables));
     }
     case 'urlencoded': {
       const p = new URLSearchParams();
@@ -604,9 +619,8 @@ function resolveBody(req: ApiRequest, sub: Sub): ResolvedBody {
       return b.raw ? { type: 'raw', text: sub(b.raw), contentType: DISPLAY_CONTENT_TYPE[b.mode] ?? 'text/plain' } : { type: 'none' };
     case 'graphql': {
       const gql = b.graphql ?? { query: '', variables: '' };
-      let variables: unknown = {};
-      try { variables = gql.variables.trim() ? JSON.parse(sub(gql.variables)) : {}; } catch { variables = {}; }
-      return { type: 'raw', text: JSON.stringify({ query: sub(gql.query), variables }, null, 2), contentType: 'application/json' };
+      const text = reformatJson(graphqlBody(sub(gql.query), sub(gql.variables)), '  ');
+      return { type: 'raw', text, contentType: 'application/json' };
     }
     case 'urlencoded':
       return { type: 'urlencoded', fields: enabledPairs(b.form).map(([k, v]) => [sub(k), sub(v)]) };
@@ -719,11 +733,13 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
-// Pretty-print JSON bodies; leave everything else untouched.
+// Pretty-print JSON bodies; leave everything else untouched. Only whitespace
+// changes: the result is shown as the server's answer and, from the Format
+// button, sent as the body, so a long id or `10000.00` must stay as it is.
 export function prettyBody(body: string, contentType: string): string {
   if (/json/i.test(contentType) || /^\s*[[{]/.test(body)) {
     try {
-      return JSON.stringify(JSON.parse(body), null, 2);
+      return reformatJson(body, '  ');
     } catch {
       return body;
     }

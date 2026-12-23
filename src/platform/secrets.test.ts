@@ -70,39 +70,59 @@ describe('kho bí mật', () => {
  * before loading the module and replace the Rust vault with an in-memory fake.
  */
 describe('di trú từ store dùng chung — đường desktop', () => {
-  async function loadDesktopSecrets() {
+  async function loadDesktopSecrets({ legacy = {}, broken = '' }: { legacy?: Record<string, string>; broken?: string } = {}) {
     vi.resetModules();
     (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {};
 
     const vault = new Map<string, string>();
     vi.doMock('@tauri-apps/api/core', () => ({
       invoke: async (cmd: string, args: Record<string, string>) => {
+        if (broken && cmd.startsWith('secret_vault_')) throw broken;
         if (cmd === 'secret_vault_get') return vault.get(args.key) ?? null;
         if (cmd === 'secret_vault_set') { vault.set(args.key, args.value); return; }
         if (cmd === 'secret_vault_delete') { vault.delete(args.key); return; }
         if (cmd === 'secret_vault_keys') return [...vault.keys()];
         if (cmd === 'secret_vault_clear') { vault.clear(); return; }
+        if (cmd === 'settings_legacy_secrets') return { ...legacy };
+        if (cmd === 'settings_legacy_secrets_done') { for (const k of Object.keys(legacy)) delete legacy[k]; return; }
+        if (cmd.startsWith('settings_')) return;
         throw new Error(`lệnh không mong đợi: ${cmd}`);
       },
-    }));
-    vi.doMock('@tauri-apps/plugin-store', () => ({
-      load: async () => ({
-        entries: async () => [],
-        clear: async () => {},
-        save: async () => {},
-      }),
     }));
     // `vi.resetModules()` also recreates `persistentStore`; return the new
     // instance so the test seeds and reads what the module sees.
     const store = await import('@/lib/persistentStore');
-    return { mod: await import('@/platform/secrets'), store, vault };
+    return { mod: await import('@/platform/secrets'), store, vault, legacy };
   }
 
   afterEach(() => {
     delete (window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     vi.doUnmock('@tauri-apps/api/core');
-    vi.doUnmock('@tauri-apps/plugin-store');
     vi.resetModules();
+  });
+
+  it('chuyển secrets.json cũ vào kho rồi bỏ file đó', async () => {
+    const { mod, vault, legacy } = await loadDesktopSecrets({ legacy: { '2fa/accounts': 'seed' } });
+    expect(await mod.migrateSecretsFromPlainStore()).toBe(1);
+    expect(vault.get('2fa/accounts')).toBe('seed');
+    expect(legacy).toEqual({});
+  });
+
+  it('kho không mở được thì app vẫn khởi động, dữ liệu cũ còn nguyên và lỗi được ghi lại', async () => {
+    const { mod, store, legacy } = await loadDesktopSecrets({ legacy: { '2fa/accounts': 'seed' }, broken: 'keychain locked' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    store.storageSet('devtool:2fa:accounts', 'x');
+    await expect(mod.migrateSecrets()).resolves.toBeUndefined();
+    expect(mod.vaultStartupError()).toBe('keychain locked');
+    expect(store.storageGet('devtool:2fa:accounts')).toBe('x');
+    expect(legacy).toEqual({ '2fa/accounts': 'seed' });
+    vi.restoreAllMocks();
+  });
+
+  it('kho mở được thì không có lỗi khởi động', async () => {
+    const { mod } = await loadDesktopSecrets();
+    await mod.migrateSecrets();
+    expect(mod.vaultStartupError()).toBeNull();
   });
 
   it('chuyển seed 2FA sang kho rồi XOÁ bản cũ', async () => {

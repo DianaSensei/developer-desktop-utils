@@ -2,6 +2,8 @@
 // Supports: $ root, .key / ['key'], [index] (incl. negative), [*] wildcard,
 // and .. recursive descent. Returns the single match or an array of matches.
 
+import { ExactNumber } from '@/lib/exactJson';
+
 type Token =
   | { type: 'key'; value: string }
   | { type: 'index'; value: number }
@@ -34,10 +36,14 @@ function parsePath(expr: string): Token[] {
   return tokens;
 }
 
+/** Something with members to look into; an `ExactNumber` is a leaf. */
+const isTree = (item: unknown): item is object =>
+  !!item && typeof item === 'object' && !(item instanceof ExactNumber);
+
 function collectAll(item: unknown, out: unknown[]): void {
   out.push(item);
   if (Array.isArray(item)) item.forEach((v) => collectAll(v, out));
-  else if (item && typeof item === 'object') Object.values(item as object).forEach((v) => collectAll(v, out));
+  else if (isTree(item)) Object.values(item).forEach((v) => collectAll(v, out));
 }
 
 export function queryJson(data: unknown, expr: string): unknown {
@@ -50,13 +56,13 @@ export function queryJson(data: unknown, expr: string): unknown {
       if (tok.type === 'recurse') collectAll(item, next);
       else if (tok.type === 'wild') {
         if (Array.isArray(item)) next.push(...item);
-        else if (item && typeof item === 'object') next.push(...Object.values(item as object));
+        else if (isTree(item)) next.push(...Object.values(item));
       } else if (tok.type === 'index') {
         if (Array.isArray(item)) {
           const idx = tok.value < 0 ? item.length + tok.value : tok.value;
           if (idx >= 0 && idx < item.length) next.push(item[idx]);
         }
-      } else if (item && typeof item === 'object'
+      } else if (isTree(item)
         // Own properties only — `in` walks the prototype chain, so a filter
         // like `$.constructor` matched Object.prototype's member and returned
         // a function. An array's `length` is an own property, so `$.items.length`

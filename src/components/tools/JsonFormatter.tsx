@@ -28,9 +28,9 @@ import { useInputHistory } from '@/hooks/useInputHistory';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SplitPane } from '@/components/ui/split-pane';
 
-/** A number literal a double cannot hold exactly (an id above 2^53, more
- *  significant digits than a double keeps, `1e999`). It is kept as its
- *  source text so formatting never changes the value. */
+/** A number a double would rewrite: a long id, more digits than a double
+ *  keeps, `1e999`, `10000.00`. It is kept as its source text so formatting
+ *  never changes what was typed. */
 export class JsonNumberText {
   constructor(readonly text: string) {}
   toString(): string {
@@ -174,12 +174,9 @@ function parseLenient(text: string): JsonValue {
     const lexeme = src.slice(start, i).replace(/^\+/, '');
     const value = Number(lexeme);
     if (Number.isNaN(value)) fail('Invalid number');
-    const isInteger = /^-?\d+$/.test(lexeme);
-    const significantDigits = lexeme.replace(/[eE].*$/, '').replace(/[^0-9]/g, '').replace(/^0+/, '').length;
-    if (!Number.isFinite(value) || (isInteger && !Number.isSafeInteger(value)) || significantDigits > 17) {
-      return new JsonNumberText(lexeme);
-    }
-    return value;
+    // Lenient forms (`01`, `5.`) are not JSON numbers and take the value's text.
+    const isJson = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(lexeme);
+    return isJson && String(value) !== lexeme ? new JsonNumberText(lexeme) : value;
   };
 
   const parseValue = (): JsonValue => {

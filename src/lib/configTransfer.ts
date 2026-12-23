@@ -3,13 +3,15 @@
 //
 // What is in a file:
 // - `tools`: each tool's namespace in the settings store
-//   (`devtool:<toolId>:<key>`) — its options, collections, history, tasks…,
-//   exactly as stored (raw strings, so every value round-trips unchanged);
+//   (`devtool:<toolId>:<key>`) — its options, collections, tasks… — as
+//   stored (raw strings, so every value round-trips unchanged);
 // - `app` (whole-app export only): the shell's own `devtool-*` keys — theme,
 //   language, fonts, workspaces and tabs, sidebar order, favorites, shortcuts.
 //
 // What is never in a file: the encrypted secret vault (2FA seeds, API
-// tokens, passwords, the Jira token — platform/secrets.ts), files on disk
+// tokens, passwords, the Jira token — platform/secrets.ts), the API Client's
+// cookies, history and credentials typed into requests (exportSecrets.ts),
+// files on disk
 // (Text Editor folders and Local History), and per-machine bookkeeping
 // (pending update, last update check).
 //
@@ -20,6 +22,7 @@
 import {
   flushPersistentStore, freezeWrites, setThemePreference, storageGet, storageKeys, storageRemove, storageSet,
 } from '@/lib/persistentStore';
+import { isExported, withoutSecrets } from '@/lib/exportSecrets';
 
 export const CONFIG_FORMAT = 'devtool-config';
 export const CONFIG_VERSION = 1;
@@ -113,7 +116,7 @@ export function summarizeApp(data: Record<string, string> = readAppData()): { ke
 export function buildExport(opts: { toolIds: string[]; includeApp: boolean; appVersion?: string; now?: Date }): ConfigFile {
   const tools: ConfigFile['tools'] = {};
   for (const id of opts.toolIds) {
-    const data = readToolData(id);
+    const data = withoutSecrets(id, readToolData(id));
     if (Object.keys(data).length) tools[id] = data;
   }
   return {
@@ -217,9 +220,12 @@ function planImport(file: ConfigFile, opts: { toolIds: string[]; includeApp: boo
     const data = file.tools[id];
     if (!data) continue;
     const prefix = toolPrefix(id);
-    // Replace: the tool ends up with exactly the file's keys.
+    // Replace: the tool ends up with exactly the file's keys. What an export
+    // leaves out on purpose stays as it is on this machine.
     if (opts.mode === 'replace') {
-      for (const key of storageKeys()) if (key.startsWith(prefix)) writes.set(key, null);
+      for (const key of storageKeys()) {
+        if (key.startsWith(prefix) && isExported(id, key.slice(prefix.length))) writes.set(key, null);
+      }
     }
     for (const [k, v] of Object.entries(data)) writes.set(prefix + k, v);
   }
