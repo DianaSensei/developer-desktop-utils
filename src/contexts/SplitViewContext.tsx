@@ -70,7 +70,20 @@ export function SplitViewProvider({ children }: { children: ReactNode }) {
   // leaves them as they are.
   const tabIds = useMemo(() => new Set(tabs.map((t) => t.featureId)), [tabs]);
   const stored = views[active.id];
-  const toolId = activeToolId === 'settings' ? '' : activeToolId;
+
+  // The router applies a navigation as a transition, so for a moment the URL
+  // still names the tool that was open before a pane, or a workspace, changed.
+  // Until it moves on, go by where it is heading: taken at its word, the old
+  // tool would be put back into the new view, and saved there.
+  const [heading, setHeading] = useState<{ workspace: string; from: string | null; to: string | null }>(
+    { workspace: active.id, from: null, to: null },
+  );
+  if (heading.workspace !== active.id) setHeading({ workspace: active.id, from: activeToolId, to: active.activeToolId });
+  const openId = heading.from === activeToolId && heading.to ? heading.to : activeToolId;
+  useEffect(() => {
+    setHeading((h) => (h.from === null || h.from === activeToolId ? h : { ...h, from: null, to: null }));
+  }, [activeToolId]);
+  const toolId = openId === 'settings' ? '' : openId;
   const view = useMemo(
     () => reconcile(stored ?? singleView(toolId || active.activeToolId), toolId, (id) => tabIds.has(id)),
     [stored, toolId, tabIds, active.activeToolId],
@@ -86,8 +99,8 @@ export function SplitViewProvider({ children }: { children: ReactNode }) {
     savePaneViews(Object.fromEntries(Object.entries(views).filter(([id]) => ids.has(id))));
   }, [views, workspaces]);
 
-  const latest = useRef({ view, tabIds, tabs, wsId: active.id, activeToolId });
-  latest.current = { view, tabIds, tabs, wsId: active.id, activeToolId };
+  const latest = useRef({ view, tabIds, tabs, wsId: active.id, activeToolId, openId });
+  latest.current = { view, tabIds, tabs, wsId: active.id, activeToolId, openId };
 
   /** Open tabs, most recently used first. */
   const candidates = useCallback(() => {
@@ -97,10 +110,12 @@ export function SplitViewProvider({ children }: { children: ReactNode }) {
 
   /** Applies a change; the URL follows the focused pane. */
   const apply = useCallback((next: PaneView) => {
-    const { wsId, activeToolId: current } = latest.current;
+    const { wsId, activeToolId: from, openId: current } = latest.current;
     setViews((all) => ({ ...all, [wsId]: next }));
     const tool = next.panes[next.focus];
-    if (tool && tool !== current) navigate(locations.current.get(tool) ?? toolPath(tool));
+    if (!tool || tool === current) return;
+    setHeading({ workspace: wsId, from, to: tool });
+    navigate(locations.current.get(tool) ?? toolPath(tool));
   }, [navigate]);
 
   const setLayout = useCallback((layout: LayoutId) => {
