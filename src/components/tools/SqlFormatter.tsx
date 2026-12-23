@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
+import { protectLiterals } from '@/components/tools/protectLiterals';
 import { EditorView, basicSetup } from 'codemirror';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
@@ -21,7 +22,6 @@ import { ToggleChip } from '@/components/ui/toggle-chip';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
-import { protectLiterals } from '@/components/tools/protectLiterals';
 import MESSAGES from '@/components/tools/SqlFormatter.messages';
 import { PaneActions, PaneClearButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 
