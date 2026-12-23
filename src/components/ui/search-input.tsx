@@ -39,18 +39,18 @@ export const SearchInput = React.forwardRef<HTMLInputElement, SearchInputProps>(
         {...props}
       />
       <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
-      {trailing}
-      {clearable && value && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          aria-label={ui('clearSearch')}
-          title={ui('clear')}
-          className="rounded p-0.5 text-fg-mute transition-colors hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      )}
+        {trailing}
+        {clearable && value && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            aria-label={ui('clearSearch')}
+            title={ui('clear')}
+            className="rounded p-0.5 text-fg-mute transition-colors hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </div>
     );

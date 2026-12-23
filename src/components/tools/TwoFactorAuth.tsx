@@ -936,27 +936,27 @@ export function TwoFactorAuth() {
           </IconButton>
           {/* Accounts in and out, one group. */}
           <ButtonGroup aria-label={m('transferLabel')}>
-          <Button
-            variant="outline" size="sm"
-            className="text-xs gap-1.5"
-            onClick={() => setShowImport(true)}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {m('import')}
-          </Button>
-          {accounts.length > 0 && (
             <Button
-              variant="outline" size="icon"
-              className="text-fg-mute"
-              onClick={() => {
-                exportAccounts(sdk, accounts).catch((e) => flashNotice(m('exportFailed', { error: (e as Error).message })));
-              }}
-              title={m('exportAll')}
-              aria-label={m('exportAll')}
+              variant="outline" size="sm"
+              className="text-xs gap-1.5"
+              onClick={() => setShowImport(true)}
             >
-              <Download className="h-3.5 w-3.5" />
+              <Upload className="h-3.5 w-3.5" />
+              {m('import')}
             </Button>
-          )}
+            {accounts.length > 0 && (
+              <Button
+                variant="outline" size="icon"
+                className="text-fg-mute"
+                onClick={() => {
+                  exportAccounts(sdk, accounts).catch((e) => flashNotice(m('exportFailed', { error: (e as Error).message })));
+                }}
+                title={m('exportAll')}
+                aria-label={m('exportAll')}
+              >
+                <Download className="h-3.5 w-3.5" />
+              </Button>
+            )}
           </ButtonGroup>
           <Button
             size="sm"

@@ -657,7 +657,7 @@ export function DateTimeTool() {
             onClick={() => { setTzSwaps((n) => n + 1); setInputTz(outputTz); setOutputTz(inputTz); }}
             title={m('swapTz')}
             aria-label={m('swapTz')}
-            className="self-center @xl:mt-[18px] @xl:self-start"
+            className="self-center @xl:self-start"
           >
             <IconTurn icon={ArrowLeftRight} turns={tzSwaps} by={180} />
           </IconButton>

@@ -118,7 +118,7 @@ PaneTextarea.displayName = 'PaneTextarea';
  * line. Outside a `PaneHeader` it always shows.
  */
 function PaneActionLabel({ children }: { children: React.ReactNode }) {
-  return <span className="@max-sm/pane:hidden">{children}</span>;
+  return <span className="@max-xs/pane:hidden">{children}</span>;
 }
 
 /** Copy action of a `PaneHeader`: icon plus label, the same in every tool. */
@@ -127,7 +127,7 @@ function PaneCopyButton({ className, label, ...props }: CopyButtonProps) {
   return (
     <CopyButton
       label={label ?? ui('copy')}
-      labelClassName="@max-sm/pane:hidden"
+      labelClassName="@max-xs/pane:hidden"
       variant="ghost"
       size="sm"
       className={cn('h-6 px-2 text-xs text-fg-mute', className)}

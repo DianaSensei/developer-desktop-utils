@@ -465,30 +465,30 @@ function QrGenerator() {
             <div className="flex items-center gap-3 flex-wrap">
               {/* The two colors read as one pair, with the swap between them. */}
               <div className="flex items-center gap-1.5">
-              <div className="flex items-center gap-1.5" title={m('foreground')}>
-                <ColorPicker value={darkColor} onChange={setDarkColor} title={m('foreground')} />
-                <span className="text-xs text-fg-mute font-mono">{darkColor.toUpperCase()}</span>
-              </div>
-              <IconButton
-                size="xs"
-                disabled={transparent}
-                onClick={() => { setColorSwaps((n) => n + 1); setDarkColor(lightColor); setLightColor(darkColor); }}
-                title={m('swapColors')}
-                aria-label={m('swapColors')}
-              >
-                <IconTurn icon={ArrowLeftRight} turns={colorSwaps} by={180} className="h-3.5 w-3.5" />
-              </IconButton>
-              <div className={cn('flex items-center gap-1.5', transparent && 'opacity-40')} title={m('background')}>
-                <ColorPicker
-                  value={lightColor}
+                <div className="flex items-center gap-1.5" title={m('foreground')}>
+                  <ColorPicker value={darkColor} onChange={setDarkColor} title={m('foreground')} />
+                  <span className="text-xs text-fg-mute font-mono">{darkColor.toUpperCase()}</span>
+                </div>
+                <IconButton
+                  size="xs"
                   disabled={transparent}
-                  onChange={(c) => { setLightColor(c); setTransparent(false); }}
-                  title={m('background')}
-                />
-                <span className="text-xs text-fg-mute font-mono">
-                  {transparent ? m('transparent') : lightColor.toUpperCase()}
-                </span>
-              </div>
+                  onClick={() => { setColorSwaps((n) => n + 1); setDarkColor(lightColor); setLightColor(darkColor); }}
+                  title={m('swapColors')}
+                  aria-label={m('swapColors')}
+                >
+                  <IconTurn icon={ArrowLeftRight} turns={colorSwaps} by={180} className="h-3.5 w-3.5" />
+                </IconButton>
+                <div className={cn('flex items-center gap-1.5', transparent && 'opacity-40')} title={m('background')}>
+                  <ColorPicker
+                    value={lightColor}
+                    disabled={transparent}
+                    onChange={(c) => { setLightColor(c); setTransparent(false); }}
+                    title={m('background')}
+                  />
+                  <span className="text-xs text-fg-mute font-mono">
+                    {transparent ? m('transparent') : lightColor.toUpperCase()}
+                  </span>
+                </div>
               </div>
               <ToggleChip pressed={transparent} onPressedChange={setTransparent}>
                 {m('transparentBg')}
@@ -510,7 +510,7 @@ function QrGenerator() {
         </div>
         <ButtonGroup className="flex" aria-label={m('exportLabel')}>
           <CopyButton copyAction={copyImage} disabled={!dataUrl} variant="default" size="default" label={m('copyImage')} copiedLabel={m('copied')} title={m('copyImage')} iconClassName="h-4 w-4 [&_svg]:text-current" className="flex-1" />
-          <Button onClick={() => canvasRef.current && downloadPng(sdk, canvasRef.current)} disabled={!dataUrl} variant="outline" className="gap-1.5">
+          <Button onClick={() => canvasRef.current && downloadPng(sdk, canvasRef.current)} disabled={!dataUrl} variant="outline" title={m('downloadPng')} aria-label={m('downloadPng')} className="gap-1.5">
             <Download className="h-4 w-4" />
             PNG
           </Button>

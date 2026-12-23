@@ -85,22 +85,22 @@ export function FakeDataGenerator({ leading }: { leading?: ReactNode }) {
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-fg-mute">{m('seed')}</span>
           <ButtonGroup>
-          <Input
-            type="number"
-            value={seed}
-            onChange={(e) => setSeed(parseInt(e.target.value) || 0)}
-            className="h-ctl w-24 text-xs rounded-sm"
-          />
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => { setRolls((n) => n + 1); setSeed(Math.floor(Math.random() * 1e9)); }}
-            title={m('newSeed')}
-            aria-label={m('newSeed')}
-            className="text-fg-mute hover:text-fg"
-          >
-            <IconTurn icon={Dices} turns={rolls} />
-          </Button>
+            <Input
+              type="number"
+              value={seed}
+              onChange={(e) => setSeed(parseInt(e.target.value) || 0)}
+              className="h-ctl w-24 text-xs rounded-sm"
+            />
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => { setRolls((n) => n + 1); setSeed(Math.floor(Math.random() * 1e9)); }}
+              title={m('newSeed')}
+              aria-label={m('newSeed')}
+              className="text-fg-mute hover:text-fg"
+            >
+              <IconTurn icon={Dices} turns={rolls} />
+            </Button>
           </ButtonGroup>
         </div>
         <div className="flex items-center gap-1.5">

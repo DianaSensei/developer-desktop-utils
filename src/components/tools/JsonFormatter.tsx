@@ -763,32 +763,32 @@ export function JsonFormatter() {
               // in its field instead of taking a place in the bar.
               trailing={lowerQuery && (
                 <>
-                <span className="px-1 text-center font-mono text-xs tabular-nums text-fg-mute" aria-live="polite">
-                  {matchIndexes.length ? `${matchCursor + 1}/${matchIndexes.length}` : '0/0'}
-                </span>
-                <IconButton size="xs" disabled={!matchIndexes.length}
-                  onClick={() => jumpToMatch(-1)} title={m('prevMatch')} aria-label={m('prevMatch')}>
-                  <ChevronUp className="h-3.5 w-3.5" />
-                </IconButton>
-                <IconButton size="xs" disabled={!matchIndexes.length}
-                  onClick={() => jumpToMatch(1)} title={m('nextMatch')} aria-label={m('nextMatch')}>
-                  <ChevronDown className="h-3.5 w-3.5" />
-                </IconButton>
+                  <span className="px-1 text-center font-mono text-xs tabular-nums text-fg-mute" aria-live="polite">
+                    {matchIndexes.length ? `${matchCursor + 1}/${matchIndexes.length}` : '0/0'}
+                  </span>
+                  <IconButton size="xs" disabled={!matchIndexes.length}
+                    onClick={() => jumpToMatch(-1)} title={m('prevMatch')} aria-label={m('prevMatch')}>
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton size="xs" disabled={!matchIndexes.length}
+                    onClick={() => jumpToMatch(1)} title={m('nextMatch')} aria-label={m('nextMatch')}>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </IconButton>
                 </>
               )}
             />
             <ButtonGroup aria-label={m('foldLabel')}>
-            <Button variant="outline" size="icon" onClick={() => setCollapsed(new Set())} title={m('expandAll')} aria-label={m('expandAll')}>
-              <UnfoldVertical className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant="outline" size="icon"
-              onClick={() => setCollapsed(new Set(containerPaths.filter((path) => path !== '$')))}
-              title={m('collapseAll')}
-              aria-label={m('collapseAll')}
-            >
-              <FoldVertical className="h-3.5 w-3.5" />
-            </Button>
+              <Button variant="outline" size="icon" onClick={() => setCollapsed(new Set())} title={m('expandAll')} aria-label={m('expandAll')}>
+                <UnfoldVertical className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="outline" size="icon"
+                onClick={() => setCollapsed(new Set(containerPaths.filter((path) => path !== '$')))}
+                title={m('collapseAll')}
+                aria-label={m('collapseAll')}
+              >
+                <FoldVertical className="h-3.5 w-3.5" />
+              </Button>
             </ButtonGroup>
           </div>
         </div>

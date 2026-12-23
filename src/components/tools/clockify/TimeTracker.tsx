@@ -3,6 +3,7 @@ import { usePluginSdkFor } from '@/platform';
 import { Play, Square, Trash2, Plus, ChevronRight, Coffee, Timer as TimerIcon, Search, Download, SlidersHorizontal, Check, Pencil, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
 import { IconSwap } from '@/components/ui/icon-motion';
 import { Badge } from '@/components/ui/badge';
 import { Segmented } from '@/components/ui/segmented';
@@ -748,69 +749,76 @@ export function TimeTracker() {
             <span className="font-mono tabular-nums text-fg">{fmtTotal(periodTotal)}</span>
           </span>
 
-          {/* Search — expands inline on demand */}
-          {searchOpen || query ? (
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-mute" />
-              <Input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => { if (!query) setSearchOpen(false); }}
-                onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearchOpen(false); } }}
-                placeholder={tr('search')}
-                aria-label={tr('searchTasks')}
-                className="h-ctl w-44 pl-8 pr-7 text-xs"
-              />
-              {query && (
-                <button onClick={() => { setQuery(''); setSearchOpen(false); }} title={tr('clear')} aria-label={tr('clear')} className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-mute hover:text-fg">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          ) : (
-            <button onClick={() => setSearchOpen(true)} title={tr('searchTasks')} aria-label={tr('searchTasks')} className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg">
-              <Search className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          {/* Filters (icon + active-count badge) */}
-          <FilterControls
-            projectId={filterProject}
-            onProject={setFilterProject}
-            tagIds={filterTags}
-            onTags={setFilterTags}
-            activeCount={filterCount}
-            onClear={() => { setFilterProject('all'); setFilterTags([]); }}
-          />
-
-          {/* Export */}
-          <Popover
-            align="right"
-            className="w-40"
-            trigger={({ toggle }) => (
-              <button
-                onClick={() => hasExportable && toggle()}
-                disabled={!hasExportable}
-                className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg disabled:opacity-40"
-                title={hasExportable ? tr('exportVisible') : tr('nothingToExport')}
-                aria-label={tr('exportVisible')}
-              >
-                <Download className="h-3.5 w-3.5" />
+          {/* Search, filter and export all act on the list below: one group.
+              Two of them sit in a popover's wrapper, hence the inner rules. */}
+          <ButtonGroup
+            aria-label={tr('listTools')}
+            className="[&>div>button]:rounded-none [&>div:last-child>button]:rounded-r-sm [&>div:first-child>input]:rounded-r-none"
+          >
+            {/* Search — expands inline on demand */}
+            {searchOpen || query ? (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-mute" />
+                <Input
+                  autoFocus
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onBlur={() => { if (!query) setSearchOpen(false); }}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { setQuery(''); setSearchOpen(false); } }}
+                  placeholder={tr('search')}
+                  aria-label={tr('searchTasks')}
+                  className="h-ctl w-44 pl-8 pr-7 text-xs"
+                />
+                {query && (
+                  <button onClick={() => { setQuery(''); setSearchOpen(false); }} title={tr('clear')} aria-label={tr('clear')} className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-mute hover:text-fg">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button onClick={() => setSearchOpen(true)} title={tr('searchTasks')} aria-label={tr('searchTasks')} className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg">
+                <Search className="h-3.5 w-3.5" />
               </button>
             )}
-          >
-            {(close) => (
-              <div className="space-y-0.5">
-                <button onClick={() => doExport('csv', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
-                  <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportCsv')}
+
+            {/* Filters (icon + active-count badge) */}
+            <FilterControls
+              projectId={filterProject}
+              onProject={setFilterProject}
+              tagIds={filterTags}
+              onTags={setFilterTags}
+              activeCount={filterCount}
+              onClear={() => { setFilterProject('all'); setFilterTags([]); }}
+            />
+
+            {/* Export */}
+            <Popover
+              align="right"
+              className="w-40"
+              trigger={({ toggle }) => (
+                <button
+                  onClick={() => hasExportable && toggle()}
+                  disabled={!hasExportable}
+                  className="flex h-ctl w-ctl items-center justify-center rounded-sm border text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg disabled:opacity-40"
+                  title={hasExportable ? tr('exportVisible') : tr('nothingToExport')}
+                  aria-label={tr('exportVisible')}
+                >
+                  <Download className="h-3.5 w-3.5" />
                 </button>
-                <button onClick={() => doExport('json', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
-                  <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportJson')}
-                </button>
-              </div>
-            )}
-          </Popover>
+              )}
+            >
+              {(close) => (
+                <div className="space-y-0.5">
+                  <button onClick={() => doExport('csv', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
+                    <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportCsv')}
+                  </button>
+                  <button onClick={() => doExport('json', close)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-bg-2">
+                    <Download className="h-3.5 w-3.5 text-fg-mute" /> {tr('exportJson')}
+                  </button>
+                </div>
+              )}
+            </Popover>
+          </ButtonGroup>
         </div>
       </div>
 

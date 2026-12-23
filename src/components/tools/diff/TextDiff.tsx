@@ -223,28 +223,28 @@ export function TextDiff() {
             )
           )}
           <ButtonGroup aria-label={m('viewActions')}>
-          <Button
-            variant="outline"
-            size="icon"
-            title={m('swap')}
-            aria-label={m('swap')}
-            onClick={swap}
-            disabled={!hasContent}
-            className="text-fg-mute"
-          >
-            <IconTurn icon={ArrowLeftRight} turns={swaps} by={180} />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            title={collapseUnchanged ? m('showFull') : m('collapseUnchanged')}
-            aria-label={m('collapseUnchanged')}
-            aria-pressed={collapseUnchanged}
-            className={cn('text-fg-mute', collapseUnchanged && 'border-acc-edge bg-acc-tint text-acc-ink hover:bg-acc-tint-2')}
-            onClick={() => setCollapseUnchanged((v) => !v)}
-          >
-            <FoldVertical className="h-4 w-4" />
-          </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              title={m('swap')}
+              aria-label={m('swap')}
+              onClick={swap}
+              disabled={!hasContent}
+              className="text-fg-mute"
+            >
+              <IconTurn icon={ArrowLeftRight} turns={swaps} by={180} />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              title={collapseUnchanged ? m('showFull') : m('collapseUnchanged')}
+              aria-label={m('collapseUnchanged')}
+              aria-pressed={collapseUnchanged}
+              className={cn('text-fg-mute', collapseUnchanged && 'border-acc-edge bg-acc-tint text-acc-ink hover:bg-acc-tint-2')}
+              onClick={() => setCollapseUnchanged((v) => !v)}
+            >
+              <FoldVertical className="h-4 w-4" />
+            </Button>
           </ButtonGroup>
         </div>
       </ToolToolbar>

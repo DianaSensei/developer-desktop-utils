@@ -10,7 +10,7 @@ the app.
 
 - **The button of an input pane follows what you need:** Paste while it is empty, Clear when it has text, and Undo for a few seconds after a clear.
 - **Every button with only an icon says what it does** when you point at it or reach it with Tab.
-- **Options take less room.** Indent and quotes are small joined menus, Regex patterns are one menu with a line about each, and Generator and JSON have one toolbar row less. In a narrow pane, labels fold into their icons.
+- **Options take less room.** Indent and quotes are small joined menus, Regex patterns are one menu with a line about each, and Generator has one toolbar row less. In a narrow pane, labels fold into their icons.
 - **Actions on the same thing are joined:** copy and download a QR code, expand and collapse JSON, import and export 2FA accounts, From ⇄ To in Data Converter. JSON search shows the match count and the arrows inside the field.
 - **New swaps:** Encode can take its result as the next input and flip direction, Date/Time swaps its two time zones, and QR swaps the code and background colors.
 - **Icons show what happened:** they turn when you swap or generate again, change between start and stop or show and hide, and become a check when done. With "reduce motion" on in your system, nothing moves.
