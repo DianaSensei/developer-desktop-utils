@@ -8,6 +8,9 @@ import { useEffect, useState } from 'react';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { ArrowLeftRight, Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { IconTurn } from '@/components/ui/icon-motion';
+import { IndentSelect } from '@/components/ui/indent-select';
 import { ExplainBand } from '@/components/ui/explain-band';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CodeViewer, JsonEditor, SplitPane, TextEditor } from '@/design-system';
@@ -20,7 +23,7 @@ import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/DataConverter.messages';
 import {
-  ToolToolbar, ToolPane, PaneHeader, PaneActions, PaneButton, PaneClearButton, PaneCopyButton,
+  ToolToolbar, ToolPane, PaneHeader, PaneActions, PaneButton, PaneCopyButton, PaneInputButton,
 } from '@/components/ui/tool-layout';
 
 type Format = 'json' | 'yaml' | 'toml' | 'xml' | 'properties';
@@ -186,7 +189,9 @@ export function DataConverter() {
   }, [input, from, to, indent, xmlPretty]);
 
   // Swap directions: the current result becomes the new input.
+  const [swaps, setSwaps] = useState(0);
   const handleSwap = () => {
+    setSwaps((n) => n + 1);
     setFrom(to);
     setTo(from);
     if (output) setInput(output);
@@ -208,8 +213,8 @@ export function DataConverter() {
       {/* Toolbar */}
       <ToolToolbar>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {/* From → To */}
-          <div className="flex items-center gap-2">
+          {/* From ⇄ To, one control: the swap sits between what it swaps. */}
+          <ButtonGroup aria-label={m('direction')}>
             <Select value={from} onValueChange={(v) => setFrom(v as Format)}>
               <SelectTrigger className="h-ctl w-[104px] text-xs rounded-sm"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -217,14 +222,14 @@ export function DataConverter() {
               </SelectContent>
             </Select>
             <Button
-              variant="ghost"
+              variant="outline"
               size="icon"
               onClick={handleSwap}
               title={m('swapDirections')}
               aria-label={m('swapDirections')}
-              className="h-ctl w-ctl shrink-0 rounded-sm text-fg-mute hover:text-fg"
+              className="shrink-0 text-fg-mute hover:text-fg"
             >
-              <ArrowLeftRight className="h-4 w-4" />
+              <IconTurn icon={ArrowLeftRight} turns={swaps} by={180} />
             </Button>
             <Select value={to} onValueChange={(v) => setTo(v as Format)}>
               <SelectTrigger className="h-ctl w-[104px] text-xs rounded-sm"><SelectValue /></SelectTrigger>
@@ -232,21 +237,9 @@ export function DataConverter() {
                 {FORMATS.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
               </SelectContent>
             </Select>
-          </div>
+          </ButtonGroup>
 
-          <div className="h-4 w-px bg-line shrink-0" />
-
-          {/* Indent */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-fg-mute">{c('indent')}</span>
-            <Select value={indent} onValueChange={(v) => setIndent(v as '2' | '4')}>
-              <SelectTrigger className="h-ctl w-[88px] text-xs rounded-sm"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="2">{c('spaces', { n: 2 })}</SelectItem>
-                <SelectItem value="4">{c('spaces', { n: 4 })}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <IndentSelect value={indent} onValueChange={setIndent} options={['2', '4']} />
 
           {showXmlOpts && (
             <ToggleChip pressed={xmlPretty} onPressedChange={setXmlPretty}>
@@ -268,7 +261,7 @@ export function DataConverter() {
             <PaneHeader
               label={sourceLabel}
               hint={quickPasteHint}
-              action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+              action={<PaneInputButton value={input} onChange={setInput} />}
             />
             <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
               <SourceEditor
@@ -286,10 +279,13 @@ export function DataConverter() {
               label={m('result', { format: labelOf(to) })}
               action={(
                 <PaneActions>
-                  <PaneButton onClick={handleDownload} disabled={!output} title={m('downloadResult')}>
-                    <Download className="h-3.5 w-3.5" />
-                    {c('download')}
-                  </PaneButton>
+                  <PaneButton
+                    icon={<Download className="h-3.5 w-3.5" />}
+                    label={c('download')}
+                    title={m('downloadResult')}
+                    onClick={handleDownload}
+                    disabled={!output}
+                  />
                   <PaneCopyButton value={() => output} disabled={!output} />
                 </PaneActions>
               )}

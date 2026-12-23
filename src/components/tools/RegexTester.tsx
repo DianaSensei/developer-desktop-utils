@@ -1,11 +1,14 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Input } from '@/components/ui/input';
-import { PaneClearButton, PaneCopyButton, PaneHeader, PaneTextarea, ToolPane, ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneCopyButton, PaneHeader, PaneInputButton, PaneTextarea, ToolPane, ToolToolbar } from '@/components/ui/tool-layout';
 import { Textarea } from '@/components/ui/textarea';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { CopyButton } from '@/components/ui/copy-button';
-import { Regex } from 'lucide-react';
+import { ChevronDown, Highlighter, List, Regex, Replace, Shapes, TableProperties, type LucideIcon } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SplitPane } from '@/components/ui/split-pane';
 import { DataTable, Thead, Tbody, Tr, Th, Td, DataTableStatus } from '@/components/ui/data-table';
@@ -111,11 +114,11 @@ const MATCH_COLORS = [
   'bg-[hsl(var(--cat-5-c)/0.30)] text-fg',
 ];
 
-const RESULT_VIEWS: { id: ResultView; label: string }[] = [
-  { id: 'matches', label: 'Matches' },
-  { id: 'highlight', label: 'Highlight' },
-  { id: 'extract', label: 'Extract' },
-  { id: 'replace', label: 'Replace' },
+const RESULT_VIEWS: { id: ResultView; icon: LucideIcon }[] = [
+  { id: 'matches', icon: List },
+  { id: 'highlight', icon: Highlighter },
+  { id: 'extract', icon: TableProperties },
+  { id: 'replace', icon: Replace },
 ];
 
 interface MatchSegment {
@@ -290,6 +293,28 @@ export function RegexTester() {
       {/* Pattern + Flags row */}
       <ToolToolbar className="space-y-2">
         <div className="flex items-center gap-2">
+          {/* Presets: one button instead of a row of ten chips. The button
+              names the preset in use; each row says what it finds. */}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              title={activePreset ? m(`preset.${activePreset.label}` as 'preset.Email') : m('presets')}
+              aria-label={activePreset ? `${m('presets')}: ${activePreset.label}` : m('presets')}
+              data-hint=""
+              className={cn(buttonVariants({ variant: activePreset ? 'tint' : 'outline', size: 'sm' }), 'gap-1.5 text-xs')}
+            >
+              <Shapes className="h-3.5 w-3.5" />
+              <span className="hidden @lg:inline">{activePreset?.label ?? m('presetsShort')}</span>
+              <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-80">
+              {PRESETS.map((p) => (
+                <DropdownMenuItem key={p.label} active={activePreset?.label === p.label} onClick={() => loadPreset(p)}>
+                  <span className="block font-medium">{p.label}</span>
+                  <span className="block text-[11px] text-fg-mute">{m(`preset.${p.label}` as 'preset.Email')}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <span className="font-mono text-sm text-fg-mute select-none">/</span>
           <Input
             value={pattern}
@@ -310,7 +335,7 @@ export function RegexTester() {
                 aria-pressed={flags.includes(flag)}
                 onClick={() => toggleFlag(flag)}
                 className={cn(
-                  'w-6 rounded-md font-mono text-xs font-medium transition-all duration-150',
+                  'w-6 rounded-md font-mono text-xs font-medium transition-colors duration-fast ease-out-soft focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
                   flags.includes(flag)
                     ? 'bg-acc/10 text-acc-ink'
                     : 'text-fg-mute hover:text-fg'
@@ -327,33 +352,6 @@ export function RegexTester() {
         {patternError && (
           <p id="regex-pattern-error" role="alert" className="pl-4 font-mono text-xs text-bad">{patternError}</p>
         )}
-
-        {/* Preset chips — clicking loads both pattern and sample text */}
-        <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map((p) => (
-            <Button
-              key={p.label}
-              variant="outline"
-              size="sm"
-              aria-pressed={activePreset?.label === p.label}
-              onClick={() => loadPreset(p)}
-              className={cn(
-                'h-6 px-2 text-xs',
-                activePreset?.label === p.label &&
-                  'border-acc/30 bg-acc/10 text-acc-ink hover:bg-acc/15 hover:text-acc-ink'
-              )}
-            >
-              {p.label}
-            </Button>
-          ))}
-        </div>
-
-        {/* Active preset description — plain-language hint */}
-        {activePreset && (
-          <p className="text-[11px] text-fg-mute/80 leading-relaxed">
-            {m(`preset.${activePreset.label}` as 'preset.Email')} · {m('presetReload')}
-          </p>
-        )}
       </ToolToolbar>
 
       {/* Test text and results side by side; stacked in a narrow pane. The
@@ -369,7 +367,7 @@ export function RegexTester() {
             <PaneHeader
               label={m('testString')}
               hint={quickPasteHint}
-              action={<PaneClearButton onClick={() => setTestString('')} disabled={!testString} />}
+              action={<PaneInputButton value={testString} onChange={setTestString} />}
             />
             <PaneTextarea
               value={testString}
@@ -404,7 +402,7 @@ export function RegexTester() {
           />
           {!result.error && (
             <div role="tablist" aria-label={c('result')} className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 py-1">
-              {RESULT_VIEWS.map(({ id }) => (
+              {RESULT_VIEWS.map(({ id, icon: Icon }) => (
                 <button
                   key={id}
                   type="button"
@@ -412,10 +410,11 @@ export function RegexTester() {
                   aria-selected={resultView === id}
                   onClick={() => setResultView(id)}
                   className={cn(
-                    'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus',
                     resultView === id ? 'bg-acc-tint text-acc-ink' : 'text-fg-mute hover:bg-fg/[0.05] hover:text-fg',
                   )}
                 >
+                  <Icon className="h-3.5 w-3.5" />
                   {m(`view.${id}`)}
                 </button>
               ))}
@@ -423,7 +422,7 @@ export function RegexTester() {
           )}
 
           {/* Tab body */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
+          <div key={resultView} className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 motion-safe:animate-view-in">
             {result.error === TOO_SLOW && (
               <div className="px-3 py-2.5 bg-bad/8 border border-bad/20 rounded-lg">
                 <p className="font-mono text-sm text-bad">{m('tooSlow')}</p>

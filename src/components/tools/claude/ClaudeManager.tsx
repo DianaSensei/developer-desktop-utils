@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Check, Download, EyeOff, FolderOpen, FolderSearch, Pencil, Plus, RefreshCw, Terminal, Trash2, X } from 'lucide-react';
 import {
-  Badge, Button, Callout, ConfirmDialog, CopyButton, DataTable, EmptyState, IconButton, Input, LoadingRow, Spinner,
+  Badge, Button, ButtonGroup, Callout, ConfirmDialog, CopyButton, DataTable, EmptyState, IconButton, Input, LoadingRow, Spinner,
   SearchInput, SectionLabel, Segmented, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Stat,
   StatGrid, StatusDot, Switch, Tabs, Tbody, Td, Th, Thead, Tr, type BadgeTone, type StatusDotTone,
 } from '@/design-system';
@@ -560,12 +560,12 @@ function UsageView({ rows, profiles, fromHour, now, budgets, limits, setLimits, 
           </Callout>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-fg-mute">{m('exportLabel')}</span>
-            <Button size="sm" variant="outline" onClick={() => void exportAs('csv')}>
-              <Download className="mr-1.5 h-3.5 w-3.5" />CSV
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => void exportAs('json')}>
-              <Download className="mr-1.5 h-3.5 w-3.5" />JSON
-            </Button>
+            <ButtonGroup aria-label={m('exportLabel')}>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void exportAs('csv')}>
+                <Download className="h-3.5 w-3.5" />CSV
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void exportAs('json')}>JSON</Button>
+            </ButtonGroup>
           </div>
           {exportError && <Callout tone="error" size="sm">{exportError}</Callout>}
           <UsageTable title={m('byModel')} keyLabel={m('colModel')} groups={usageByModel(rows, fromHour)} formatKey={shortModel} {...shared} />

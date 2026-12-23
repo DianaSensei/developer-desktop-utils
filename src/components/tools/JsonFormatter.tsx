@@ -3,19 +3,20 @@ import { usePluginSdkFor, usePluginState } from '@/platform';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
 import {
-  PaneHeader, PaneClearButton, PaneCopyButton, ToolPane, ToolToolbar,
+  PaneHeader, PaneCopyButton, PaneInputButton, ToolPane, ToolToolbar,
 } from '@/components/ui/tool-layout';
-import { CodeViewer, ExplainBand, JsonSyntaxEditor, StatusChip } from '@/design-system';
-import { Button } from '@/components/ui/button';
+import {
+  Button, ButtonGroup, CodeViewer, ExplainBand, IconButton, IconSwap, IndentSelect, JsonSyntaxEditor, StatusChip,
+} from '@/design-system';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Eye,
-  EyeOff,
   FileJson,
   FoldVertical,
+  PanelLeftClose,
+  PanelLeftOpen,
   UnfoldVertical,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -27,6 +28,9 @@ import MESSAGES from '@/components/tools/JsonFormatter.messages';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SplitPane } from '@/components/ui/split-pane';
+
+/** Valid ↔ invalid: the chip pops in, so the change of state is noticed. */
+const CHIP_IN = 'motion-safe:animate-pop-in';
 
 /** A number literal a double cannot hold exactly (an id above 2^53, more
  *  significant digits than a double keeps, `1e999`). It is kept as its
@@ -705,7 +709,7 @@ export function JsonFormatter() {
       <PaneHeader
         label={c('input')}
         hint={quickPasteHint}
-        action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+        action={<PaneInputButton value={input} onChange={setInput} />}
       />
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
         <JsonSyntaxEditor
@@ -726,9 +730,9 @@ export function JsonFormatter() {
       <PaneHeader
         label={c('result')}
         hint={parsed.error ? (
-          <StatusChip tone="bad">{m('invalidJson')}</StatusChip>
+          <StatusChip key="bad" tone="bad" className={CHIP_IN}>{m('invalidJson')}</StatusChip>
         ) : hasValue ? (
-          <StatusChip tone={parsed.strict ? 'ok' : 'warn'}>{m(parsed.strict ? 'validJson' : 'lenientChip')}</StatusChip>
+          <StatusChip key={parsed.strict ? 'ok' : 'warn'} tone={parsed.strict ? 'ok' : 'warn'} className={CHIP_IN}>{m(parsed.strict ? 'validJson' : 'lenientChip')}</StatusChip>
         ) : undefined}
         action={<PaneCopyButton value={() => outputText} disabled={!hasValue} />}
       />
@@ -753,35 +757,39 @@ export function JsonFormatter() {
                 if (e.key === 'Enter') { e.preventDefault(); jumpToMatch(e.shiftKey ? -1 : 1); }
               }}
               placeholder={m('searchPlaceholder')}
-              className="h-ctl text-xs rounded-sm"
-              containerClassName="flex-1 min-w-[160px]"
-            />
-            {lowerQuery && (
-              <div className="flex items-center gap-0.5">
-                <span className="min-w-[3.5rem] text-center font-mono text-xs tabular-nums text-fg-mute" aria-live="polite">
+              className={cn('h-ctl text-xs rounded-sm', lowerQuery && 'pr-36')}
+              containerClassName="flex-1 min-w-[200px]"
+              // The count and the arrows belong to this search, so they sit
+              // in its field instead of taking a place in the bar.
+              trailing={lowerQuery && (
+                <>
+                <span className="px-1 text-center font-mono text-xs tabular-nums text-fg-mute" aria-live="polite">
                   {matchIndexes.length ? `${matchCursor + 1}/${matchIndexes.length}` : '0/0'}
                 </span>
-                <Button variant="ghost" size="icon" className="h-ctl w-ctl" disabled={!matchIndexes.length}
+                <IconButton size="xs" disabled={!matchIndexes.length}
                   onClick={() => jumpToMatch(-1)} title={m('prevMatch')} aria-label={m('prevMatch')}>
                   <ChevronUp className="h-3.5 w-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-ctl w-ctl" disabled={!matchIndexes.length}
+                </IconButton>
+                <IconButton size="xs" disabled={!matchIndexes.length}
                   onClick={() => jumpToMatch(1)} title={m('nextMatch')} aria-label={m('nextMatch')}>
                   <ChevronDown className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            )}
-            <Button variant="outline" size="sm" className="h-ctl rounded-sm" onClick={() => setCollapsed(new Set())} title={m('expandAll')} aria-label={m('expandAll')}>
+                </IconButton>
+                </>
+              )}
+            />
+            <ButtonGroup aria-label={m('foldLabel')}>
+            <Button variant="outline" size="icon" onClick={() => setCollapsed(new Set())} title={m('expandAll')} aria-label={m('expandAll')}>
               <UnfoldVertical className="h-3.5 w-3.5" />
             </Button>
             <Button
-              variant="outline" size="sm" className="h-ctl rounded-sm"
+              variant="outline" size="icon"
               onClick={() => setCollapsed(new Set(containerPaths.filter((path) => path !== '$')))}
               title={m('collapseAll')}
               aria-label={m('collapseAll')}
             >
               <FoldVertical className="h-3.5 w-3.5" />
             </Button>
+            </ButtonGroup>
           </div>
         </div>
       )}
@@ -862,7 +870,7 @@ export function JsonFormatter() {
         )}
 
         {parsed.value !== undefined && mode !== 'beautify' && (
-          <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
+          <div key={mode} className="flex flex-1 min-h-0 flex-col overflow-hidden p-2 motion-safe:animate-view-in">
             <CodeViewer value={outputText} language="json" />
           </div>
         )}
@@ -890,11 +898,22 @@ export function JsonFormatter() {
     </ToolPane>
   );
 
+  const quoteName = `${m('quotes')}: ${m(quote === '"' ? 'doubleQuote' : 'singleQuote')}`;
+
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <ToolToolbar>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* On the side it controls, like the panel toggles of an editor. */}
+          <IconButton
+            onClick={() => setShowInput((v) => !v)}
+            title={showInput ? m('hideInput') : m('showInput')}
+            aria-label={showInput ? m('hideInput') : m('showInput')}
+            aria-expanded={showInput}
+          >
+            <IconSwap on={showInput} off={PanelLeftOpen} icon={PanelLeftClose} />
+          </IconButton>
           <Segmented
             value={mode}
             onValueChange={setMode}
@@ -906,33 +925,24 @@ export function JsonFormatter() {
             aria-label={m('modeLabel')}
           />
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-fg-mute">{c('indent')}</span>
-            <Select value={indentKey} onValueChange={setIndentKey}>
-              <SelectTrigger className="h-ctl w-[108px] text-xs rounded-sm"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="2">{c('spaces', { n: 2 })}</SelectItem>
-                <SelectItem value="4">{c('spaces', { n: 4 })}</SelectItem>
-                <SelectItem value="tab">{c('tab')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-fg-mute">{m('quotes')}</span>
+          {/* How the output is written: indent and quotes, one group. */}
+          <ButtonGroup aria-label={m('styleLabel')}>
+            <IndentSelect value={indentKey} onValueChange={setIndentKey} options={['2', '4', 'tab']} />
             <Select value={quote} onValueChange={setQuote}>
-              <SelectTrigger className="h-ctl w-[112px] text-xs rounded-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger
+                className="w-auto gap-1.5 px-2.5 text-xs"
+                title={quoteName}
+                aria-label={quoteName}
+                data-hint=""
+              >
+                <SelectValue><span className="font-mono text-sm leading-none">{quote}a{quote}</span></SelectValue>
+              </SelectTrigger>
               <SelectContent>
                 <SelectItem value={'"'}>{m('doubleQuote')}</SelectItem>
                 <SelectItem value={"'"}>{m('singleQuote')}</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-
-          <Button variant="outline" size="sm" className="ml-auto h-ctl text-xs rounded-sm" onClick={() => setShowInput((v) => !v)}>
-            {showInput ? <EyeOff className="h-3 w-3 mr-1.5" /> : <Eye className="h-3 w-3 mr-1.5" />}
-            {showInput ? m('hideInput') : m('showInput')}
-          </Button>
+          </ButtonGroup>
         </div>
       </ToolToolbar>
 

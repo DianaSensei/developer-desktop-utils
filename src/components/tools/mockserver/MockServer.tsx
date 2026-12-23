@@ -2,12 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveConnection, usePluginMcpBridgeActive, usePluginSdkFor, usePluginState } from '@/platform';
 import {
   Play, Square, Plus, Copy as CopyIcon, Trash2, AlertTriangle, PanelRightClose, PanelRightOpen,
-  ChevronUp, ChevronDown, Upload, FileJson, Ban, Plug,
+  ChevronUp, ChevronDown, MoreHorizontal, Upload, FileJson, Ban, Plug,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { IconSwap } from '@/components/ui/icon-motion';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { CopyButton } from '@/components/ui/copy-button';
 import { PaneActions, PaneButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -166,9 +170,7 @@ export function MockServer() {
             >
               <Upload className="h-3.5 w-3.5" />
             </PaneButton>
-            <PaneButton onClick={addStub} aria-label={m('addStub')} title={m('addStub')}>
-              <Plus className="h-3.5 w-3.5" /> {m('add')}
-            </PaneButton>
+            <PaneButton icon={<Plus className="h-3.5 w-3.5" />} label={m('add')} onClick={addStub} title={m('addStub')} />
           </PaneActions>
         }
       />
@@ -210,12 +212,22 @@ export function MockServer() {
               <IconBtn label={m('moveDown')} title={m('moveDown')} disabled={i === config.stubs.length - 1} onClick={(e) => { e.stopPropagation(); moveStub(s.id, 1); }}>
                 <ChevronDown className="h-3.5 w-3.5" />
               </IconBtn>
-              <IconBtn label={m('duplicateStub')} title={m('duplicate')} onClick={(e) => { e.stopPropagation(); duplicateStub(s); }}>
-                <CopyIcon className="h-3.5 w-3.5" />
-              </IconBtn>
-              <IconBtn label={m('deleteStub')} title={m('delete')} danger onClick={(e) => { e.stopPropagation(); setPendingDelete(s); }}>
-                <Trash2 className="h-3.5 w-3.5" />
-              </IconBtn>
+              {/* Moving is repeated, so it stays one press; the rest is
+                  spelled out in a menu, away from the arrows. */}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={m('stubMore')}
+                  title={m('stubMore')}
+                  className="rounded p-1 text-fg-mute transition-colors hover:bg-bg-2 hover:text-fg"
+                >
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuItem icon={<CopyIcon className="h-3.5 w-3.5" />} onClick={() => duplicateStub(s)}>{m('duplicate')}</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => setPendingDelete(s)}>{m('delete')}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         ))}
@@ -287,17 +299,19 @@ export function MockServer() {
           aria-label={m('port')}
         />
 
-        {status.running ? (
-          <Button type="button" variant="destructive" size="sm" className="h-ctl text-xs" onClick={() => { void stop().catch(() => {}); }} disabled={busy}>
-            <Square className="mr-1 h-3.5 w-3.5" />
-            {m('stop')}
-          </Button>
-        ) : (
-          <Button type="button" size="sm" className="h-ctl text-xs" onClick={() => { void start().catch(() => {}); }} disabled={busy || !isTauri}>
-            <Play className="mr-1 h-3.5 w-3.5" />
-            {m('start')}
-          </Button>
-        )}
+        {/* One button for both: it keeps its place, and focus, when the
+            server starts or stops. */}
+        <Button
+          type="button"
+          variant={status.running ? 'destructive' : 'default'}
+          size="sm"
+          className="gap-1.5 text-xs"
+          onClick={() => { void (status.running ? stop() : start()).catch(() => {}); }}
+          disabled={busy || (!status.running && !isTauri)}
+        >
+          <IconSwap on={status.running} off={Play} icon={Square} className="h-3.5 w-3.5" />
+          {status.running ? m('stop') : m('start')}
+        </Button>
 
         <div className="flex items-center gap-1 rounded-md border bg-bg-2/30 px-2 py-1 font-mono text-xs">
           <span className="text-fg-mute">{baseUrl}</span>
@@ -332,7 +346,7 @@ export function MockServer() {
           className="h-ctl text-xs text-fg-mute"
           onClick={() => setLogVisible((v) => !v)}
         >
-          {logVisible ? <PanelRightClose className="mr-1 h-3.5 w-3.5" /> : <PanelRightOpen className="mr-1 h-3.5 w-3.5" />}
+          <IconSwap on={logVisible} off={PanelRightOpen} icon={PanelRightClose} className="mr-1.5 h-3.5 w-3.5" />
           {logVisible ? m('hideLog') : m('showLog')}
         </Button>
       </ToolToolbar>
@@ -426,14 +440,13 @@ export function MockServer() {
 
 // Small hover-action icon button used in the stub list rows.
 function IconBtn({
-  children, onClick, label, title, disabled, danger,
+  children, onClick, label, title, disabled,
 }: {
   children: React.ReactNode;
   onClick: (e: React.MouseEvent) => void;
   label: string;
   title: string;
   disabled?: boolean;
-  danger?: boolean;
 }) {
   return (
     <button
@@ -444,7 +457,7 @@ function IconBtn({
       title={title}
       className={cn(
         'rounded p-1 text-fg-mute transition-colors',
-        disabled ? 'cursor-default opacity-30' : danger ? 'hover:bg-bg-2 hover:text-bad' : 'hover:bg-bg-2 hover:text-fg',
+        disabled ? 'cursor-default opacity-30' : 'hover:bg-bg-2 hover:text-fg',
       )}
     >
       {children}

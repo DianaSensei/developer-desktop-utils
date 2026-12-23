@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Segmented } from '@/components/ui/segmented';
 import { Callout } from '@/components/ui/callout';
-import { PaneActions, PaneButton, PaneClearButton, PaneCopyButton, PaneHeader, PaneTextarea, ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneActions, PaneButton, PaneInputButton, PaneCopyButton, PaneHeader, PaneTextarea, ToolToolbar } from '@/components/ui/tool-layout';
 import { CodeViewer } from '@/design-system';
 import { JsonEditor } from '@/components/ui/code-editor';
 import { usePluginSdkFor, usePluginState, useSecretState } from '@/platform';
@@ -165,7 +165,7 @@ export function JwtDebugger() {
         <div className="flex shrink-0 flex-col border-b border-line" style={{ height: '150px' }}>
           <PaneHeader label={m('jwtToken')} hint={quickPasteHint} action={(
             <PaneActions>
-              <PaneClearButton onClick={() => { setToken(''); setOutcome(null); }} disabled={!token} />
+              <PaneInputButton value={token} onChange={(v) => { setToken(v); setOutcome(null); }} />
               <PaneCopyButton value={token} disabled={!token} />
             </PaneActions>
           )} />

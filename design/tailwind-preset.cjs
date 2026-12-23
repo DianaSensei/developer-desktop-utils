@@ -145,6 +145,10 @@ module.exports = {
           to: { opacity: 0, transform: 'scale(.97)' },
         },
 
+        /* A pane whose content was replaced (tab or mode switch, new result).
+           Opacity only: moving a whole pane would read as a page change. */
+        'view-in': { from: { opacity: 0 }, to: { opacity: 1 } },
+
         /* Self-drawing tick; the component sets `stroke-dasharray`, this animates
            dashoffset to 0. Drawn rather than faded so it reads as "just done". */
         'tick-draw': {
@@ -176,6 +180,7 @@ module.exports = {
         // Asymmetric enter/exit (rule 1 in tokens.css), shared by every pop-up surface.
         'pop-in': 'pop-in var(--dur-base) var(--ease-out-soft)',
         'pop-out': 'pop-out var(--dur-exit) var(--ease-in-soft) forwards',
+        'view-in': 'view-in var(--dur-base) var(--ease-out-soft)',
         'tick-draw': 'tick-draw var(--dur-fast) var(--ease-out-soft) forwards',
         shimmer: 'shimmer 1.4s ease-in-out infinite',
         'ring-ping': 'ring-ping var(--dur-slow) var(--ease-out-soft) forwards',

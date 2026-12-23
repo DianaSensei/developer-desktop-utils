@@ -103,6 +103,7 @@ export default defineMessages({
   noMatchBadge: { vi: 'không khớp', en: 'no match' },
   deletedStub: { vi: '(stub đã xoá)', en: '(deleted stub)' },
   noStub: { vi: 'Không stub nào — response mặc định', en: 'No stub — default response' },
+  stubMore: { vi: 'Nhân bản, xoá', en: 'Duplicate, delete' },
   requestHeaders: { vi: 'Header của request', en: 'Request headers' },
   requestBody: { vi: 'Body của request', en: 'Request body' },
   chooseFile: { vi: 'Chọn file…', en: 'Choose file…' },

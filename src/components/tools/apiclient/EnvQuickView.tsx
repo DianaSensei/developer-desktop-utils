@@ -11,6 +11,7 @@ import { Eye, EyeOff, Folder, Globe, KeyRound, Layers, Settings2 } from 'lucide-
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import { IconSwap } from '@/components/ui/icon-motion';
 import { SectionLabel } from '@/components/ui/section-label';
 import type { Environment, ResolvedVar, ResolvedVarSource } from './types';
 import { t } from './i18n';
@@ -82,7 +83,7 @@ export function EnvQuickView({ collectionEnv, globalEnv, resolvedVars, onManageE
               title={revealSecrets ? t('qv.hideSecrets') : t('qv.revealSecrets')}
               aria-label={revealSecrets ? t('qv.hideSecrets') : t('qv.revealSecrets')}
             >
-              {revealSecrets ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              <IconSwap on={revealSecrets} off={Eye} icon={EyeOff} className="h-3.5 w-3.5" />
             </button>
           )}
         </div>

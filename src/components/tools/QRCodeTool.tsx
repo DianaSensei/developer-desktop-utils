@@ -4,12 +4,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Callout } from '@/components/ui/callout';
 import { ColorPicker } from '@/components/ui/color-picker';
+import { IconButton } from '@/components/ui/icon-button';
 import { Segmented } from '@/components/ui/segmented';
 import { CopyButton } from '@/components/ui/copy-button';
-import { Copy, Download, Check, Upload, X, QrCode as QrCodeIcon, ScanLine, ExternalLink, ClipboardPaste } from 'lucide-react';
+import { ArrowLeftRight, Download, Upload, X, QrCode as QrCodeIcon, ScanLine, ExternalLink, ClipboardPaste } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import QRCode from 'qrcode';
-import { type PluginSdk, usePluginConfig, usePluginSdkFor, usePluginState } from '@/platform';
+import { type PluginSdk, usePluginSdkFor, usePluginState } from '@/platform';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useTauriFileDrop } from '@/hooks/useTauriFileDrop';
 import { useImagePaste } from '@/hooks/useImagePaste';
@@ -19,6 +20,8 @@ import { cn } from '@/lib/utils';
 import { isTauri } from '@/lib/platform';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/QRCodeTool.messages';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { IconTurn } from '@/components/ui/icon-motion';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { ToolToolbar } from '@/components/ui/tool-layout';
 import { ToolForm } from '@/components/ui/tool-section';
@@ -325,7 +328,6 @@ function QrGenerator() {
   const m = useMessages(MESSAGES);
   const quickPasteHint = useQuickPasteHint();
   const sdk = usePluginSdkFor('qrcode');
-  const config = usePluginConfig();
   const [text,        setText]        = usePluginState(sdk, 'qrcode:text',        '', { legacyKey: 'devtool:qrcode:text' });
   const [darkColor,   setDarkColor]   = usePluginState(sdk, 'qrcode:dark',        '#000000', { legacyKey: 'devtool:qrcode:dark' });
   const [lightColor,  setLightColor]  = usePluginState(sdk, 'qrcode:light',       '#FFFFFF', { legacyKey: 'devtool:qrcode:light' });
@@ -338,10 +340,7 @@ function QrGenerator() {
 
   const [dataUrl, setDataUrl] = useState('');
   const [error,   setError]   = useState('');
-  const [copied,  setCopied]  = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
 
   useQuickPaste(setText);
   useInputHistory(text, setText);
@@ -359,6 +358,8 @@ function QrGenerator() {
       .catch(() => { if (!cancelled) { setError(m('generateFailed')); setDataUrl(''); } });
     return () => { cancelled = true; };
   }, [text, darkColor, lightColor, transparent, frame, logo, customImageUrl]);
+
+  const [colorSwaps, setColorSwaps] = useState(0);
 
   const handleUpload = async () => {
     try {
@@ -379,16 +380,14 @@ function QrGenerator() {
 
   const copyImage = async () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return false;
     try {
       const blob = await new Promise<Blob>((res, rej) =>
         canvas.toBlob((b) => (b ? res(b) : rej()), 'image/png')
       );
       await copyImageToClipboard(blob);
-      setCopied(true);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      copyTimer.current = setTimeout(() => setCopied(false), config.editor.copyFeedbackMs);
-    } catch { setError(m('imageClipboardUnsupported')); }
+      return true;
+    } catch { setError(m('imageClipboardUnsupported')); return false; }
   };
 
   const chip = (active: boolean) =>
@@ -464,11 +463,22 @@ function QrGenerator() {
           <div className="flex items-center gap-3 px-3 py-2.5">
             <span className="w-12 shrink-0 text-xs text-fg-mute font-medium">{m('color')}</span>
             <div className="flex items-center gap-3 flex-wrap">
+              {/* The two colors read as one pair, with the swap between them. */}
               <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5" title={m('foreground')}>
                 <ColorPicker value={darkColor} onChange={setDarkColor} title={m('foreground')} />
-                <span className="text-xs text-fg-mute font-mono">{darkColor.toUpperCase()} FG</span>
+                <span className="text-xs text-fg-mute font-mono">{darkColor.toUpperCase()}</span>
               </div>
-              <div className={cn('flex items-center gap-1.5', transparent && 'opacity-40')}>
+              <IconButton
+                size="xs"
+                disabled={transparent}
+                onClick={() => { setColorSwaps((n) => n + 1); setDarkColor(lightColor); setLightColor(darkColor); }}
+                title={m('swapColors')}
+                aria-label={m('swapColors')}
+              >
+                <IconTurn icon={ArrowLeftRight} turns={colorSwaps} by={180} className="h-3.5 w-3.5" />
+              </IconButton>
+              <div className={cn('flex items-center gap-1.5', transparent && 'opacity-40')} title={m('background')}>
                 <ColorPicker
                   value={lightColor}
                   disabled={transparent}
@@ -476,8 +486,9 @@ function QrGenerator() {
                   title={m('background')}
                 />
                 <span className="text-xs text-fg-mute font-mono">
-                  {transparent ? m('transparent') : `${lightColor.toUpperCase()} BG`}
+                  {transparent ? m('transparent') : lightColor.toUpperCase()}
                 </span>
+              </div>
               </div>
               <ToggleChip pressed={transparent} onPressedChange={setTransparent}>
                 {m('transparentBg')}
@@ -497,16 +508,13 @@ function QrGenerator() {
             ? <img src={dataUrl} alt={m('qrAlt')} className="w-[280px] max-w-full" />
             : <EmptyState icon={QrCodeIcon} title={m('previewEmpty')} />}
         </div>
-        <div className="flex gap-2">
-          <Button onClick={copyImage} disabled={!dataUrl} className="flex-1">
-            {copied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-            {copied ? m('copied') : m('copyImage')}
+        <ButtonGroup className="flex" aria-label={m('exportLabel')}>
+          <CopyButton copyAction={copyImage} disabled={!dataUrl} variant="default" size="default" label={m('copyImage')} copiedLabel={m('copied')} title={m('copyImage')} iconClassName="h-4 w-4 [&_svg]:text-current" className="flex-1" />
+          <Button onClick={() => canvasRef.current && downloadPng(sdk, canvasRef.current)} disabled={!dataUrl} variant="outline" className="gap-1.5">
+            <Download className="h-4 w-4" />
+            PNG
           </Button>
-          <Button onClick={() => canvasRef.current && downloadPng(sdk, canvasRef.current)} disabled={!dataUrl} variant="outline" className="flex-1">
-            <Download className="mr-2 h-4 w-4" />
-            {m('downloadPng')}
-          </Button>
-        </div>
+        </ButtonGroup>
       </div>
     </div>
   );

@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { useQuickPaste } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
+import { IconSwap } from '@/components/ui/icon-motion';
 import MESSAGES from '@/components/tools/EncodeHashEncrypt.messages';
 import {
   ENCRYPT_ALGOS, HASH_ALGORITHMS, HMAC_ALGORITHMS, JWS_ALGORITHMS, JWT_ALGORITHMS,
@@ -554,7 +555,7 @@ function KeyField({ value, onChange, show, onToggle, placeholder, multiline, add
         multiline ? 'top-2' : 'top-1/2 -translate-y-1/2',
       )}
     >
-      {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      <IconSwap on={show} off={Eye} icon={EyeOff} className="h-4 w-4" />
     </button>
   );
 

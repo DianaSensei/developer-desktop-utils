@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, type ReactNode } from 'react';
 import { usePluginConfig, usePluginSdkFor, usePluginState } from '@/platform';
 import { Input } from '@/components/ui/input';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -9,6 +9,7 @@ import { randomInt, randomString, randomUnitFloat } from '@/lib/secureRandom';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/Generator.messages';
 import COMMON from '@/components/tools/common.messages';
+import { IconTurn } from '@/components/ui/icon-motion';
 import { ToggleChip } from '@/components/ui/toggle-chip';
 import { Button } from '@/components/ui/button';
 import { ToolForm } from '@/components/ui/tool-section';
@@ -65,7 +66,7 @@ function ResultList({ items }: { items: string[] }) {
   );
 }
 
-export function RandomGenerator() {
+export function RandomGenerator({ leading }: { leading?: ReactNode }) {
   const m = useMessages(MESSAGES);
   const c = useMessages(COMMON);
   const sdk = usePluginSdkFor('generator');
@@ -117,6 +118,9 @@ export function RandomGenerator() {
     setResults(Array.from({ length: clamp(count, 1, maxTextCount) }, () => randomString(clamp(textLen, 1, maxTextLength), charset)));
   }, [count, charsets, customChars, textLen, maxTextCount, maxTextLength]);
 
+  // Presses of Generate: turns the icon and fades the new batch in, since two
+  // batches of random values look alike.
+  const [runs, setRuns] = useState(0);
   const handleGenerate = () => {
     if (mode === 'uuid') generateUuids();
     else if (mode === 'number') generateNumbers();
@@ -135,6 +139,7 @@ export function RandomGenerator() {
     <div className="flex flex-col h-full">
       {/* Toolbar */}
       <ToolToolbar className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {leading}
         <Segmented
           tone="quiet"
           value={mode}
@@ -159,12 +164,10 @@ export function RandomGenerator() {
         {mode === 'number' && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1">
-              <span className="text-xs text-fg-mute">{m('min')}</span>
-              <Input type="number" value={numMin} onChange={(e) => setNumMin(parseFloat(e.target.value) || 0)} className="h-ctl text-xs w-20 rounded-sm" />
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-fg-mute">{m('max')}</span>
-              <Input type="number" value={numMax} onChange={(e) => setNumMax(parseFloat(e.target.value) || 0)} className="h-ctl text-xs w-20 rounded-sm" />
+              <span className="text-xs text-fg-mute">{m('range')}</span>
+              <Input type="number" aria-label={m('min')} title={m('min')} value={numMin} onChange={(e) => setNumMin(parseFloat(e.target.value) || 0)} className="h-ctl text-xs w-20 rounded-sm" />
+              <span className="text-xs text-fg-mute">–</span>
+              <Input type="number" aria-label={m('max')} title={m('max')} value={numMax} onChange={(e) => setNumMax(parseFloat(e.target.value) || 0)} className="h-ctl text-xs w-20 rounded-sm" />
             </div>
             <div className="flex items-center gap-1">
               <span className="text-xs text-fg-mute">{m('decimals')}</span>
@@ -198,14 +201,14 @@ export function RandomGenerator() {
           </div>
         )}
 
-        <Button size="sm" onClick={handleGenerate} className="ml-auto h-ctl shrink-0 gap-1.5 rounded-sm text-xs">
-          <RefreshCw className="h-3 w-3" />{c('generate')}
+        <Button size="sm" onClick={() => { setRuns((n) => n + 1); handleGenerate(); }} className="ml-auto h-ctl shrink-0 gap-1.5 rounded-sm text-xs">
+          <IconTurn icon={RefreshCw} turns={runs} className="h-3.5 w-3.5" />{c('generate')}
         </Button>
       </ToolToolbar>
 
       {/* Results */}
       <ToolForm>
-        <ResultList items={results} />
+        <div key={runs} className="motion-safe:animate-view-in"><ResultList items={results} /></div>
         {mode === 'number' && numError && <p role="alert" className="text-xs text-bad">{numError}</p>}
         {!results.length && !(mode === 'number' && numError) && (
           <p className="py-16 text-center text-sm text-fg-mute">{m('configureHint')}</p>

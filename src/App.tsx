@@ -50,6 +50,7 @@ import { ExperimentalDot, ExperimentalMark } from '@/components/ExperimentalBadg
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Keycap } from '@/components/ui/keycap';
+import { HintLayer } from '@/components/ui/hint-layer';
 import { FeatureProvider, useFeatures } from '@/contexts/FeatureContext';
 import { LocaleProvider, useLocale } from '@/contexts/LocaleContext';
 import type { TranslationKey } from '@/lib/i18n';
@@ -1107,6 +1108,7 @@ function App() {
                           <McpUtilityBridge />
                           <TaskReminders />
                           <GlobalToolShortcuts />
+                          <HintLayer />
                          </SplitViewProvider>
                         </WorkspaceProvider>
                       </Router>

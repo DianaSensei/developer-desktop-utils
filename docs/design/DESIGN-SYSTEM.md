@@ -165,6 +165,19 @@ Two complementary scales, both layered and low-alpha:
 
 Shared tokens: `--ease-out-soft`, `--ease-spring`, and durations `--dur-fast (150ms)` / `--dur-base (220ms)` / `--dur-slow (340ms)`; Tailwind exposes `ease-out-soft` and `spring`. Theme switches use a scoped `.theme-transition` class so colors cross-fade without reflow. All transform-based effects are behind `motion-safe:`.
 
+Each motion says one thing; pick by meaning, not by taste:
+
+| What happened | Motion | Use |
+| --- | --- | --- |
+| The button now does the opposite (show/hide, start/stop) | Two icons cross-fade in one box | `IconSwap` |
+| The action ran again and the result may look the same (generate, swap, reset) | The icon turns once: 360° for "again", 180° for a swap | `IconTurn` |
+| It is still running | The button's own icon spins | `busy` on `Button` / `IconButton` |
+| It is done (copied, formatted) | The icon becomes a check for a moment | `CopyButton`, or `useFlash` + `IconSwap` |
+| A pane's content was replaced (tab, mode, new batch) | Fade, no movement | `motion-safe:animate-view-in` on a keyed element |
+| A verdict changed (valid, invalid, match) | The chip pops in | `motion-safe:animate-pop-in` on a keyed element |
+
+Do not fade a pane on every keystroke: results that follow typing change in place.
+
 ### Glass
 
 `.glass`, `.glass-strong`, `.glass-chrome` (sidebar/header tone), and `.glass-sheen` (subtle top highlight). Always paired with high fill opacity for legibility.
@@ -194,13 +207,23 @@ import { Button, Card, Input, Select, Segmented, ToolSection, PaneHeader, cn } f
 ```
 
 **Primitives** (shadcn-style, Radix-based, in `src/components/ui/`, re-exported by `src/design-system/index.ts`):
-`Button`, `Card`(+ parts), `Input`, `Textarea`, `Label`, `Select`(+ parts), `Switch`, `Dialog`(+ parts), `ModalShell`, `Tooltip`, `Segmented`, `CopyButton`, `EmptyState`, `DropZone`, `IconButton`, `DropdownMenu`(+ parts), `SplitPane`, `StatusDot`, `ContextMenu` (+ `useContextMenu`), `ConfirmDialog`, `SearchInput`, `Tabs`, `Callout`, `Badge`, `Spinner` (+ `LoadingRow`), `SectionLabel`, `CollapsibleSection`, `Stat` (+ `StatGrid`).
+`Button`, `Card`(+ parts), `Input`, `Textarea`, `Label`, `Select`(+ parts), `Switch`, `Dialog`(+ parts), `ModalShell`, `Tooltip`, `Segmented`, `CopyButton`, `EmptyState`, `DropZone`, `IconButton`, `DropdownMenu`(+ parts), `SplitPane`, `StatusDot`, `ContextMenu` (+ `useContextMenu`), `ConfirmDialog`, `SearchInput`, `Tabs`, `Callout`, `Badge`, `Spinner` (+ `LoadingRow`), `SectionLabel`, `CollapsibleSection`, `Stat` (+ `StatGrid`), `ButtonGroup`, `IconSwap`, `IconTurn`, `RevealInput`, `IndentSelect`.
 
 **Data display:**
 `DataTable`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`.
 
 **Layout scaffolding:**
-`ToolForm`, `ToolSection`, `ToolLabel`, `ToolHint`, `ToolContent`, `Field` (section + form structure) and `ToolToolbar`, `ToolPanes`, `ToolPane`, `PaneHeader`, `PaneTextarea`, `PaneActions`, `PaneButton`, `PaneCopyButton`, `PaneClearButton` (toolbar + split-pane layouts).
+`ToolForm`, `ToolSection`, `ToolLabel`, `ToolHint`, `ToolContent`, `Field` (section + form structure) and `ToolToolbar`, `ToolPanes`, `ToolPane`, `PaneHeader`, `PaneTextarea`, `PaneActions`, `PaneButton`, `PaneCopyButton`, `PaneInputButton`, `PaneClearButton` (toolbar + split-pane layouts).
+
+### Combining icons and buttons
+
+Space in a toolbar goes to words that cannot be guessed. In order:
+
+1. **One button for one slot.** Actions that are never useful at the same time share a place and change with the state: `PaneInputButton` (Paste, Clear, Undo), a start/stop button with `IconSwap`.
+2. **Join what acts on the same thing** with `ButtonGroup`: from ⇄ to, copy + download, expand + collapse, a count + the button that uses it. The frame carries the relation. Do not join unrelated actions, and keep a destructive action out.
+3. **Icon only** when the icon is common (copy, swap, close, search, fold) or its value is visible (`IndentSelect` shows `2`). Always with a `title`.
+4. **Icon plus label** for the main action and for anything an icon does not explain. In a `PaneHeader`, give `PaneButton` an `icon` and a `label`: the label folds away when the pane is narrow. A row of tabs with icons does the same with `<Segmented collapse>`.
+5. **A menu** for many choices of one kind (`DropdownMenu` for the Regex presets), with a line per row that says what it does, instead of a row of chips.
 
 ### Interaction foundation — reuse before hand-rolling
 
@@ -210,6 +233,7 @@ These patterns kept getting reimplemented per-tool with small drifting variation
   ```tsx
   <IconButton title="More" onClick={...}><MoreVertical className="h-4 w-4" /></IconButton>
   ```
+  Its `title` shows as an app-styled hint on hover and on keyboard focus (`HintLayer`, mounted once in `App.tsx`). This covers every icon-only button, so do not wrap one in `Tooltip`; keep `Tooltip` for a title plus a description. A control with a short visible value (`2`, `"a"`) opts in with `data-hint=""`.
 - **`DropdownMenu` / `DropdownMenuTrigger` / `DropdownMenuContent` / `DropdownMenuItem` / `DropdownMenuLabel` / `DropdownMenuSeparator`** — any "▾ button that opens a small action list" (body-type picker, format picker, header "more" menu, per-row context actions). Dependency-free, built on `useDismissable` — do not hand-roll `open` state + an absolutely positioned `div` again.
   ```tsx
   <DropdownMenu>

@@ -12,6 +12,7 @@ export default defineMessages({
   text: { vi: 'Chuỗi', en: 'Text' },
   modeLabel: { vi: 'Chế độ generator', en: 'Generator mode' },
   count: { vi: 'Số lượng', en: 'Count' },
+  range: { vi: 'Khoảng', en: 'Range' },
   min: { vi: 'Nhỏ nhất', en: 'Min' },
   noWholeNumber: { vi: 'Không có số nguyên nào giữa Nhỏ nhất và Lớn nhất — tăng khoảng hoặc thêm chữ số thập phân.', en: 'There is no whole number between Min and Max — widen the range or add decimals.' },
   max: { vi: 'Lớn nhất', en: 'Max' },

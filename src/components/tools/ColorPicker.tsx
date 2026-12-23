@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { IconSwap } from '@/components/ui/icon-motion';
 import { ColorPicker as ColorField } from '@/components/ui/color-picker';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -379,9 +381,7 @@ export function ColorPicker() {
         className="group flex w-full min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 text-left font-mono text-xs transition-colors hover:bg-bg-2"
       >
         <span className="min-w-0 flex-1 truncate">{value.d}</span>
-        {copied === id
-          ? <Check className="h-3 w-3 shrink-0 text-ok" />
-          : <Copy className="h-3 w-3 shrink-0 text-fg-mute/60 group-hover:text-fg-mute" />}
+        <IconSwap on={copied === id} off={Copy} icon={Check} className="h-3 w-3 text-fg-mute" onClassName="text-ok" />
       </button>
     ) : (
       <span className="px-1.5 py-1 text-xs text-fg-mute">—</span>
@@ -505,18 +505,18 @@ export function ColorPicker() {
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1">
+              <ButtonGroup aria-label={m('palette')}>
                 <Button variant="outline" size="icon" onClick={downloadPalette} disabled={palette.length === 0}
-                  className="h-ctl w-ctl rounded-sm text-fg-mute"
+                  className="text-fg-mute"
                   title={m('downloadPalette')} aria-label={m('downloadPalette')}>
                   <Download className="h-3.5 w-3.5" />
                 </Button>
                 <Button variant="outline" size="icon" onClick={savePalette} disabled={palette.length === 0}
-                  className="h-ctl w-ctl rounded-sm text-fg-mute"
+                  className="text-fg-mute"
                   title={m('copyHexes')} aria-label={m('copyHexes')}>
-                  {copied === 'palette' ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+                  <IconSwap on={copied === 'palette'} off={Copy} icon={Check} className="h-3.5 w-3.5" onClassName="text-ok" />
                 </Button>
-              </div>
+              </ButtonGroup>
             </div>
             <div ref={paletteRef} className="flex h-10 w-full overflow-x-auto overflow-y-hidden no-scrollbar rounded-lg border">
               {palette.length > 0 ? palette.map((hex, i) => swatch(hex, i))

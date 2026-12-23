@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
-import { Spinner } from '@/components/ui/spinner';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -130,9 +129,7 @@ function MetaBar({ summary, onClear }: { summary: React.ReactNode; onClear: () =
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-[11px] text-fg-mute">{summary}</span>
-      <PaneButton onClick={onClear}>
-        <Eraser className="h-3.5 w-3.5" /> {m('clear')}
-      </PaneButton>
+      <PaneButton icon={<Eraser className="h-3.5 w-3.5" />} label={m('clear')} onClick={onClear} />
     </div>
   );
 }
@@ -254,8 +251,8 @@ function DnsView() {
               {DOH_PROVIDERS.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Button onClick={run} disabled={loading || !domain.trim()} className="h-ctl-lg gap-1.5">
-            {loading ? <Spinner /> : <Search className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading || !domain.trim()} className="h-ctl-lg gap-1.5">
+            <Search className="h-4 w-4" />
             {m('lookup')}
           </Button>
         </>
@@ -341,8 +338,8 @@ function PropagationView() {
               {DNS_RECORD_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Button onClick={run} disabled={loading || !domain.trim()} className="h-ctl-lg gap-1.5">
-            {loading ? <Spinner /> : <RefreshCw className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading || !domain.trim()} className="h-ctl-lg gap-1.5">
+            <RefreshCw className="h-4 w-4" />
             {m('check')}
           </Button>
         </>
@@ -443,8 +440,8 @@ function DnssecView() {
       toolbar={
         <>
           <SearchInput icon={Globe} value={domain} onChange={setDomain} placeholder={m('domainPlaceholder', { hint: quickPasteHint })} onKeyDown={(e) => e.key === 'Enter' && run()} containerClassName="flex-1 min-w-[200px]" className="h-ctl-lg text-sm" spellCheck={false} autoComplete="off" />
-          <Button onClick={run} disabled={loading || !domain.trim()} className="h-ctl-lg gap-1.5">
-            {loading ? <Spinner /> : <ShieldCheck className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading || !domain.trim()} className="h-ctl-lg gap-1.5">
+            <ShieldCheck className="h-4 w-4" />
             {m('check')}
           </Button>
         </>
@@ -531,8 +528,8 @@ function MyIpView() {
     <ViewShell
       toolbar={
         <>
-          <Button onClick={run} disabled={loading} className="h-ctl-lg gap-1.5">
-            {loading ? <Spinner /> : <RefreshCw className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading} className="h-ctl-lg gap-1.5">
+            <RefreshCw className="h-4 w-4" />
             {info ? m('refresh') : m('detectMyIp')}
           </Button>
           {info && (
@@ -594,8 +591,8 @@ function LocalNetworkView() {
     <ViewShell
       toolbar={
         <>
-          <Button onClick={run} disabled={loading || !IS_TAURI} className="h-ctl-lg gap-1.5">
-            {loading ? <Spinner /> : <RefreshCw className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading || !IS_TAURI} className="h-ctl-lg gap-1.5">
+            <RefreshCw className="h-4 w-4" />
             {info ? m('refresh') : m('detectLocal')}
           </Button>
           {info?.hostname && (
@@ -1099,8 +1096,8 @@ function PortsView() {
     <ViewShell
       toolbar={
         <>
-          <Button onClick={run} disabled={loading || !IS_TAURI} className="h-ctl gap-1.5">
-            {loading ? <Spinner /> : <RefreshCw className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading || !IS_TAURI} className="h-ctl gap-1.5">
+            <RefreshCw className="h-4 w-4" />
             {entries ? m('refresh') : m('scanPorts')}
           </Button>
           {!favOnly && (
@@ -1274,8 +1271,8 @@ function IpLookupView() {
       toolbar={
         <>
           <SearchInput value={ip} onChange={setIp} icon={MapPin} placeholder={m('ipPlaceholder', { hint: quickPasteHint })} onKeyDown={(e) => e.key === 'Enter' && run()} containerClassName="flex-1 min-w-[200px]" className="h-ctl-lg text-sm font-mono" spellCheck={false} autoComplete="off" />
-          <Button onClick={run} disabled={loading || !ip.trim()} className="h-ctl-lg gap-1.5">
-            {loading ? <Spinner /> : <Search className="h-4 w-4" />}
+          <Button onClick={run} busy={loading} disabled={loading || !ip.trim()} className="h-ctl-lg gap-1.5">
+            <Search className="h-4 w-4" />
             {m('lookup')}
           </Button>
         </>
@@ -1396,7 +1393,7 @@ export function NetworkTools() {
 
       {/* Active view — content is width-constrained so wide screens stay readable */}
       <div className="flex-1 min-h-0 p-3 @lg:p-4">
-        <div className="mx-auto h-full w-full max-w-5xl">
+        <div key={view} className="mx-auto h-full w-full max-w-5xl motion-safe:animate-view-in">
           {view === 'dns' && <DnsView />}
           {view === 'propagation' && <PropagationView />}
           {view === 'dnssec' && <DnssecView />}
