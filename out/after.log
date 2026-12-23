@@ -10,7 +10,7 @@ after PASS Ctrl+\ closes and brings back the layout
 after PASS a tool divider follows the pointer 792 -> 592
 after PASS a tool size survives a small window 
 after PASS the response fills the API Client 
-after FAIL a request not sent yet shows its editor 
-after FAIL closing a pane keeps the others ["Encode·Hash·Encrypt","Date / Time"]
+after PASS a request not sent yet shows its editor 
+after PASS closing a pane keeps the others ["JSON Formatter","Date / Time"]
 after PASS Settings covers the panes and gives them back 
-after done, problems: ["a request not sent yet shows its editor","closing a pane keeps the others"]
+after done, problems: []
