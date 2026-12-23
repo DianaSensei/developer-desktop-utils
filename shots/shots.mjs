@@ -58,7 +58,9 @@ const scenes = [
     await p.getByRole('button', { name: 'Thêm tài khoản', exact: true }).last().click();
   } }],
   ['diff', '/diff'], ['lucky-wheel', '/lucky-wheel'], ['text-editor', '/text-editor'], ['api-client', '/api-client'],
-  ['json-search', '/json', { run: async (p) => { await p.getByPlaceholder(/Tìm/).first().fill('sku'); await p.waitForTimeout(400); } }],
+  ['json-search', '/json', { run: async (p) => { await p.getByPlaceholder(/Tìm theo key/).fill('sku'); await p.waitForTimeout(400); } }],
+  ['tracker-running', '/task-tracker', { run: async (p) => { await p.getByRole('button', { name: /Tìm việc|Tìm task|Tìm/ }).last().click().catch(() => {}); await p.waitForTimeout(500); } }],
+  ['json-empty-paste', '/json', { empty: true }],
   ['json-cleared', '/json', { run: async (p) => { await p.getByRole('button', { name: 'Xoá', exact: true }).first().click(); await p.waitForTimeout(400); } }],
   ['regex-presets', '/regex', { run: async (p) => { await p.getByRole('button', { name: /Mẫu có sẵn/ }).click(); await p.waitForTimeout(500); } }],
   ['diff-hint', '/diff', { run: async (p) => { await p.locator('textarea, .cm-content').first().click(); await p.keyboard.type('one two'); await p.getByRole('button', { name: /Đảo|Đổi/ }).first().hover(); await p.waitForTimeout(900); } }],
