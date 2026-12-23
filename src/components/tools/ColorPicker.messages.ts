@@ -25,7 +25,6 @@ export default defineMessages({
   downloadPalette: { vi: 'Tải bảng màu dạng PNG', en: 'Download palette as PNG' },
   copyHexes: { vi: 'Sao chép mọi mã hex', en: 'Copy all hex codes' },
   noColors: { vi: 'Chưa có màu', en: 'No colors' },
-  ownImage: { vi: 'Dùng ảnh của bạn', en: 'Use your own image' },
   useImage: { vi: 'Chọn ảnh', en: 'Use your image' },
   pickFromScreen: { vi: 'Lấy màu trên màn hình', en: 'Pick from Screen' },
 });

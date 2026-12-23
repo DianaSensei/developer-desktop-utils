@@ -445,6 +445,7 @@ function SessionsView({ rows, profiles, scope, fromHour, now, onOpen, m }: ViewP
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Segmented
+          tone="quiet"
           value={mode}
           onValueChange={setMode}
           aria-label={m('searchMode')}
@@ -462,6 +463,7 @@ function SessionsView({ rows, profiles, scope, fromHour, now, onOpen, m }: ViewP
         {mode === 'title' && (
           <>
             <Segmented
+              tone="quiet"
               value={filter}
               onValueChange={setFilter}
               aria-label={m('statusFilter')}

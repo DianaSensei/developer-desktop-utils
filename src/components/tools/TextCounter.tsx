@@ -1,7 +1,6 @@
 import { useDeferredValue, useMemo } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
-import { Textarea } from '@/components/ui/textarea';
-import { PaneHeader } from '@/components/ui/tool-layout';
+import { PaneHeader, PaneTextarea, PaneClearButton } from '@/components/ui/tool-layout';
 import { Stat, StatGrid } from '@/components/ui/stat';
 import { Check, X } from 'lucide-react';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
@@ -55,12 +54,16 @@ export function TextCounter() {
     <div className="flex h-full flex-col overflow-hidden @2xl:flex-row">
       {/* Left (top on narrow windows): textarea input */}
       <div className="flex h-2/5 min-h-0 shrink-0 flex-col border-b border-line @2xl:h-auto @2xl:w-2/5 @2xl:border-b-0 @2xl:border-r">
-        <PaneHeader label={m('textInput')} hint={quickPasteHint} />
-        <Textarea
+        <PaneHeader
+          label={m('textInput')}
+          hint={quickPasteHint}
+          action={<PaneClearButton onClick={() => setText('')} disabled={!text} />}
+        />
+        <PaneTextarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={m('placeholder')}
-          className="flex-1 min-h-0 resize-none rounded-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm p-4"
+          aria-label={m('textInput')}
         />
       </div>
 
@@ -113,7 +116,6 @@ export function TextCounter() {
             <p className="font-semibold text-sm mb-2">{m('textDetails')}</p>
             <ul className="space-y-1 text-fg-mute">
               <li>{m('spaces')} <span className="font-mono text-fg">{stats.characters - stats.charactersNoSpaces}</span></li>
-              <li>{m('avgCharsPerWord')} <span className="font-mono text-fg">{stats.words > 0 ? (stats.charactersNoSpaces / stats.words).toFixed(2) : 0}</span></li>
             </ul>
           </div>
           <div>

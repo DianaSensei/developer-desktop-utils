@@ -6,16 +6,18 @@ import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Button } from '@/components/ui/button';
 import { CopyButton } from '@/components/ui/copy-button';
+import { IconButton } from '@/components/ui/icon-button';
 import { Spinner } from '@/components/ui/spinner';
 import { JsonEditor } from '@/design-system';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  Plus, Trash2, Eye, EyeOff, ChevronDown, ChevronUp,
+  Plus, Trash2, X, Eye, EyeOff, ChevronDown, ChevronUp,
   Hash, KeyRound, Code2, Type, Scissors, Search, CornerDownRight,
   AlertTriangle, CheckCircle2, ArrowRight, FileText, Braces,
   Lock, LockOpen, ScanText, ShieldCheck, Stamp, TextSearch, Split, Route, Combine,
   Minimize2, Quote, TextQuote, ArrowDownAZ, FileCode2, ChevronsDownUp, ChevronsUpDown,
 } from 'lucide-react';
+import { ToolForm } from '@/components/ui/tool-section';
 import { cn } from '@/lib/utils';
 import { useQuickPaste } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -643,6 +645,7 @@ function JwtKeyControls({ step, purpose, showKey, onToggleKey, onUpdate }: {
               value={step.keySource ?? 'key'}
               onValueChange={(v) => onUpdate(v === 'x5c' ? { keySource: v, x5cTrust: step.x5cTrust ?? 'apple' } : { keySource: v })}
               size="sm"
+              tone="quiet"
               options={[{ value: 'key', label: t('keySource.key') }, { value: 'x5c', label: t('keySource.x5c') }]}
               aria-label={t('keySource')}
             />
@@ -894,6 +897,7 @@ function StepCard({ step, index, total, result, input, priorSteps, showKey, onTo
               value={step.jwtPart ?? 'payload'}
               onValueChange={(v) => onUpdate({ jwtPart: v as JwtPart })}
               size="sm"
+              tone="quiet"
               options={(['payload', 'header', 'signature', 'all'] as const).map((p) => ({ value: p, label: t(`part.${p}`) }))}
               aria-label={t('jwtPart')}
             />
@@ -1057,6 +1061,7 @@ function StepCard({ step, index, total, result, input, priorSteps, showKey, onTo
                 value={step.jsonSort === 'desc' ? 'desc' : 'asc'}
                 onValueChange={(v) => onUpdate({ jsonSort: v })}
                 size="sm"
+              tone="quiet"
                 options={[{ value: 'asc', label: 'A→Z' }, { value: 'desc', label: 'Z→A' }]}
                 aria-label={t('sortOrder')}
               />
@@ -1065,6 +1070,7 @@ function StepCard({ step, index, total, result, input, priorSteps, showKey, onTo
               value={step.jsonIndent ?? 'pretty'}
               onValueChange={(v) => onUpdate({ jsonIndent: v })}
               size="sm"
+              tone="quiet"
               options={INDENT_OPTIONS.map((o) => ({ value: o.value, label: o.value === 'minify' ? t('minify') : o.label }))}
               aria-label={t('jsonLayout')}
             />
@@ -1172,7 +1178,9 @@ function AddStepPanel({ onAdd }: { onAdd: (op: StepOp) => void }) {
       <div className="w-full rounded-lg border border-dashed border-acc/30 bg-acc/3 p-3 space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold">{t('addStep')}</p>
-          <button type="button" onClick={() => setOpen(false)} className="text-xs text-fg-mute hover:text-fg">✕</button>
+          <IconButton size="xs" onClick={() => setOpen(false)} title={t('closeAddStep')} aria-label={t('closeAddStep')}>
+            <X className="h-3.5 w-3.5" />
+          </IconButton>
         </div>
         {OP_GROUPS.map((group) => (
           <div key={group.label}>
@@ -1217,7 +1225,7 @@ function FinalResult({ result, running }: { result: StepResult | undefined; runn
         ? <p className="font-mono text-sm leading-relaxed break-all whitespace-pre-wrap text-fg">{result.output}</p>
         : <p className="text-sm text-bad">{errorText(result.error ?? '', t)}</p>
       }
-      {ok && <p className="text-[11px] text-fg-mute/40 mt-1.5">{t('chars', { n: result.output.length })}</p>}
+      {ok && <p className="text-[11px] text-fg-mute mt-1.5">{t('chars', { n: result.output.length })}</p>}
     </div>
   );
 }
@@ -1384,7 +1392,7 @@ export function PipelineTab({ active }: { active: boolean }) {
   };
 
   return (
-    <div className="tool-scrollable tool-padding tool-spacer">
+    <ToolForm>
 
       <PipelineTemplateBar steps={stepsWithKeys} onLoad={loadTemplate} makeId={makeId} />
 
@@ -1459,6 +1467,6 @@ export function PipelineTab({ active }: { active: boolean }) {
       </div>
 
       <FinalResult result={steps.length > 0 ? run.last : undefined} running={running} />
-    </div>
+    </ToolForm>
   );
 }

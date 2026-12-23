@@ -106,8 +106,12 @@ export {
 export { syntaxErrorLinter } from '@/components/ui/syntax-lint';
 
 // Layout scaffolding
-export { ToolSection, ToolLabel, ToolHint, ToolContent, Field, type FieldProps } from '@/components/ui/tool-section';
-export { ToolToolbar, ToolPanes, ToolPane, PaneHeader, type PaneHeaderProps } from '@/components/ui/tool-layout';
+export { ToolSection, ToolLabel, ToolHint, ToolContent, ToolForm, Field, type FieldProps } from '@/components/ui/tool-section';
+export {
+  ToolToolbar, ToolPanes, ToolPane, PaneHeader,
+  PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneClearButton,
+  type PaneHeaderProps,
+} from '@/components/ui/tool-layout';
 
 // Utilities
 export { cn } from '@/lib/utils';

@@ -73,6 +73,8 @@ export default defineMessages({
   exportAll: { vi: 'Xuất mọi tài khoản (URI otpauth)', en: 'Export all accounts (otpauth URIs)' },
   import: { vi: 'Nhập', en: 'Import' },
   add: { vi: 'Thêm', en: 'Add' },
+  filterLabel: { vi: 'Lọc theo loại mã', en: 'Filter by code type' },
+  emptySecret: { vi: '(trống)', en: '(empty)' },
   all: { vi: 'Tất cả ({{n}})', en: 'All ({{n}})' },
   searchPlaceholder: { vi: 'Tìm tài khoản…', en: 'Search accounts…' },
   loadingAccounts: { vi: 'Đang tải tài khoản…', en: 'Loading accounts…' },

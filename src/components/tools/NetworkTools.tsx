@@ -10,7 +10,7 @@ import {
 import {
   Globe, Search, RefreshCw, MapPin, Wifi, Building2,
   Network as NetworkIcon, ShieldCheck, ShieldAlert, CheckCircle2, XCircle,
-  AlertCircle, Clock, Server, X, Router, Laptop, Plug, Star, Plus, ChevronUp, ChevronDown, Info,
+  AlertCircle, Clock, Eraser, Server, Router, Laptop, Plug, Star, Plus, ChevronUp, ChevronDown, Info,
   type LucideIcon,
 } from 'lucide-react';
 import { Callout } from '@/components/ui/callout';
@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/search-input';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Stat, StatGrid } from '@/components/ui/stat';
+import { PaneButton } from '@/components/ui/tool-layout';
 import { cn } from '@/lib/utils';
 import { isTauri } from '@/lib/platform';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
@@ -129,13 +130,9 @@ function MetaBar({ summary, onClear }: { summary: React.ReactNode; onClear: () =
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-[11px] text-fg-mute">{summary}</span>
-      <button
-        type="button"
-        onClick={onClear}
-        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-fg-mute hover:text-fg hover:bg-bg-2 transition-colors"
-      >
-        <X className="h-3 w-3" /> {m('clear')}
-      </button>
+      <PaneButton onClick={onClear}>
+        <Eraser className="h-3.5 w-3.5" /> {m('clear')}
+      </PaneButton>
     </div>
   );
 }
@@ -273,7 +270,7 @@ function DnsView() {
           {answers.length === 0 ? (
             <div className="flex items-center gap-2 rounded-lg border bg-bg-2/30 px-3 py-2.5 text-xs text-fg-mute">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              No {type} records found{status && status !== 'NOERROR' ? ` · ${status}` : ''}.
+              {m('noRecords', { type })}{status && status !== 'NOERROR' ? ` · ${status}` : ''}
             </div>
           ) : (
             <div className="grid gap-1.5 @4xl:grid-cols-2">
@@ -1102,7 +1099,7 @@ function PortsView() {
     <ViewShell
       toolbar={
         <>
-          <Button onClick={run} disabled={loading || !IS_TAURI} className="h-ctl-lg gap-1.5">
+          <Button onClick={run} disabled={loading || !IS_TAURI} className="h-ctl gap-1.5">
             {loading ? <Spinner /> : <RefreshCw className="h-4 w-4" />}
             {entries ? m('refresh') : m('scanPorts')}
           </Button>
@@ -1117,7 +1114,7 @@ function PortsView() {
           <Button
             variant="outline"
             onClick={() => setFavOnly((v) => !v)}
-            className={cn('h-ctl-lg gap-1.5', favBtnActive)}
+            className={cn('h-ctl gap-1.5', favBtnActive)}
             title={m('favOnlyHint')}
             aria-pressed={favOnly}
           >
@@ -1134,13 +1131,13 @@ function PortsView() {
                 placeholder={m('addPortPlaceholder')}
                 aria-label={m('addPortPlaceholder')}
                 inputMode="numeric"
-                className="h-ctl-lg pl-9 text-sm font-mono"
+                className="h-ctl pl-9 text-sm font-mono"
                 spellCheck={false}
                 autoComplete="off"
               />
             </div>
           ) : entries && entries.length > 0 ? (
-            <SearchInput value={filter} onChange={setFilter} icon={Search} placeholder={m('filterPlaceholder')} containerClassName="flex-1 min-w-[200px]" className="h-ctl-lg text-sm" spellCheck={false} autoComplete="off" />
+            <SearchInput value={filter} onChange={setFilter} icon={Search} placeholder={m('filterPlaceholder')} containerClassName="flex-1 min-w-[200px]" className="h-ctl text-sm" spellCheck={false} autoComplete="off" />
           ) : null}
         </>
       }
@@ -1341,7 +1338,7 @@ export function NetworkTools() {
       {/* Two-tier navigation: categories (underline tabs) on top, the active
           category's views (tinted pills) below. Hierarchy comes from the two
           different active treatments, keeping the azure accent restrained. */}
-      <div className="shrink-0 border-b border-line">
+      <div className="header-chrome shrink-0">
         {/* Primary: categories — underline tabs */}
         <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar px-2 @lg:px-3" role="tablist" aria-label={m('categoryLabel')}>
           {CATEGORIES.map((cat) => {
@@ -1354,7 +1351,7 @@ export function NetworkTools() {
                 aria-selected={active}
                 onClick={() => selectView(LAST_VIEW[cat.id])}
                 className={cn(
-                  'relative flex shrink-0 items-center gap-1.5 px-2.5 py-2.5 text-sm font-medium transition-colors',
+                  'relative flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus',
                   active ? 'text-fg' : 'text-fg-mute hover:text-fg',
                 )}
               >
@@ -1383,9 +1380,9 @@ export function NetworkTools() {
                 aria-selected={active}
                 onClick={() => selectView(v)}
                 className={cn(
-                  'flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                  'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                   active
-                    ? 'bg-acc/10 text-acc-ink'
+                    ? 'bg-acc-tint text-acc-ink'
                     : 'text-fg-mute hover:text-fg hover:bg-fg/[0.06]',
                 )}
               >

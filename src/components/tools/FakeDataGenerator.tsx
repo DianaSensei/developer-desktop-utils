@@ -6,8 +6,7 @@ import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CopyButton } from '@/components/ui/copy-button';
-import { CodeViewer } from '@/design-system';
+import { CodeViewer, IconButton } from '@/design-system';
 import { saveTextFile } from '@/lib/fileio';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Plus, X, Download, RefreshCw } from 'lucide-react';
@@ -15,7 +14,7 @@ import { generateRows, serializeRows, ROW_FORMATS, DATE_FORMATS, FAKER_TYPE_GROU
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/Generator.messages';
 import COMMON from '@/components/tools/common.messages';
-import { ToolToolbar, PaneHeader } from '@/components/ui/tool-layout';
+import { PaneActions, PaneButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 
 const DEFAULT_FIELDS: FieldDef[] = [
   { id: 'f1', name: 'id', type: 'uuid' },
@@ -135,15 +134,15 @@ export function FakeDataGenerator() {
       </ToolToolbar>
 
       {/* Body: schema | output */}
-      <div className="flex flex-1 min-h-0 divide-x divide-line">
+      <div className="flex min-h-0 flex-1 flex-col divide-y divide-line @2xl:flex-row @2xl:divide-x @2xl:divide-y-0">
         {/* Schema builder */}
-        <div className="flex w-[360px] shrink-0 flex-col min-h-0">
+        <div className="flex min-h-0 flex-1 flex-col @2xl:w-[340px] @2xl:flex-none">
           <PaneHeader
             label={m('fields')}
             action={
-              <Button variant="ghost" size="sm" onClick={addField} className="h-6 gap-1 px-1.5 text-xs">
+              <PaneButton onClick={addField}>
                 <Plus className="h-3.5 w-3.5" /> {m('add')}
-              </Button>
+              </PaneButton>
             }
           />
           <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2">
@@ -156,14 +155,14 @@ export function FakeDataGenerator() {
                     placeholder={m('fieldName')}
                     className="h-ctl flex-1 text-xs font-mono rounded-sm"
                   />
-                  <button
-                    onClick={() => removeField(f.id)}
+                  <IconButton
                     title={m('removeField')}
                     aria-label={m('removeField')}
-                    className="shrink-0 rounded p-1 text-fg-mute transition-colors hover:bg-bad/10 hover:text-bad"
+                    onClick={() => removeField(f.id)}
+                    className="hover:bg-bad-tint hover:text-bad"
                   >
                     <X className="h-3.5 w-3.5" />
-                  </button>
+                  </IconButton>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Select value={f.type} onValueChange={(v) => updateField(f.id, { type: v as FakerType })}>
@@ -223,12 +222,12 @@ export function FakeDataGenerator() {
           <PaneHeader
             label={m(safeCount === 1 ? 'rowCountOne' : 'rowCount', { n: safeCount.toLocaleString() })}
             action={
-            <div className="flex items-center gap-1">
-              <Button variant="ghost" size="icon" onClick={handleDownload} disabled={!output} title={c('download')} aria-label={c('download')} className="h-6 w-6 rounded text-fg-mute hover:text-fg">
-                <Download className="h-3.5 w-3.5" />
-              </Button>
-              <CopyButton value={() => output} iconClassName="h-3.5 w-3.5" disabled={!output} />
-            </div>
+              <PaneActions>
+                <PaneButton onClick={handleDownload} disabled={!output}>
+                  <Download className="h-3.5 w-3.5" /> {c('download')}
+                </PaneButton>
+                <PaneCopyButton value={() => output} disabled={!output} />
+              </PaneActions>
             }
           />
           <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">

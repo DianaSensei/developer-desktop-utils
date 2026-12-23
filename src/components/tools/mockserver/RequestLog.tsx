@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Trash2, Inbox } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { PaneHeader } from '@/components/ui/tool-layout';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PaneButton, PaneHeader } from '@/components/ui/tool-layout';
 import { methodColor } from '../apiclient/method-color';
 import type { HttpMethod } from '../apiclient/types';
 import type { RequestLogEntry } from './types';
@@ -37,25 +37,15 @@ export function RequestLog({ log, onClear, stubName, onSelectStub }: Props) {
         label={m('requestLog')}
         hint={log.length ? `${log.length}` : undefined}
         action={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-ctl text-xs text-fg-mute"
-            onClick={onClear}
-            disabled={!log.length}
-          >
-            <Trash2 className="mr-1 h-3.5 w-3.5" />
+          <PaneButton onClick={onClear} disabled={!log.length}>
+            <Trash2 className="h-3.5 w-3.5" />
             {m('clear')}
-          </Button>
+          </PaneButton>
         }
       />
 
       {log.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-fg-mute">
-          <Inbox className="h-ctl w-ctl opacity-40" />
-          <p className="text-xs">{m('logEmpty')}</p>
-        </div>
+        <EmptyState icon={Inbox} description={m('logEmpty')} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -79,7 +69,7 @@ export function RequestLog({ log, onClear, stubName, onSelectStub }: Props) {
                 </span>
                 {!e.matchedStubId && (
                   <span className="shrink-0 rounded-xs bg-warn-tint px-1 text-[11px] text-warn">
-                    no match
+                    {m('noMatchBadge')}
                   </span>
                 )}
                 <span className="shrink-0 text-[11px] text-fg-mute">{e.durationMs}ms</span>
@@ -99,7 +89,7 @@ export function RequestLog({ log, onClear, stubName, onSelectStub }: Props) {
                     className="truncate text-left font-medium text-acc hover:underline"
                     title={m('openStub')}
                   >
-                    {stubName?.(selected.matchedStubId) ?? '(deleted stub)'}
+                    {stubName?.(selected.matchedStubId) ?? m('deletedStub')}
                   </button>
                 ) : (
                   <span className="text-warn">{m('noStub')}</span>

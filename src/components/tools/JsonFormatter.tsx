@@ -2,14 +2,13 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEv
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Segmented } from '@/components/ui/segmented';
-import { PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
-import { CodeViewer, JsonSyntaxEditor } from '@/design-system';
+import {
+  PaneHeader, PaneClearButton, PaneCopyButton, ToolPane, ToolToolbar,
+} from '@/components/ui/tool-layout';
+import { CodeViewer, ExplainBand, JsonSyntaxEditor, StatusChip } from '@/design-system';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -26,6 +25,7 @@ import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/JsonFormatter.messages';
 import { useInputHistory } from '@/hooks/useInputHistory';
+import { EmptyState } from '@/components/ui/empty-state';
 import { SplitPane } from '@/components/ui/split-pane';
 
 /** A number literal a double cannot hold exactly (an id above 2^53, more
@@ -502,6 +502,8 @@ export function JsonFormatter() {
   const [quote, setQuote] = usePluginState(sdk, 'json:quote', '"', { legacyKey: 'devtool:json:quote' });
   const [showInput, setShowInput] = usePluginState(sdk, 'json:showInput', true, { legacyKey: 'devtool:json:showInput' });
 
+  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 42);
+
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selectedPath, setSelectedPath] = useState('');
@@ -699,8 +701,12 @@ export function JsonFormatter() {
   };
 
   const inputPanel = (
-    <div className="h-full border-b border-line flex flex-col">
-      <PaneHeader label={c('input')} hint={quickPasteHint} />
+    <ToolPane>
+      <PaneHeader
+        label={c('input')}
+        hint={quickPasteHint}
+        action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+      />
       <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
         <JsonSyntaxEditor
           value={input}
@@ -709,30 +715,30 @@ export function JsonFormatter() {
           ariaLabel={c('input')}
         />
       </div>
-    </div>
+    </ToolPane>
   );
 
+  const hasValue = parsed.value !== undefined;
   const resultPanel = (
-    <div className="h-full min-h-0 flex flex-col">
-      {/* Status bar */}
-      {(parsed.error || parsed.value !== undefined) && (
-        <div className="shrink-0 border-b border-line px-4 py-2">
-          {parsed.error ? (
-            <div className="flex items-center gap-2 text-sm text-bad">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span className="font-mono text-xs">{parsed.error === INVALID ? m('invalidJson') : parsed.error}</span>
-            </div>
-          ) : parsed.strict ? (
-            <div className="flex items-center gap-2 text-sm text-fg-mute">
-              <CheckCircle2 className="h-4 w-4 text-ok" />
-              <span className="text-xs">{m('validJson')}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-sm text-fg-mute">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-warn" />
-              <span className="text-xs">{m('lenientJson')}</span>
-            </div>
-          )}
+    <ToolPane>
+      {/* Status sits in the header as a chip, so valid ↔ invalid does not
+          move the panel (design/RULES.md); the band explains when needed. */}
+      <PaneHeader
+        label={c('result')}
+        hint={parsed.error ? (
+          <StatusChip tone="bad">{m('invalidJson')}</StatusChip>
+        ) : hasValue ? (
+          <StatusChip tone={parsed.strict ? 'ok' : 'warn'}>{m(parsed.strict ? 'validJson' : 'lenientChip')}</StatusChip>
+        ) : undefined}
+        action={<PaneCopyButton value={() => outputText} disabled={!hasValue} />}
+      />
+      {(parsed.error || (hasValue && !parsed.strict)) && (
+        <div className="shrink-0 p-2 pb-0">
+          <ExplainBand tone={parsed.error ? 'bad' : 'warn'}>
+            {parsed.error
+              ? <span className="font-mono text-xs">{parsed.error === INVALID ? m('invalidJson') : parsed.error}</span>
+              : m('lenientJson')}
+          </ExplainBand>
         </div>
       )}
 
@@ -776,7 +782,6 @@ export function JsonFormatter() {
             >
               <FoldVertical className="h-3.5 w-3.5" />
             </Button>
-            <CopyButton value={() => beautified} label={c('copy')} variant="outline" size="sm" className="h-ctl text-xs rounded-sm" iconClassName="h-3.5 w-3.5" />
           </div>
         </div>
       )}
@@ -857,28 +862,18 @@ export function JsonFormatter() {
         )}
 
         {parsed.value !== undefined && mode !== 'beautify' && (
-          <>
-            <PaneHeader
-              label={mode === 'string' ? m('jsonString') : m('minified')}
-              action={<CopyButton value={() => outputText} label={c('copy')} variant="ghost" size="sm" className="h-6 px-2 text-xs rounded-lg" iconClassName="h-3 w-3" />}
-            />
-            <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
-              <CodeViewer value={outputText} language="json" />
-            </div>
-          </>
+          <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
+            <CodeViewer value={outputText} language="json" />
+          </div>
         )}
 
         {/* Empty state */}
         {parsed.value === undefined && !parsed.error && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center text-fg-mute px-8 gap-3">
-            <FileJson className="h-12 w-12 text-fg-mute/30" />
-            <p className="text-sm">{m('getStarted')}</p>
-            {!showInput && (
-              <Button variant="outline" size="sm" className="h-ctl text-xs rounded-sm" onClick={() => setShowInput(true)}>
-                <Eye className="h-3 w-3 mr-1.5" />{m('showInput')}
-              </Button>
-            )}
-          </div>
+          <EmptyState
+            icon={FileJson}
+            description={m('getStarted')}
+            action={showInput ? undefined : { label: m('showInput'), onClick: () => setShowInput(true), variant: 'outline' }}
+          />
         )}
       </div>
 
@@ -892,7 +887,7 @@ export function JsonFormatter() {
           )}
         </div>
       )}
-    </div>
+    </ToolPane>
   );
 
   return (
@@ -941,15 +936,17 @@ export function JsonFormatter() {
         </div>
       </ToolToolbar>
 
-      {/* Input panel (collapsible, resizable) + result view */}
+      {/* Input (collapsible) and result, with a draggable divider */}
       <div className="flex-1 min-h-0 flex flex-col">
         {showInput ? (
           <SplitPane
-            direction="vertical"
-            initialPercent={28}
-            minPercent={12}
-            maxPercent={70}
-            minPanePx={64}
+            // Side by side when there is room (JSON lines are short and many),
+            // stacked in a narrow pane.
+            direction="horizontal"
+            percent={splitPercent}
+            onPercentChange={setSplitPercent}
+            stackBelow={680}
+            minPanePx={200}
             first={inputPanel}
             second={resultPanel}
           />

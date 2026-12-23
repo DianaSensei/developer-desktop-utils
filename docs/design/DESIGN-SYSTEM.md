@@ -200,13 +200,13 @@ import { Button, Card, Input, Select, Segmented, ToolSection, PaneHeader, cn } f
 `DataTable`, `Thead`, `Tbody`, `Tr`, `Th`, `Td`.
 
 **Layout scaffolding:**
-`ToolSection`, `ToolLabel`, `ToolHint`, `ToolContent`, `Field` (section + form structure) and `ToolToolbar`, `ToolPanes`, `ToolPane`, `PaneHeader` (toolbar + split-pane layouts).
+`ToolForm`, `ToolSection`, `ToolLabel`, `ToolHint`, `ToolContent`, `Field` (section + form structure) and `ToolToolbar`, `ToolPanes`, `ToolPane`, `PaneHeader`, `PaneTextarea`, `PaneActions`, `PaneButton`, `PaneCopyButton`, `PaneClearButton` (toolbar + split-pane layouts).
 
 ### Interaction foundation — reuse before hand-rolling
 
 These patterns kept getting reimplemented per-tool with small drifting variations. Use the shared version:
 
-- **`IconButton`** — the icon-only action button (`rounded p-1.5 text-fg-mute hover:bg-acc/10 hover:text-fg`). Always pass `title` since there's no visible label.
+- **`IconButton`** — the icon-only action button (muted icon, neutral `hover:bg-fg/[0.07]`; accent only when `active`). Always pass `title` since there's no visible label.
   ```tsx
   <IconButton title="More" onClick={...}><MoreVertical className="h-4 w-4" /></IconButton>
   ```

@@ -309,6 +309,7 @@ export function QuotaPanel({ profiles, snapshots, api, now, usage, onSetApi, onH
         <SectionLabel className="flex-1" title={m('quotaNote')}>{m('byAccount')}</SectionLabel>
         <Segmented
           size="sm"
+          tone="quiet"
           value={show}
           onValueChange={setShow}
           aria-label={m('quotaShowLabel')}

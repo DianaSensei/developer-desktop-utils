@@ -19,6 +19,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Segmented } from '@/components/ui/segmented';
+import { ToolToolbar } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
 import { saveTextFile } from '@/lib/fileio';
 import { usePluginSdk, useSecretState } from '@/platform';
 import { base32Decode, parseOtpImport, type ParsedOtp } from '@/lib/otpauth';
@@ -202,7 +205,7 @@ function OTPCard({ account, onDelete, onCounterIncrement }: OTPCardProps) {
 
 
   const isTotp = account.type === 'totp';
-  const accentClass = isTotp ? 'border-l-emerald-500' : 'border-l-indigo-500';
+  const accentClass = isTotp ? 'border-l-ok' : 'border-l-acc';
   // HOTP's indigo has no tone equivalent: it reads as "the other kind", not as a
   // status, so the accent tone is the closest thing the palette offers.
   const typeTone: BadgeTone = isTotp ? 'success' : 'accent';
@@ -324,7 +327,7 @@ function OTPCard({ account, onDelete, onCounterIncrement }: OTPCardProps) {
       {showSecret && (
         <div className="px-4 pb-3 pt-1 border-t bg-bg-2/10">
           <p className="text-[11px] font-mono text-fg-mute break-all bg-bg-2/60 rounded-md px-2.5 py-2 border leading-relaxed">
-            {account.secret || '(empty)'}
+            {account.secret || m('emptySecret')}
           </p>
         </div>
       )}
@@ -921,60 +924,59 @@ export function TwoFactorAuth() {
   });
 
   return (
-    <div className="tool-full-height">
-      <div className="tool-scrollable tool-padding tool-spacer">
-
-        {/* ── Toolbar ── */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-ok shrink-0" />
-            <div>
-              <h2 className="text-sm font-semibold leading-tight">{m('title')}</h2>
-              <p className="text-[11px] text-fg-mute">{m('subtitle')}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="ghost" size="sm"
-              className="h-ctl text-xs gap-1 text-fg-mute"
-              onClick={() => setShowInfo((s) => !s)}
-            >
-              {showInfo ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-              {m('info')}
-            </Button>
-            {accounts.length > 0 && (
-              <Button
-                variant="ghost" size="icon"
-                className="h-ctl w-ctl text-fg-mute"
-                onClick={() => {
-                  exportAccounts(sdk, accounts).catch((e) => flashNotice(m('exportFailed', { error: (e as Error).message })));
-                }}
-                title={m('exportAll')}
-                aria-label={m('exportAll')}
-              >
-                <Download className="h-3.5 w-3.5" />
-              </Button>
-            )}
-            <Button
-              variant="outline" size="sm"
-              className="h-ctl text-xs gap-1.5"
-              onClick={() => setShowImport(true)}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {m('import')}
-            </Button>
-            <Button
-              size="sm"
-              className="h-ctl text-xs gap-1.5"
-              onClick={() => { setShowForm((s) => !s); }}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              {m('add')}
-            </Button>
+    <div className="flex h-full flex-col">
+      {/* ── Toolbar ── */}
+      <ToolToolbar className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-5 w-5 text-ok shrink-0" />
+          <div>
+            <h2 className="text-sm font-semibold leading-tight">{m('title')}</h2>
+            <p className="text-[11px] text-fg-mute">{m('subtitle')}</p>
           </div>
         </div>
 
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost" size="sm"
+            className="h-ctl text-xs gap-1 text-fg-mute"
+            onClick={() => setShowInfo((s) => !s)}
+          >
+            {showInfo ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+            {m('info')}
+          </Button>
+          {accounts.length > 0 && (
+            <Button
+              variant="ghost" size="icon"
+              className="h-ctl w-ctl text-fg-mute"
+              onClick={() => {
+                exportAccounts(sdk, accounts).catch((e) => flashNotice(m('exportFailed', { error: (e as Error).message })));
+              }}
+              title={m('exportAll')}
+              aria-label={m('exportAll')}
+            >
+              <Download className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          <Button
+            variant="outline" size="sm"
+            className="h-ctl text-xs gap-1.5"
+            onClick={() => setShowImport(true)}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            {m('import')}
+          </Button>
+          <Button
+            size="sm"
+            className="h-ctl text-xs gap-1.5"
+            onClick={() => { setShowForm((s) => !s); }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {m('add')}
+          </Button>
+        </div>
+      </ToolToolbar>
+
+      <ToolForm>
         {/* ── Notice ── */}
         {notice && (
           <div className="flex items-center gap-2 rounded-md bg-ok-tint text-ok px-3 py-2 text-xs ring-1 ring-ok-edge">
@@ -998,26 +1000,17 @@ export function TwoFactorAuth() {
         {accounts.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
             {totpCount > 0 && hotpCount > 0 && (
-              <div className="flex items-center gap-1">
-                {([
-                  { key: 'all', label: m('all', { n: accounts.length }) },
-                  { key: 'totp', label: `TOTP (${totpCount})` },
-                  { key: 'hotp', label: `HOTP (${hotpCount})` },
-                ] as { key: typeof filter; label: string }[]).map(({ key, label }) => (
-                  <button
-                    key={key}
-                    onClick={() => setFilter(key)}
-                    className={cn(
-                      'px-2.5 py-1 rounded-md text-xs font-medium transition-colors',
-                      filter === key
-                        ? 'bg-acc text-acc-fg'
-                        : 'text-fg-mute hover:text-fg hover:bg-acc/50',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <Segmented<'all' | OTPType>
+                tone="quiet"
+                value={filter}
+                onValueChange={setFilter}
+                options={[
+                  { value: 'all', label: m('all', { n: accounts.length }) },
+                  { value: 'totp', label: `TOTP (${totpCount})` },
+                  { value: 'hotp', label: `HOTP (${hotpCount})` },
+                ]}
+                aria-label={m('filterLabel')}
+              />
             )}
             {accounts.length > 3 && (
               <SearchInput
@@ -1063,8 +1056,7 @@ export function TwoFactorAuth() {
             )}
           </div>
         ) : null}
-
-      </div>
+      </ToolForm>
       <ConfirmDialog
         open={!!pendingDelete}
         onOpenChange={(open) => { if (!open) setPendingDelete(null); }}

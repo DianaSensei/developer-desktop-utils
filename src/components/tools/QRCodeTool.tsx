@@ -20,6 +20,9 @@ import { isTauri } from '@/lib/platform';
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/QRCodeTool.messages';
 import { ToggleChip } from '@/components/ui/toggle-chip';
+import { ToolToolbar } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
+import { EmptyState } from '@/components/ui/empty-state';
 
 type FrameStyle = 'none' | 'border' | 'scan-bottom' | 'scan-top';
 type LogoPreset = 'none' | 'scan-me' | '📱' | '🔗' | '📶' | 'custom';
@@ -395,7 +398,8 @@ function QrGenerator() {
         : 'border-line bg-bg hover:border-acc/60 hover:bg-bg-2/50');
 
   return (
-    <div className="space-y-4">
+    <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_20rem] @3xl:items-start">
+      <div className="space-y-4">
         <div className="space-y-1.5">
           <Input
             value={text}
@@ -483,24 +487,27 @@ function QrGenerator() {
         </div>
 
         {error && <Callout tone="error" size="sm">{error}</Callout>}
+      </div>
 
-        {dataUrl && (
-          <div className="space-y-3">
-            <div className="flex justify-center p-6 rounded-lg border bg-bg shadow-sm">
-              <img src={dataUrl} alt={m('qrAlt')} className="max-w-full w-[280px]" />
-            </div>
-            <div className="flex gap-2">
-              <Button onClick={copyImage} className="flex-1">
-                {copied ? <Check className="h-4 w-4 mr-2" /> : <Copy className="h-4 w-4 mr-2" />}
-                {copied ? m('copied') : m('copyImage')}
-              </Button>
-              <Button onClick={() => canvasRef.current && downloadPng(sdk, canvasRef.current)} variant="outline" className="flex-1">
-                <Download className="h-4 w-4 mr-2" />
-                {m('downloadPng')}
-              </Button>
-            </div>
-          </div>
-        )}
+      {/* Preview keeps its place before there is a code, so typing the first
+          character does not move the options. */}
+      <div className="space-y-3">
+        <div className="flex min-h-[330px] items-center justify-center rounded-lg border border-line bg-card p-6">
+          {dataUrl
+            ? <img src={dataUrl} alt={m('qrAlt')} className="w-[280px] max-w-full" />
+            : <EmptyState icon={QrCodeIcon} title={m('previewEmpty')} />}
+        </div>
+        <div className="flex gap-2">
+          <Button onClick={copyImage} disabled={!dataUrl} className="flex-1">
+            {copied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+            {copied ? m('copied') : m('copyImage')}
+          </Button>
+          <Button onClick={() => canvasRef.current && downloadPng(sdk, canvasRef.current)} disabled={!dataUrl} variant="outline" className="flex-1">
+            <Download className="mr-2 h-4 w-4" />
+            {m('downloadPng')}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -679,8 +686,8 @@ export function QRCodeTool() {
   const [mode, setMode] = usePluginState<QrMode>(sdk, 'qrcode:mode', 'generate', { legacyKey: 'devtool:qrcode:mode' });
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="p-4 space-y-4">
+    <div className="flex h-full flex-col">
+      <ToolToolbar>
         <Segmented
           value={mode}
           onValueChange={setMode}
@@ -690,8 +697,10 @@ export function QRCodeTool() {
           ]}
           aria-label={m('modeLabel')}
         />
+      </ToolToolbar>
+      <ToolForm>
         {mode === 'generate' ? <QrGenerator /> : <QrReader />}
-      </div>
+      </ToolForm>
     </div>
   );
 }

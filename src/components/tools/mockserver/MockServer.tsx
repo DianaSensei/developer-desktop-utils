@@ -9,7 +9,7 @@ import { Callout } from '@/components/ui/callout';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CopyButton } from '@/components/ui/copy-button';
-import { ToolToolbar } from '@/components/ui/tool-layout';
+import { PaneActions, PaneButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { SplitPane } from '@/components/ui/split-pane';
@@ -143,35 +143,35 @@ export function MockServer() {
   const narrow = bodyWidth > 0 && bodyWidth < 640;
   const stubListPane = (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-between border-b border-line px-3 py-1.5">
-        <span className="text-xs font-medium text-fg-mute">{m('stubs')}</span>
-        <div className="flex items-center gap-0.5">
-          <CopyButton
-            value={exportJson}
-            icon={FileJson}
-            iconClassName="h-3.5 w-3.5"
-            variant="ghost"
-            size="icon"
-            className="h-ctl w-ctl"
-            label=""
-            title={m('copyAllStubs')}
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="h-ctl w-ctl"
-            onClick={() => { setImportText(''); setImportError(null); setImportOpen(true); }}
-            aria-label={m('importStubs')}
-            title={m('importStubsJson')}
-          >
-            <Upload className="h-3.5 w-3.5" />
-          </Button>
-          <Button type="button" variant="ghost" size="icon" className="h-ctl w-ctl" onClick={addStub} aria-label={m('addStub')} title={m('addStub')}>
-            <Plus className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
+      <PaneHeader
+        label={m('stubs')}
+        className="pl-3 pr-2"
+        action={
+          <PaneActions>
+            <CopyButton
+              value={exportJson}
+              icon={FileJson}
+              iconClassName="h-3.5 w-3.5"
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 text-fg-mute"
+              label=""
+              title={m('copyAllStubs')}
+            />
+            <PaneButton
+              className="w-6 px-0"
+              onClick={() => { setImportText(''); setImportError(null); setImportOpen(true); }}
+              aria-label={m('importStubs')}
+              title={m('importStubsJson')}
+            >
+              <Upload className="h-3.5 w-3.5" />
+            </PaneButton>
+            <PaneButton onClick={addStub} aria-label={m('addStub')} title={m('addStub')}>
+              <Plus className="h-3.5 w-3.5" /> {m('add')}
+            </PaneButton>
+          </PaneActions>
+        }
+      />
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {config.stubs.map((s, i) => (
@@ -199,7 +199,11 @@ export function MockServer() {
                 <span className="block truncate font-mono text-[11px] text-fg-mute">{s.path}</span>
               </span>
             </button>
-            <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+            <div className={cn(
+              'shrink-0 items-center',
+              // Out of the layout until needed, so names get the full width.
+              s.id === selectedId ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
+            )}>
               <IconBtn label={m('moveUp')} title={m('moveUp')} disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveStub(s.id, -1); }}>
                 <ChevronUp className="h-3.5 w-3.5" />
               </IconBtn>

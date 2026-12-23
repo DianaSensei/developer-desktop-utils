@@ -4,6 +4,7 @@ import { Play, Square, Trash2, Plus, ChevronRight, Coffee, Timer as TimerIcon, S
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Segmented } from '@/components/ui/segmented';
 import { DatePicker } from '@/components/ui/date-picker';
 import { TimePicker } from '@/components/ui/time-picker';
 import { cn } from '@/lib/utils';
@@ -558,17 +559,15 @@ export function TimeTracker() {
               the left. Timer shows the live clock; Manual shows the target day +
               duration and opens a date/time popover. */}
           <div className="flex h-ctl-lg items-stretch overflow-hidden rounded-sm border">
-            <div className="flex items-stretch p-0.5">
-              {(['timer', 'manual'] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  className={cn('rounded px-2.5 text-xs font-medium capitalize transition-colors', mode === m ? 'bg-fg/10 text-fg' : 'text-fg-mute hover:text-fg')}
-                >
-                  {tr(`mode.${m}`)}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              size="sm"
+              tone="quiet"
+              value={mode}
+              onValueChange={setMode}
+              options={(['timer', 'manual'] as const).map((id) => ({ value: id, label: tr(`mode.${id}`) }))}
+              aria-label={tr('entryMode')}
+              className="self-center border-0 bg-transparent"
+            />
             {mode === 'timer' ? (
               <span className={cn('flex w-[88px] items-center justify-center border-l font-mono text-sm font-semibold tabular-nums', running && 'text-[var(--live)]')}>
                 {fmtTimer(running ? now - running.start : 0)}
@@ -592,17 +591,14 @@ export function TimeTracker() {
                 <div className="space-y-2.5">
                   {/* Inline month calendar — no nested popover to open */}
                   <DatePicker inline value={manualDate} onChange={setManualDate} className="w-full border-0 bg-transparent p-0" />
-                  <div className="flex rounded-md border p-0.5 text-xs">
-                    {(['range', 'duration'] as const).map((k) => (
-                      <button
-                        key={k}
-                        onClick={() => setManualKind(k)}
-                        className={cn('flex-1 rounded px-2 py-1 font-medium capitalize transition-colors', manualKind === k ? 'bg-fg/10' : 'text-fg-mute hover:text-fg')}
-                      >
-                        {tr(`kind.${k}`)}
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented
+                    size="sm"
+                    tone="quiet"
+                    value={manualKind}
+                    onValueChange={setManualKind}
+                    options={(['range', 'duration'] as const).map((id) => ({ value: id, label: tr(`kind.${id}`) }))}
+                    aria-label={tr('manualKind')}
+                  />
                   {manualKind === 'range' ? (
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex flex-1 flex-col gap-1">
@@ -652,15 +648,15 @@ export function TimeTracker() {
           <div className="mt-2 flex items-center gap-2 text-xs">
             {pomo.onBreak ? (
               <span className="flex items-center gap-1.5 font-medium text-ok">
-                <Coffee className="h-3.5 w-3.5" /> Break
+                <Coffee className="h-3.5 w-3.5" /> {tr('break')}
               </span>
             ) : (
               <span className="flex items-center gap-1.5 font-medium text-fg">
-                <TimerIcon className="h-3.5 w-3.5" /> Focus
+                <TimerIcon className="h-3.5 w-3.5" /> {tr('focus')}
               </span>
             )}
             <span className="text-fg-mute">
-              ends in <span className="font-mono tabular-nums">{fmtTimer(pomo.remaining)}</span>
+              {tr('endsIn')} <span className="font-mono tabular-nums">{fmtTimer(pomo.remaining)}</span>
             </span>
           </div>
         )}
@@ -692,17 +688,14 @@ export function TimeTracker() {
       {/* One compact view bar: what to show (left) · how you're doing + tools (right) */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 text-xs">
         <div className="flex items-center gap-2">
-          <div className="flex rounded-md border p-0.5">
-            {PERIODS.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setPeriod(p.id)}
-                className={cn('rounded px-2 py-1 font-medium transition-colors', period === p.id ? 'bg-fg/10 text-fg' : 'text-fg-mute hover:text-fg')}
-              >
-                {tr(`period.${p.id}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented<Period>
+            size="sm"
+            tone="quiet"
+            value={period}
+            onValueChange={setPeriod}
+            options={PERIODS.map((p) => ({ value: p.id, label: tr(`period.${p.id}`) }))}
+            aria-label={tr('periodLabel')}
+          />
           {period === 'range' && (
             <div className="flex items-center gap-1.5">
               <DatePicker value={rangeStart} onChange={setRangeStart} className="h-ctl text-xs" />

@@ -2,6 +2,7 @@ import { defineMessages } from '@/lib/i18n';
 
 export default defineMessages({
   // MockServer
+  add: { vi: 'Thêm', en: 'Add' },
   stubs: { vi: 'Stub', en: 'Stubs' },
   copyAllStubs: { vi: 'Sao chép mọi stub dạng JSON', en: 'Copy all stubs as JSON' },
   importStubs: { vi: 'Nhập stub', en: 'Import stubs' },
@@ -99,6 +100,8 @@ export default defineMessages({
   time: { vi: 'Thời điểm', en: 'Time' },
   matched: { vi: 'Khớp', en: 'Matched' },
   openStub: { vi: 'Mở stub này', en: 'Open this stub' },
+  noMatchBadge: { vi: 'không khớp', en: 'no match' },
+  deletedStub: { vi: '(stub đã xoá)', en: '(deleted stub)' },
   noStub: { vi: 'Không stub nào — response mặc định', en: 'No stub — default response' },
   requestHeaders: { vi: 'Header của request', en: 'Request headers' },
   requestBody: { vi: 'Body của request', en: 'Request body' },

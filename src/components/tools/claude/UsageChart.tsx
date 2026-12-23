@@ -55,6 +55,7 @@ export function UsageChart({ series, dailyBudget }: { series: ChartSeries; daily
         <h3 className="text-sm font-medium">{title}</h3>
         <Segmented
           size="sm"
+          tone="quiet"
           value={metric}
           onValueChange={setMetric}
           aria-label={m('chartMetric')}

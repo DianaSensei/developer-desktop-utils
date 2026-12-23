@@ -17,6 +17,7 @@ import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
 import MESSAGES from '@/components/tools/CronGenerator.messages';
 import { ToolToolbar } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
 
 type CronMode = 'linux' | 'quartz' | 'spring';
 type FieldKey = 'seconds' | 'minute' | 'hour' | 'dayOfMonth' | 'month' | 'dayOfWeek' | 'year';
@@ -691,8 +692,7 @@ export function CronGenerator() {
         </Tooltip>
       </ToolToolbar>
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
-      <div className="p-4 space-y-4">
+      <ToolForm>
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="cron-expression">{m('expression')}</Label>
@@ -708,7 +708,7 @@ export function CronGenerator() {
               value={expression}
               onChange={(event) => updateExpression(event.target.value)}
               placeholder={mode === 'linux' ? '*/5 * * * *' : '0 */5 * ? * *'}
-              className="font-mono h-ctl-lg rounded-sm border-b border-line"
+              className="font-mono h-ctl-lg"
             />
             <CopyButton
               value={() => normalizeExpression(expression)}
@@ -716,80 +716,12 @@ export function CronGenerator() {
               size="sm"
               title={m('copyExpression')}
               aria-label={m('copyExpression')}
-              className="h-ctl px-2"
+              className="h-ctl-lg w-ctl-lg shrink-0 p-0"
               iconClassName="h-4 w-4"
             />
-            <Button onClick={reset} size="sm" variant="ghost" title={c('reset')} aria-label={c('reset')} className="h-ctl px-2">
+            <Button onClick={reset} size="sm" variant="ghost" title={c('reset')} aria-label={c('reset')} className="h-ctl-lg w-ctl-lg shrink-0 p-0">
               <RotateCcw className="h-4 w-4" />
             </Button>
-          </div>
-        </div>
-
-        <div className="grid gap-2 @2xl:grid-cols-2 @6xl:grid-cols-3">
-          {rules.map((rule) => {
-            const suggestions = SUGGESTIONS[mode][rule.key] ?? [];
-            const fieldErrors = validateField(fields[rule.key], rule, m);
-
-            return (
-              <div key={rule.key} className="space-y-2 rounded-lg border border-line bg-bg/50 px-3 py-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor={`cron-${rule.key}`}>{fieldName(rule, m)}</Label>
-                  <span className="text-xs text-fg-mute">{rangeText(rule, m)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    id={`cron-${rule.key}`}
-                    value={fields[rule.key]}
-                    onChange={(event) => updateField(rule.key, event.target.value)}
-                    placeholder={rule.optional ? m('optional') : '*'}
-                    className={cn(
-                      'h-ctl min-w-0 flex-1 font-mono',
-                      fieldErrors.length > 0 && 'border-bad'
-                    )}
-                  />
-                  <Select
-                    value="__placeholder"
-                    onValueChange={(value) => updateField(rule.key, value === '__empty' ? '' : value)}
-                  >
-                    <SelectTrigger
-                      aria-label={m('suggestions', { field: fieldName(rule, m) })}
-                      title={m('suggestionsShort')}
-                      className="group relative h-ctl w-9 flex-none justify-center rounded-sm px-0 text-fg-mute hover:text-fg [&>span>span]:hidden [&>svg:last-child]:hidden"
-                    >
-                      {/* SelectTrigger wraps its children in a span (the combobox's
-                          name), so the value to hide is one level down: hiding
-                          `&>span` also hid the icon and left a blank square. */}
-                      <Lightbulb className="h-4 w-4" />
-                      <SelectValue className="sr-only" placeholder={m('suggestionsShort')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__placeholder" disabled>
-                        {m('chooseValue')}
-                      </SelectItem>
-                      {suggestions.map((suggestion) => (
-                        <SelectItem key={`${rule.key}-${suggestion.value}`} value={suggestion.value || '__empty'}>
-                          {labelText(suggestion.label, m)} ({suggestion.value || m('blank')})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {fieldErrors.length > 0 && (
-                  <p className="text-xs text-bad">{fieldErrors[0]}</p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="space-y-2">
-          <Label>{m('presets')}</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {PRESETS[mode].map((preset) => (
-              <Button key={preset.value} variant="outline" size="sm" onClick={() => applyPreset(preset.value)} className="h-ctl text-xs">
-                {labelText(preset.label, m)}
-              </Button>
-            ))}
           </div>
         </div>
 
@@ -817,40 +749,112 @@ export function CronGenerator() {
           ))}
         </ExplainBand>
 
-        {nextRuns && (
-          <div className="space-y-2">
-            <Label>{m('nextRuns')} <span className="font-normal text-fg-mute">{m('localTime')}</span></Label>
-            {'unsupported' in nextRuns ? (
-              <p className="text-xs text-fg-mute">
-                {m('previewUnsupported')} <code className="font-mono">{nextRuns.unsupported}</code> {m('previewUnsupportedAfter')}
-              </p>
-            ) : nextRuns.runs.length === 0 ? (
-              <p className="text-xs text-fg-mute">
-                {nextRuns.searchedYears === null ? m('noFutureRuns') : m('neverFires', { years: nextRuns.searchedYears })}
-              </p>
-            ) : (
-              <ol className="divide-y divide-line rounded-sm border border-line bg-card">
-                {nextRuns.runs.map((run) => (
-                  <li key={run.getTime()} className="flex items-center justify-between gap-3 px-3 py-1.5">
-                    <span className="font-mono text-sm tabular-nums">{formatRun(run, mode !== 'linux')}</span>
-                    <span className="text-xs text-fg-mute">{relativeFromNow(run, m)}</span>
-                  </li>
+        {/* Wide: the fields you edit stay next to the runs they produce. */}
+        <div className="grid gap-5 @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:items-start">
+          <div className="space-y-5">
+            <div className="grid gap-2 @2xl:grid-cols-2">
+              {rules.map((rule) => {
+                const suggestions = SUGGESTIONS[mode][rule.key] ?? [];
+                const fieldErrors = validateField(fields[rule.key], rule, m);
+
+                return (
+                  <div key={rule.key} className="space-y-2 rounded-lg border border-line bg-bg/50 px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor={`cron-${rule.key}`}>{fieldName(rule, m)}</Label>
+                      <span className="text-xs text-fg-mute">{rangeText(rule, m)}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id={`cron-${rule.key}`}
+                        value={fields[rule.key]}
+                        onChange={(event) => updateField(rule.key, event.target.value)}
+                        placeholder={rule.optional ? m('optional') : '*'}
+                        className={cn(
+                          'h-ctl min-w-0 flex-1 font-mono',
+                          fieldErrors.length > 0 && 'border-bad'
+                        )}
+                      />
+                      <Select
+                        value="__placeholder"
+                        onValueChange={(value) => updateField(rule.key, value === '__empty' ? '' : value)}
+                      >
+                        <SelectTrigger
+                          aria-label={m('suggestions', { field: fieldName(rule, m) })}
+                          title={m('suggestionsShort')}
+                          className="group relative h-ctl w-9 flex-none justify-center rounded-sm px-0 text-fg-mute hover:text-fg [&>span>span]:hidden [&>svg:last-child]:hidden"
+                        >
+                          {/* SelectTrigger wraps its children in a span (the combobox's
+                              name), so the value to hide is one level down: hiding
+                              `&>span` also hid the icon and left a blank square. */}
+                          <Lightbulb className="h-4 w-4" />
+                          <SelectValue className="sr-only" placeholder={m('suggestionsShort')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__placeholder" disabled>
+                            {m('chooseValue')}
+                          </SelectItem>
+                          {suggestions.map((suggestion) => (
+                            <SelectItem key={`${rule.key}-${suggestion.value}`} value={suggestion.value || '__empty'}>
+                              {labelText(suggestion.label, m)} ({suggestion.value || m('blank')})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {fieldErrors.length > 0 && (
+                      <p className="text-xs text-bad">{fieldErrors[0]}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-2">
+              <Label>{m('presets')}</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {PRESETS[mode].map((preset) => (
+                  <Button key={preset.value} variant="outline" size="sm" onClick={() => applyPreset(preset.value)} className="h-ctl text-xs">
+                    {labelText(preset.label, m)}
+                  </Button>
                 ))}
-                {/* Sparse schedules (Feb 29, pinned year) can have fewer than 5 runs in the
-                    scan window; say so instead of looking truncated. */}
-                {nextRuns.runs.length < 5 && (
-                  <li className="px-3 py-1.5 text-[11px] text-fg-mute">
-                    {nextRuns.searchedYears === null
-                      ? m('allRemainingRuns')
-                      : m('fewRuns', { n: nextRuns.runs.length, years: nextRuns.searchedYears })}
-                  </li>
-                )}
-              </ol>
-            )}
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-      </div>
+
+          {nextRuns && (
+            <div className="space-y-2">
+              <Label>{m('nextRuns')} <span className="font-normal text-fg-mute">{m('localTime')}</span></Label>
+              {'unsupported' in nextRuns ? (
+                <p className="text-xs text-fg-mute">
+                  {m('previewUnsupported')} <code className="font-mono">{nextRuns.unsupported}</code> {m('previewUnsupportedAfter')}
+                </p>
+              ) : nextRuns.runs.length === 0 ? (
+                <p className="text-xs text-fg-mute">
+                  {nextRuns.searchedYears === null ? m('noFutureRuns') : m('neverFires', { years: nextRuns.searchedYears })}
+                </p>
+              ) : (
+                <ol className="divide-y divide-line rounded-sm border border-line bg-card">
+                  {nextRuns.runs.map((run) => (
+                    <li key={run.getTime()} className="flex items-center justify-between gap-3 px-3 py-1.5">
+                      <span className="font-mono text-sm tabular-nums">{formatRun(run, mode !== 'linux')}</span>
+                      <span className="text-xs text-fg-mute">{relativeFromNow(run, m)}</span>
+                    </li>
+                  ))}
+                  {/* Sparse schedules (Feb 29, pinned year) can have fewer than 5 runs in the
+                      scan window; say so instead of looking truncated. */}
+                  {nextRuns.runs.length < 5 && (
+                    <li className="px-3 py-1.5 text-[11px] text-fg-mute">
+                      {nextRuns.searchedYears === null
+                        ? m('allRemainingRuns')
+                        : m('fewRuns', { n: nextRuns.runs.length, years: nextRuns.searchedYears })}
+                    </li>
+                  )}
+                </ol>
+              )}
+            </div>
+          )}
+        </div>
+      </ToolForm>
     </div>
   );
 }

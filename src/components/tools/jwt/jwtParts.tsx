@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyRound, Loader2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { CopyButton } from '@/components/ui/copy-button';
+import { PaneCopyButton } from '@/components/ui/tool-layout';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import {
@@ -121,7 +121,7 @@ export function KeyField({
           </Select>
         )}
         <span className="ml-auto inline-flex items-center gap-1.5">
-          {value && <CopyButton value={value} variant="ghost" size="sm" className="h-ctl text-[11px]" />}
+          {value && <PaneCopyButton value={value} />}
           {isAsymmetric(algorithm) && onGenerate && (
             <Button variant="outline" size="sm" className="h-ctl gap-1.5 text-[11px]" onClick={onGenerate} disabled={generating}>
               {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}

@@ -190,7 +190,7 @@ function ClosedMenu({ store, snap }: { store: EditorStore; snap: EditorSnapshot 
       <DropdownMenuTrigger
         title={m('recentlyClosed')}
         aria-label={m('recentlyClosed')}
-        className="grid h-6 w-6 place-items-center rounded-sm text-fg-mute transition-colors hover:bg-acc hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
+        className="grid h-6 w-6 place-items-center rounded-sm text-fg-mute transition-colors hover:bg-fg/[0.07] hover:text-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus"
       >
         <History className="h-3.5 w-3.5" />
       </DropdownMenuTrigger>

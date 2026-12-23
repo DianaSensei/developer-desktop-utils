@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Segmented } from '@/components/ui/segmented';
 import { Callout } from '@/components/ui/callout';
-import { CopyButton } from '@/components/ui/copy-button';
+import { PaneCopyButton } from '@/components/ui/tool-layout';
+import { ToolForm } from '@/components/ui/tool-section';
 import { Spinner } from '@/components/ui/spinner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
@@ -66,7 +67,7 @@ export function KeyGenerator() {
   ];
 
   return (
-    <div className="tool-scrollable tool-padding tool-spacer">
+    <ToolForm>
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <p className="text-[11px] font-medium text-fg-mute">{t('keygen.type')}</p>
@@ -113,7 +114,7 @@ export function KeyGenerator() {
       {result && (
         <p className="text-[11px] text-fg-mute">{t('keygen.notSaved')}</p>
       )}
-    </div>
+    </ToolForm>
   );
 }
 
@@ -122,7 +123,7 @@ function OutputBlock({ label, value, rows = 4, hint }: { label: string; value: s
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium">{label}</span>
-        <CopyButton value={value} variant="ghost" size="sm" className="h-auto px-2 py-1 text-xs text-fg-mute" iconClassName="h-3 w-3" />
+        <PaneCopyButton value={value} />
       </div>
       <Textarea readOnly value={value} rows={rows} className="font-mono text-[11px] leading-relaxed resize-y" spellCheck={false} />
       {hint && <p className="text-[11px] text-fg-mute">{hint}</p>}
@@ -143,6 +144,7 @@ function PairOutput({ result }: { result: KeyPairResult }) {
           value={current}
           onValueChange={setView}
           size="sm"
+          tone="quiet"
           options={views.map((v) => ({ value: v, label: t(`keygen.view.${v}`) }))}
           aria-label={t('keygen.format')}
         />

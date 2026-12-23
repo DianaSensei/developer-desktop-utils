@@ -22,6 +22,7 @@ export default defineMessages({
   domainPlaceholder: { vi: 'example.com — {{hint}}', en: 'example.com — {{hint}}' },
   // DNS
   records: { vi: '{{n}} bản ghi', en: '{{n}} records' },
+  noRecords: { vi: 'Không có bản ghi {{type}}', en: 'No {{type}} records found' },
   recordsOne: { vi: '{{n}} bản ghi', en: '{{n}} record' },
   ttlSeconds: { vi: 'TTL (giây)', en: 'TTL (seconds)' },
   dnsEmpty: { vi: 'Nhập tên miền và chọn loại bản ghi để tra DNS.', en: 'Enter a domain and pick a record type to look up its DNS records.' },
