@@ -14,6 +14,8 @@ import { generateRows, serializeRows, ROW_FORMATS, DATE_FORMATS, FAKER_TYPE_GROU
 import { useMessages } from '@/contexts/LocaleContext';
 import MESSAGES from '@/components/tools/Generator.messages';
 import COMMON from '@/components/tools/common.messages';
+import { SplitPane } from '@/components/ui/split-pane';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { PaneActions, PaneButton, PaneCopyButton, PaneHeader, ToolToolbar } from '@/components/ui/tool-layout';
 
 const DEFAULT_FIELDS: FieldDef[] = [
@@ -35,6 +37,8 @@ export function FakeDataGenerator({ leading }: { leading?: ReactNode }) {
   const [format, setFormat] = usePluginState<RowFormat>(sdk, 'fakeData:format', 'json', { legacyKey: 'devtool:fakeData:format' });
   const [table, setTable] = usePluginState(sdk, 'fakeData:table', 'users', { legacyKey: 'devtool:fakeData:table' });
   const [prefix, setPrefix] = usePluginState(sdk, 'fakeData:prefix', 'data', { legacyKey: 'devtool:fakeData:prefix' });
+
+  const layout = useSplitLayout(sdk, 30);
 
   const safeCount = Math.max(1, Math.min(count || 1, 10000));
 
@@ -137,106 +141,112 @@ export function FakeDataGenerator({ leading }: { leading?: ReactNode }) {
       </ToolToolbar>
 
       {/* Body: schema | output */}
-      <div className="flex min-h-0 flex-1 flex-col divide-y divide-line @2xl:flex-row @2xl:divide-x @2xl:divide-y-0">
-        {/* Schema builder */}
-        <div className="flex min-h-0 flex-1 flex-col @2xl:w-[340px] @2xl:flex-none">
-          <PaneHeader
-            label={m('fields')}
-            action={
-              <PaneButton icon={<Plus className="h-3.5 w-3.5" />} label={m('add')} onClick={addField} />
-            }
-          />
-          <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2">
-            {fields.map((f) => (
-              <div key={f.id} className="rounded-lg border border-line bg-bg-2/20 p-2 space-y-2 motion-safe:animate-fade-in-up">
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    value={f.name}
-                    onChange={(e) => updateField(f.id, { name: e.target.value })}
-                    placeholder={m('fieldName')}
-                    className="h-ctl flex-1 text-xs font-mono rounded-sm"
-                  />
-                  <IconButton
-                    title={m('removeField')}
-                    aria-label={m('removeField')}
-                    onClick={() => removeField(f.id)}
-                    className="hover:bg-bad-tint hover:text-bad"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </IconButton>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Select value={f.type} onValueChange={(v) => updateField(f.id, { type: v as FakerType })}>
-                    <SelectTrigger className="h-ctl flex-1 text-xs rounded-sm"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {FAKER_TYPE_GROUPS.map((g) => (
-                        <SelectGroup key={g.group}>
-                          <SelectLabel className="text-[11px] uppercase tracking-wide text-fg-mute/70">{m(`group.${g.group}` as 'group.Misc')}</SelectLabel>
-                          {g.types.map((t) => <SelectItem key={t.value} value={t.value}>{m(`type.${t.value}` as 'type.uuid')}</SelectItem>)}
-                        </SelectGroup>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                {(f.type === 'int' || f.type === 'float') && (
-                  <div className="flex items-center gap-1.5">
-                    <Input type="number" value={f.min ?? 0} onChange={(e) => updateField(f.id, { min: parseFloat(e.target.value) || 0 })} placeholder="min" className="h-ctl text-xs rounded-sm" />
-                    <Input type="number" value={f.max ?? 1000} onChange={(e) => updateField(f.id, { max: parseFloat(e.target.value) || 0 })} placeholder="max" className="h-ctl text-xs rounded-sm" />
-                    {f.type === 'float' && (
-                      <Input type="number" min={0} max={10} value={f.decimals ?? 2} onChange={(e) => updateField(f.id, { decimals: parseInt(e.target.value) || 0 })} title="decimals" className="h-ctl w-16 text-xs rounded-sm" />
-                    )}
-                  </div>
-                )}
-                {(f.type === 'date' || f.type === 'birthdate') && (
-                  <Select value={f.dateFormat ?? (f.type === 'birthdate' ? 'isoDate' : 'iso')} onValueChange={(v) => updateField(f.id, { dateFormat: v as DateFormat })}>
-                    <SelectTrigger className="h-ctl text-xs rounded-sm"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {DATE_FORMATS.map((d) => (
-                        <SelectItem key={d.value} value={d.value}>
-                          <span className="flex items-baseline gap-2">
-                            {m(`date.${d.value}` as 'date.iso')}
-                            <span className="font-mono text-[11px] text-fg-mute">{d.example}</span>
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {f.type === 'enum' && (
-                  <Input
-                    value={f.values ?? ''}
-                    onChange={(e) => updateField(f.id, { values: e.target.value })}
-                    placeholder={m('enumPlaceholder')}
-                    className="h-ctl text-xs font-mono rounded-sm"
-                  />
-                )}
-              </div>
-            ))}
-            {fields.length === 0 && (
-              <p className="px-1 py-6 text-center text-xs text-fg-mute">{m('noFields')}</p>
-            )}
-          </div>
-        </div>
-
-        {/* Output */}
-        <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-          <PaneHeader
-            label={m(safeCount === 1 ? 'rowCountOne' : 'rowCount', { n: safeCount.toLocaleString() })}
-            action={
-              <PaneActions>
-                <PaneButton icon={<Download className="h-3.5 w-3.5" />} label={c('download')} onClick={handleDownload} disabled={!output} />
-                <PaneCopyButton value={() => output} disabled={!output} />
-              </PaneActions>
-            }
-          />
-          <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
-            <CodeViewer
-              value={output}
-              language={format === 'json' ? 'json' : format === 'sql' ? 'sql' : 'text'}
+      <SplitPane
+        direction="horizontal"
+        {...layout}
+        stackBelow={672}
+        minPanePx={260}
+        first={(
+          <div className="flex min-h-0 flex-1 flex-col">
+            <PaneHeader
+              label={m('fields')}
+              action={
+                <PaneButton icon={<Plus className="h-3.5 w-3.5" />} label={m('add')} onClick={addField} />
+              }
             />
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2">
+              {fields.map((f) => (
+                <div key={f.id} className="rounded-lg border border-line bg-bg-2/20 p-2 space-y-2 motion-safe:animate-fade-in-up">
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      value={f.name}
+                      onChange={(e) => updateField(f.id, { name: e.target.value })}
+                      placeholder={m('fieldName')}
+                      className="h-ctl flex-1 text-xs font-mono rounded-sm"
+                    />
+                    <IconButton
+                      title={m('removeField')}
+                      aria-label={m('removeField')}
+                      onClick={() => removeField(f.id)}
+                      className="hover:bg-bad-tint hover:text-bad"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </IconButton>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Select value={f.type} onValueChange={(v) => updateField(f.id, { type: v as FakerType })}>
+                      <SelectTrigger className="h-ctl flex-1 text-xs rounded-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {FAKER_TYPE_GROUPS.map((g) => (
+                          <SelectGroup key={g.group}>
+                            <SelectLabel className="text-[11px] uppercase tracking-wide text-fg-mute/70">{m(`group.${g.group}` as 'group.Misc')}</SelectLabel>
+                            {g.types.map((t) => <SelectItem key={t.value} value={t.value}>{m(`type.${t.value}` as 'type.uuid')}</SelectItem>)}
+                          </SelectGroup>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {(f.type === 'int' || f.type === 'float') && (
+                    <div className="flex items-center gap-1.5">
+                      <Input type="number" value={f.min ?? 0} onChange={(e) => updateField(f.id, { min: parseFloat(e.target.value) || 0 })} placeholder="min" className="h-ctl text-xs rounded-sm" />
+                      <Input type="number" value={f.max ?? 1000} onChange={(e) => updateField(f.id, { max: parseFloat(e.target.value) || 0 })} placeholder="max" className="h-ctl text-xs rounded-sm" />
+                      {f.type === 'float' && (
+                        <Input type="number" min={0} max={10} value={f.decimals ?? 2} onChange={(e) => updateField(f.id, { decimals: parseInt(e.target.value) || 0 })} title="decimals" className="h-ctl w-16 text-xs rounded-sm" />
+                      )}
+                    </div>
+                  )}
+                  {(f.type === 'date' || f.type === 'birthdate') && (
+                    <Select value={f.dateFormat ?? (f.type === 'birthdate' ? 'isoDate' : 'iso')} onValueChange={(v) => updateField(f.id, { dateFormat: v as DateFormat })}>
+                      <SelectTrigger className="h-ctl text-xs rounded-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {DATE_FORMATS.map((d) => (
+                          <SelectItem key={d.value} value={d.value}>
+                            <span className="flex items-baseline gap-2">
+                              {m(`date.${d.value}` as 'date.iso')}
+                              <span className="font-mono text-[11px] text-fg-mute">{d.example}</span>
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                  {f.type === 'enum' && (
+                    <Input
+                      value={f.values ?? ''}
+                      onChange={(e) => updateField(f.id, { values: e.target.value })}
+                      placeholder={m('enumPlaceholder')}
+                      className="h-ctl text-xs font-mono rounded-sm"
+                    />
+                  )}
+                </div>
+              ))}
+              {fields.length === 0 && (
+                <p className="px-1 py-6 text-center text-xs text-fg-mute">{m('noFields')}</p>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+
+        )}
+        second={(
+          <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+            <PaneHeader
+              label={m(safeCount === 1 ? 'rowCountOne' : 'rowCount', { n: safeCount.toLocaleString() })}
+              action={
+                <PaneActions>
+                  <PaneButton icon={<Download className="h-3.5 w-3.5" />} label={c('download')} onClick={handleDownload} disabled={!output} />
+                  <PaneCopyButton value={() => output} disabled={!output} />
+                </PaneActions>
+              }
+            />
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden p-2">
+              <CodeViewer
+                value={output}
+                language={format === 'json' ? 'json' : format === 'sql' ? 'sql' : 'text'}
+              />
+            </div>
+          </div>
+        )}
+      />
     </div>
   );
 }

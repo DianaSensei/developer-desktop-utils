@@ -42,7 +42,9 @@ export function getShortcutGroups(): ShortcutGroup[] {
         ...(IS_MAC ? [] : [{ keys: [MOD_KEY, 'PgUp / PgDn'], description: 'Previous / next tab in the current workspace' }]),
         { keys: [MOD_KEY, IS_MAC ? '⌥' : 'Alt', '1–9'], description: 'Switch to workspace 1–9' },
         // SplitViewContext.tsx
-        { keys: [MOD_KEY, '\\'], description: 'Split view: show the last used tab next to this one (again to close)' },
+        { keys: [MOD_KEY, '\\'], description: 'Split view: divide the work area, or go back to one pane; again brings the last layout back' },
+        { keys: [MOD_KEY, '⇧', '\\'], description: 'Show only the focused pane, or all panes again' },
+        { keys: ['F6'], description: 'Move to the next pane (⇧F6 to the previous one)' },
       ],
     },
     {

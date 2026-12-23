@@ -6,6 +6,19 @@ the app.
 
 ## Unreleased
 
+### Arrange the work area for what you are doing
+
+- **Up to four tools on screen.** The arrow beside the split button offers two or three columns or rows, one large pane with two beside it, and four panes. You can also drag a tab onto the work area: near an edge it splits there. A pane without a tool offers the ones you use.
+- **Each workspace keeps its own layout**, with its tools and sizes, and so does a restart. Before, changing workspace closed the split and a restart lost its left half. The split you have now is carried over.
+- **It follows the window.** In a narrow window columns become rows, in a short one rows become columns, and when nothing fits one pane shows with the others a click away. Make the window larger and your layout and sizes are back as they were.
+- **One pane at a time when you need the room:** `⌘⇧\` (`Ctrl+Shift+\`) shows only the focused pane and again shows all. `F6` moves between panes, and the split button brings your last layout back.
+- **Inside a tool, input and result can go side by side or on top of each other, or one of them can fill the tool.** The buttons are in the Result header of JSON, Data Converter, Regex, Encode, Markdown, Text Transformer, Text Counter, Deduplicate, Test data and the Mock Server log. In the API Client the response can fill the tool.
+- **Text Editor:** `⌘B` or the button at the left of the status bar hides the sidebar, so the file has the whole width.
+- **API Client:** History and the layout button stay in sight in a narrow pane.
+- **Dividers** can be moved with the arrow keys, work over an HTML preview, and a double-click goes back to the tool's own proportions. A small window no longer changes the size you had saved.
+- **Moved:** JSON's "hide input" button is now in the Result header. In a divided work area, a group's other tools (Data Converter next to JSON) are in the pane's own bar.
+- **Settings** opens over the panes and leaves them as they were.
+
 ### Tools: fewer rows, clearer buttons, motion that means something
 
 - **The button of an input pane follows what you need:** Paste while it is empty, Clear when it has text, and Undo for a few seconds after a clear.

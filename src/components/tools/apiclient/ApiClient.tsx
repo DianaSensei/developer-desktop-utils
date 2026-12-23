@@ -21,7 +21,7 @@ import { RequestPanel, type RequestPanelTab } from './RequestPanel';
 import { ResponsePanel } from './ResponsePanel';
 import { RequestTabs } from './RequestTabs';
 import { HistoryView } from './HistoryView';
-import { SplitPane } from '@/components/ui/split-pane';
+import { SplitPane, type SplitSide } from '@/components/ui/split-pane';
 import { EnvironmentEditor } from './EnvironmentEditor';
 import { VaultManager } from './VaultManager';
 import { GenerateCodeDialog, type CodeSecrets } from './GenerateCodeDialog';
@@ -93,6 +93,8 @@ export function ApiClient() {
   // tool) restores the proportions the user set rather than resetting to 50/50.
   const [splitH, setSplitH] = usePluginState(sdk, 'apiclient:split:horizontal', 50, { legacyKey: 'devtool:apiclient:split:horizontal' });
   const [splitV, setSplitV] = usePluginState(sdk, 'apiclient:split:vertical', 50, { legacyKey: 'devtool:apiclient:split:vertical' });
+  // The response alone, for reading a long one.
+  const [solo, setSolo] = usePluginState<SplitSide | null>(sdk, 'apiclient:split:solo', null);
   const [sidebarWidth, setSidebarWidth] = usePluginState(sdk, 'apiclient:sidebarWidth', 288, { legacyKey: 'devtool:apiclient:sidebarWidth' });
   const [sidebarHidden, setSidebarHidden] = usePluginState(sdk, 'apiclient:sidebarHidden', false);
   // Below this the collections sidebar turns into a drawer (see the layout).
@@ -613,6 +615,10 @@ export function ApiClient() {
                 minPanePx={direction === 'horizontal' ? 380 : 220}
                 percent={direction === 'horizontal' ? splitH : splitV}
                 onPercentChange={direction === 'horizontal' ? setSplitH : setSplitV}
+                // Only while there is a response: a request not sent yet
+                // must show its editor.
+                solo={run.response ? solo : null}
+                onSoloChange={setSolo}
                 first={
                   <RequestPanel
                     key={activeRequest.id}

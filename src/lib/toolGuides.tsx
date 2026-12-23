@@ -289,7 +289,7 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
       'In Beautify, click nodes to collapse/expand, search to filter, and copy the selected path.',
       'Search shows a match count — press Enter / ⇧Enter (or the arrows) to jump between matches.',
       'Keyboard: focus the tree, then ↑/↓ to move, → / ← to expand or collapse, Enter to toggle.',
-      'Choose indent (2/4/tab) and quote style; collapse the input pane for more room.',
+      'Choose indent (2/4/tab) and quote style; in the Result header, hide the input for more room or stack the two panes.',
     ],
     know: ['The status bar flags parse errors; the tree shows item/field counts and a breadcrumb path.'],
     caveat: [
@@ -347,7 +347,7 @@ export const TOOL_GUIDES: Record<string, ReactNode> = {
       <><Key>{mod}</Key>+<Key>N</Key> opens a new untitled tab — type anything, no folder or file name needed. Its text is kept automatically (also across restarts); <Key>{mod}</Key>+<Key>S</Key> on it asks where to save it as a file.</>,
       <>Closing an untitled tab never loses it: it goes to <strong className="text-fg">Recently Closed</strong> (the clock icon at the end of the tab strip, or the welcome screen). <Key>{mod}</Key>+<Key>⇧</Key>+<Key>T</Key> reopens the last closed tab.</>,
       <><strong className="text-fg">Search in files</strong> — <Key>{mod}</Key>+<Key>⇧</Key>+<Key>F</Key> or the magnifier at the left of the Explorer (<Key>{mod}</Key>+<Key>⇧</Key>+<Key>E</Key> goes back). Finds text or a regex in every open folder, with Match Case / Whole Word toggles and <strong className="text-fg">Filter files</strong> (<Tok>*.ts</Tok>, <Tok>src/**/*.sql</Tok>; <Tok>.gitignore</Tok> is respected). Click a line to jump there, ↑/↓ to walk the results; the arrow opens Replace, with Replace All or per file.</>,
-      <><Key>{mod}</Key>+<Key>S</Key> saves, <Key>{mod}</Key>+<Key>⇧</Key>+<Key>S</Key> saves as, <Key>{mod}</Key>+<Key>P</Key> jumps to any file by name, <Key>{mod}</Key>+<Key>W</Key> closes the tab, <Key>Ctrl</Key>+<Key>Tab</Key> cycles tabs, <Key>{mod}</Key>+<Key>F</Key> finds/replaces in the file, <Key>Alt</Key>+<Key>Z</Key> toggles word wrap.</>,
+      <><Key>{mod}</Key>+<Key>S</Key> saves, <Key>{mod}</Key>+<Key>⇧</Key>+<Key>S</Key> saves as, <Key>{mod}</Key>+<Key>P</Key> jumps to any file by name, <Key>{mod}</Key>+<Key>W</Key> closes the tab, <Key>Ctrl</Key>+<Key>Tab</Key> cycles tabs, <Key>{mod}</Key>+<Key>F</Key> finds/replaces in the file, <Key>Alt</Key>+<Key>Z</Key> toggles word wrap, <Key>{mod}</Key>+<Key>B</Key> hides the sidebar.</>,
     ],
     know: [
       <><strong className="text-fg">Aa</strong> in the status bar sets how code looks, for every tab: the <strong className="text-fg">IntelliJ</strong> colors (default — calm palette, grey comments, italic function names) or <strong className="text-fg">VS Code</strong> Light+ / Dark+ with bracket pairs colored by depth; the font (JetBrains Mono by default, IBM Plex Mono, Fira Code, or the app’s Code font) and its size — also <Key>{mod}</Key>+<Key>=</Key> / <Key>{mod}</Key>+<Key>−</Key> / <Key>{mod}</Key>+<Key>0</Key>; line height, letter spacing, weight, smoothing (Crisp or Full) and the padding around the text.</>,

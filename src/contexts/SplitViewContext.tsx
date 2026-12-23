@@ -1,178 +1,247 @@
-// Side-by-side tools: one workspace can show a second tool in a right-hand
-// pane. The URL always belongs to the focused pane, so everything that reads
-// the route (sidebar highlight, tab strip, header, ⌘K "current tool") follows
-// focus, and opening a tool from anywhere replaces the focused pane's tool.
+// The work area's panes: up to four tools on screen, arranged per workspace
+// (lib/paneLayout.ts has the rules). The URL always belongs to the focused
+// pane, so everything that reads the route (sidebar highlight, tab strip,
+// header, ⌘K "current tool") follows focus, and opening a tool from anywhere
+// fills an empty pane or replaces the focused one.
 //
 // State only; ToolHost.tsx lays the panes out. Lives above the header so the
-// tab context menu and the header's split button can drive it.
+// tab context menu and the header's layout menu can drive it.
 
 import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { usePersistentState } from '@/hooks/usePersistentState';
 import { toolPath } from '@/lib/toolRegistry';
 import { getRecentTools } from '@/lib/recentTools';
 import { IS_MAC } from '@/lib/platform';
+import {
+  closePane as closePaneIn, dropTool, dropZone, loadPaneViews, putTool, reconcile, restoreLast, savePaneViews,
+  setLayout as setLayoutIn, singleView,
+  type DropZone, type LayoutId, type LayoutSizes, type PaneView, type PaneViews,
+} from '@/lib/paneLayout';
 import { useWorkspaces } from './WorkspaceContext';
 
-export type Pane = 'left' | 'right';
-
-interface SplitState {
-  /** Tool in the right pane; null = no split. */
-  right: string | null;
-  /** Left pane width, percent. */
-  ratio: number;
+/** A tab being dragged over the work area, and where it would land. */
+export interface TabDrag {
+  toolId: string;
+  target: { slot: number; zone: DropZone } | null;
 }
 
 interface SplitViewValue {
-  /** Tool in the left pane (the only pane without a split). */
-  leftId: string | null;
-  rightId: string | null;
-  focused: Pane;
-  ratio: number;
-  setRatio: (ratio: number) => void;
-  /** Shows `toolId` in the right pane and focuses it. */
-  openToSide: (toolId: string) => void;
-  closeSplit: () => void;
-  /** Closes one pane; the other tool fills the window. */
-  closePane: (pane: Pane) => void;
-  /** Split with the most recently used other tab, or close the split. */
+  /** Panes of the current workspace; `panes[focus]` is the open tool. */
+  view: PaneView;
+  setLayout: (layout: LayoutId) => void;
+  /** Back to one pane, or bring the last divided view back (⌘\). */
   toggleSplit: () => void;
-  /** Swaps the two panes' tools. */
+  /** Shows the focused pane alone, or all of them again (⌘⇧\). */
+  toggleZoom: (slot?: number) => void;
+  /** Two panes trade places. */
   swap: () => void;
+  /** Shows `toolId` next to (or below) the focused pane and focuses it. */
+  openToSide: (toolId: string, below?: boolean) => void;
+  /** Shows `toolId` in a pane; one already on screen trades places. */
+  showIn: (toolId: string, slot: number) => void;
+  closePane: (slot: number) => void;
   /** Focus a pane (clicking into it): its tool becomes the current route. */
-  focusPane: (pane: Pane) => void;
+  focusPane: (slot: number) => void;
+  /** The next tool opened from anywhere goes into this empty pane. */
+  targetPane: (slot: number) => void;
+  setSizes: (layout: LayoutId, sizes: LayoutSizes | null) => void;
+  drag: TabDrag | null;
+  /** Follows a dragged tab over the work area. */
+  dragOver: (toolId: string, x: number, y: number) => void;
+  /** Ends the drag; `drop` false cancels it. */
+  endDrag: (drop: boolean) => void;
   /** Where each tool was last, so focusing a pane restores its query string. */
   rememberLocation: (toolId: string, path: string) => void;
 }
 
 const SplitViewContext = createContext<SplitViewValue | null>(null);
 
-export const MIN_RATIO = 25;
-export const MAX_RATIO = 75;
-
 export function SplitViewProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  const { activeToolId, active, tabs } = useWorkspaces();
-  const [split, setSplit] = usePersistentState<SplitState>('devtool-split-view', { right: null, ratio: 50 });
-  const [leftId, setLeftId] = useState<string | null>(activeToolId || null);
-  const [focused, setFocused] = useState<Pane>('left');
+  const { activeToolId, active, tabs, workspaces } = useWorkspaces();
+  const [views, setViews] = useState<PaneViews>(() => loadPaneViews(active));
+  const [drag, setDrag] = useState<TabDrag | null>(null);
   const locations = useRef(new Map<string, string>());
-  const rightId = split.right && split.right !== leftId ? split.right : null;
 
-  // The route changed (sidebar, ⌘K, a tab, a deep link): show that tool in
-  // the focused pane, or just focus the pane that already has it.
-  useEffect(() => {
-    if (!activeToolId) return;
-    if (rightId && activeToolId === rightId) { setFocused('right'); return; }
-    if (activeToolId === leftId) { setFocused('left'); return; }
-    if (rightId && focused === 'right') setSplit((s) => ({ ...s, right: activeToolId }));
-    else setLeftId(activeToolId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeToolId]);
-
-  // Switching workspace, or closing the right pane's tab, ends the split.
+  // Derived while rendering, so the panes never show a frame of the old tool.
+  // Settings is a screen of the shell, not a tool: it covers the panes and
+  // leaves them as they are.
   const tabIds = useMemo(() => new Set(tabs.map((t) => t.featureId)), [tabs]);
-  useEffect(() => {
-    if (split.right && !tabIds.has(split.right)) setSplit((s) => ({ ...s, right: null }));
-  }, [tabIds, split.right, setSplit]);
-  const workspaceId = useRef(active.id);
-  useEffect(() => {
-    if (workspaceId.current === active.id) return;
-    workspaceId.current = active.id;
-    setSplit((s) => (s.right ? { ...s, right: null } : s));
-  }, [active.id, setSplit]);
+  const stored = views[active.id];
 
-  const go = useCallback((toolId: string) => {
-    navigate(locations.current.get(toolId) ?? toolPath(toolId));
+  // The router applies a navigation as a transition, so for a moment the URL
+  // still names the tool that was open before a pane, or a workspace, changed.
+  // Until it moves on, go by where it is heading: taken at its word, the old
+  // tool would be put back into the new view, and saved there.
+  const [heading, setHeading] = useState<{ workspace: string; from: string | null; to: string | null }>(
+    { workspace: active.id, from: null, to: null },
+  );
+  if (heading.workspace !== active.id) setHeading({ workspace: active.id, from: activeToolId, to: active.activeToolId });
+  const openId = heading.from === activeToolId && heading.to ? heading.to : activeToolId;
+  useEffect(() => {
+    setHeading((h) => (h.from === null || h.from === activeToolId ? h : { ...h, from: null, to: null }));
+  }, [activeToolId]);
+  const toolId = openId === 'settings' ? '' : openId;
+  const view = useMemo(
+    () => reconcile(stored ?? singleView(toolId || active.activeToolId), toolId, (id) => tabIds.has(id)),
+    [stored, toolId, tabIds, active.activeToolId],
+  );
+
+  useEffect(() => {
+    if (view !== stored) setViews((all) => ({ ...all, [active.id]: view }));
+  }, [view, stored, active.id]);
+
+  // Saved without the views of deleted workspaces.
+  useEffect(() => {
+    const ids = new Set(workspaces.map((w) => w.id));
+    savePaneViews(Object.fromEntries(Object.entries(views).filter(([id]) => ids.has(id))));
+  }, [views, workspaces]);
+
+  const latest = useRef({ view, tabIds, tabs, wsId: active.id, activeToolId, openId });
+  latest.current = { view, tabIds, tabs, wsId: active.id, activeToolId, openId };
+
+  /** Open tabs, most recently used first. */
+  const candidates = useCallback(() => {
+    const { tabIds: open, tabs: list } = latest.current;
+    return [...new Set([...getRecentTools().filter((id) => open.has(id)), ...list.map((t) => t.featureId)])];
+  }, []);
+
+  /** Applies a change; the URL follows the focused pane. */
+  const apply = useCallback((next: PaneView) => {
+    const { wsId, activeToolId: from, openId: current } = latest.current;
+    setViews((all) => ({ ...all, [wsId]: next }));
+    const tool = next.panes[next.focus];
+    if (!tool || tool === current) return;
+    setHeading({ workspace: wsId, from, to: tool });
+    navigate(locations.current.get(tool) ?? toolPath(tool));
   }, [navigate]);
 
-  const openToSide = useCallback((toolId: string) => {
-    if (toolId === leftId) {
-      // Splitting the current tool: put the previous tab on the left instead.
-      const other = tabs.find((t) => t.featureId !== toolId)?.featureId;
-      if (!other) return;
-      setLeftId(other);
-    }
-    setSplit((s) => ({ ...s, right: toolId }));
-    setFocused('right');
-    go(toolId);
-  }, [leftId, tabs, setSplit, go]);
-
-  const closeSplit = useCallback(() => {
-    const keep = focused === 'right' && rightId ? rightId : leftId;
-    setSplit((s) => ({ ...s, right: null }));
-    setFocused('left');
-    if (keep) {
-      setLeftId(keep);
-      go(keep);
-    }
-  }, [focused, rightId, leftId, setSplit, go]);
-
-  const closePane = useCallback((pane: Pane) => {
-    const keep = pane === 'left' ? rightId : leftId;
-    setSplit((s) => ({ ...s, right: null }));
-    setFocused('left');
-    if (keep) {
-      setLeftId(keep);
-      go(keep);
-    }
-  }, [leftId, rightId, setSplit, go]);
-
-  const swap = useCallback(() => {
-    if (!rightId || !leftId) return;
-    setLeftId(rightId);
-    setSplit((s) => ({ ...s, right: leftId }));
-    setFocused((f) => (f === 'left' ? 'right' : 'left'));
-  }, [leftId, rightId, setSplit]);
+  const setLayout = useCallback((layout: LayoutId) => {
+    apply(setLayoutIn(latest.current.view, layout, candidates()));
+  }, [apply, candidates]);
 
   const toggleSplit = useCallback(() => {
-    if (rightId) { closeSplit(); return; }
-    const open = new Set(tabs.map((t) => t.featureId));
-    const other = getRecentTools().find((id) => id !== leftId && open.has(id))
-      ?? tabs.find((t) => t.featureId !== leftId)?.featureId;
-    if (other) openToSide(other);
-  }, [rightId, closeSplit, tabs, leftId, openToSide]);
+    const now = latest.current.view;
+    if (now.panes.length > 1) { apply(setLayoutIn(now, 'single', [])); return; }
+    const next = restoreLast(now, candidates());
+    // The pane that just appeared is the one the user asked for.
+    const added = now.last ? -1 : next.panes.findIndex((p, i) => p !== null && i !== next.focus);
+    apply(added === -1 ? next : { ...next, focus: added });
+  }, [apply, candidates]);
 
-  // ⌘\ / Ctrl+\ toggles the split, from anywhere.
-  const toggleRef = useRef(toggleSplit);
-  toggleRef.current = toggleSplit;
+  const toggleZoom = useCallback((slot?: number) => {
+    const now = latest.current.view;
+    if (now.panes.length > 1) apply({ ...now, focus: slot ?? now.focus, zoomed: !now.zoomed });
+  }, [apply]);
+
+  const swap = useCallback(() => {
+    const now = latest.current.view;
+    if (now.panes.length === 2) apply({ ...now, panes: [now.panes[1], now.panes[0]], focus: 1 - now.focus, target: undefined });
+  }, [apply]);
+
+  const openToSide = useCallback((id: string, below = false) => {
+    const now = latest.current.view;
+    if (now.panes.length === 1) {
+      apply(dropTool(now, id, 0, below ? 'bottom' : 'right', candidates()));
+      return;
+    }
+    const empty = now.panes.indexOf(null);
+    apply({ ...putTool(now, id, empty !== -1 ? empty : (now.focus + 1) % now.panes.length), zoomed: false });
+  }, [apply, candidates]);
+
+  const showIn = useCallback((id: string, slot: number) => apply(putTool(latest.current.view, id, slot)), [apply]);
+  const closePane = useCallback((slot: number) => apply(closePaneIn(latest.current.view, slot)), [apply]);
+
+  const focusPane = useCallback((slot: number) => {
+    const now = latest.current.view;
+    if (slot !== now.focus && now.panes[slot]) apply({ ...now, focus: slot });
+  }, [apply]);
+
+  const targetPane = useCallback((slot: number) => {
+    const now = latest.current.view;
+    if (now.panes[slot] === null) apply({ ...now, target: slot });
+  }, [apply]);
+
+  const setSizes = useCallback((layout: LayoutId, sizes: LayoutSizes | null) => {
+    const now = latest.current.view;
+    const { [layout]: _, ...rest } = now.sizes;
+    apply({ ...now, sizes: sizes ? { ...rest, [layout]: sizes } : rest });
+  }, [apply]);
+
+  const dragRef = useRef<TabDrag | null>(null);
+  const dragOver = useCallback((id: string, x: number, y: number) => {
+    let target: TabDrag['target'] = null;
+    for (const el of document.querySelectorAll<HTMLElement>('[data-pane-slot]')) {
+      const r = el.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      const canSplit = latest.current.view.panes.length === 1;
+      target = { slot: Number(el.dataset.paneSlot), zone: dropZone(x - r.left, y - r.top, r.width, r.height, canSplit) };
+    }
+    const prev = dragRef.current;
+    if (prev?.toolId !== id || prev.target?.slot !== target?.slot || prev.target?.zone !== target?.zone) {
+      dragRef.current = { toolId: id, target };
+      setDrag(dragRef.current);
+    }
+  }, []);
+
+  const endDrag = useCallback((drop: boolean) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (drop && d?.target) apply(dropTool(latest.current.view, d.toolId, d.target.slot, d.target.zone, candidates()));
+  }, [apply, candidates]);
+
+  // ⌘\ / Ctrl+\ divides the work area or goes back to one pane, ⌘⇧\ shows
+  // one pane alone, F6 / ⇧F6 move between panes. From anywhere.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-      if (!mod || e.altKey || e.shiftKey || e.code !== 'Backslash') return;
+    const toPane = (e: KeyboardEvent) => {
+      const slot = nextPane(latest.current.view, e.shiftKey);
+      if (slot === null) return;
       e.preventDefault();
-      toggleRef.current();
+      // Moving the caret into the pane focuses it (ToolHost), so typing does
+      // not stay in the old one. Behind a zoomed pane it is hidden.
+      const pane = document.querySelector<HTMLElement>(`[data-pane-slot="${slot}"]`);
+      if (pane) pane.focus({ preventScroll: true });
+      else focusPane(slot);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'F6') {
+        if (!e.metaKey && !e.ctrlKey && !e.altKey) toPane(e);
+        return;
+      }
+      const mod = IS_MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+      if (!mod || e.altKey || e.code !== 'Backslash') return;
+      e.preventDefault();
+      if (e.shiftKey) toggleZoom();
+      else toggleSplit();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, [toggleSplit, toggleZoom, focusPane]);
+
+  const rememberLocation = useCallback((id: string, path: string) => {
+    locations.current.set(id, path);
   }, []);
-
-  const focusedRef = useRef(focused);
-  focusedRef.current = focused;
-  const focusPane = useCallback((pane: Pane) => {
-    if (pane === focusedRef.current) return;
-    const id = pane === 'left' ? leftId : rightId;
-    if (!id) return;
-    setFocused(pane);
-    go(id);
-  }, [leftId, rightId, go]);
-
-  const rememberLocation = useCallback((toolId: string, path: string) => {
-    locations.current.set(toolId, path);
-  }, []);
-
-  const setRatio = useCallback((ratio: number) => {
-    setSplit((s) => ({ ...s, ratio: Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio)) }));
-  }, [setSplit]);
 
   const value = useMemo<SplitViewValue>(() => ({
-    leftId, rightId, focused: rightId ? focused : 'left', ratio: split.ratio,
-    setRatio, openToSide, closeSplit, closePane, toggleSplit, swap, focusPane, rememberLocation,
-  }), [leftId, rightId, focused, split.ratio, setRatio, openToSide, closeSplit, closePane, toggleSplit, swap, focusPane, rememberLocation]);
+    view, setLayout, toggleSplit, toggleZoom, swap, openToSide, showIn, closePane, focusPane, targetPane, setSizes,
+    drag, dragOver, endDrag, rememberLocation,
+  }), [view, setLayout, toggleSplit, toggleZoom, swap, openToSide, showIn, closePane, focusPane, targetPane, setSizes,
+    drag, dragOver, endDrag, rememberLocation]);
 
   return <SplitViewContext.Provider value={value}>{children}</SplitViewContext.Provider>;
+}
+
+/** The next pane with a tool in it, or the one before; null when there is no other. */
+function nextPane({ panes, focus }: PaneView, back: boolean): number | null {
+  const step = back ? panes.length - 1 : 1;
+  for (let i = 1; i < panes.length; i++) {
+    const slot = (focus + step * i) % panes.length;
+    if (panes[slot]) return slot;
+  }
+  return null;
 }
 
 /** Null outside a SplitViewProvider (tests rendering a piece of the shell). */

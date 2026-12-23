@@ -332,7 +332,7 @@ export function LuckyWheel() {
     // room. Narrow: one scrolling column, wheel first so Spin stays in reach.
     // Wide: two columns that each fill the height.
     <div className="@container h-full">
-    <div className="flex h-full flex-col divide-y overflow-y-auto @3xl:grid @3xl:grid-cols-2 @3xl:divide-x @3xl:divide-y-0 @3xl:overflow-hidden">
+    <div className="flex h-full flex-col divide-y overflow-y-auto @3xl:grid @3xl:grid-cols-2 @3xl:auto-rows-[minmax(420px,1fr)] @3xl:divide-x @3xl:divide-y-0">
       {/* Options + history */}
       <div className="flex min-h-[420px] shrink-0 flex-col gap-3 p-4 @3xl:min-h-0 @3xl:shrink">
         <div className="flex min-h-0 flex-[3] flex-col">

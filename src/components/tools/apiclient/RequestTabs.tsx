@@ -253,14 +253,13 @@ export function RequestTabs({
 
       {/* right cluster: environment · history · layout */}
       {/* py-1 keeps the 34px selects from touching the toolbar edges. */}
-      {/* max-w-[45%] stops this cluster from squeezing the tab strip
-          (`flex-1 min-w-0`) to a couple of tabs on narrow windows.
-          overflow-x-auto lets it scroll internally once it cannot shrink
-          further, so History and the layout toggle stay reachable.
-          From @4xl up the tool is wide enough to give the cluster more:
-          at 45% an environment name was cut to "No E…" (and "production"
-          to "prod…") next to an empty tab strip. */}
-      <div className="flex min-w-0 max-w-[45%] @4xl:max-w-[65%] shrink items-center gap-1 overflow-x-auto no-scrollbar border-l border-line py-1 pl-2 pr-1.5 text-fg-mute">
+      {/* max-w-[32%] stops the environments from squeezing the tab strip
+          (`flex-1 min-w-0`) to a couple of tabs on narrow windows; they
+          scroll once they cannot shrink further. History and the layout
+          toggle sit outside, so they are never scrolled out of sight.
+          From @4xl up the tool is wide enough to give the names more: they
+          were cut to "No E…" and "prod…" next to an empty tab strip. */}
+      <div className="flex min-w-0 max-w-[32%] @4xl:max-w-[55%] shrink items-center gap-1 overflow-x-auto no-scrollbar border-l border-line py-1 pl-2 pr-1.5 text-fg-mute">
         {/* Two independent pickers, not one — a Collection env and a Global
             env can both be active at once (Collection wins on a name
             collision; see EnvQuickView's precedence note). The folder/globe
@@ -325,7 +324,8 @@ export function RequestTabs({
           onManageEnvironments={onManageEnvironments}
           onManageVault={onManageVault}
         />
-        <span className="mx-0.5 h-5 w-px bg-line" />
+      </div>
+      <div className="flex shrink-0 items-center gap-1 border-l border-line px-1.5 py-1 text-fg-mute">
         <IconButton
           onClick={onOpenHistory}
           title={t('tabs.history')}

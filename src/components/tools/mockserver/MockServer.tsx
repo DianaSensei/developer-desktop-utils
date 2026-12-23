@@ -17,6 +17,7 @@ import { PaneActions, PaneButton, PaneHeader, ToolToolbar } from '@/components/u
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { SplitPane } from '@/components/ui/split-pane';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { StatusDot } from '@/components/ui/status-dot';
 import { methodBadgeStyle } from '../apiclient/method-color';
 import type { HttpMethod } from '../apiclient/types';
@@ -67,6 +68,7 @@ export function MockServer() {
 
   const [selectedId, setSelectedId] = useState<string | null>(config.stubs[0]?.id ?? null);
   const [logVisible, setLogVisible] = usePluginState(sdk, 'mockServer:logVisible', true, { legacyKey: 'devtool:mockServer:logVisible' });
+  const logLayout = useSplitLayout(sdk, 68, 'log');
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
@@ -374,25 +376,23 @@ export function MockServer() {
         )}
 
         <div className="flex min-h-0 min-w-0 flex-1">
-          {logVisible ? (
-            <SplitPane
-              direction="horizontal"
-              initialPercent={68}
-              minPercent={35}
-              minPanePx={300}
-              first={editorPane}
-              second={
-                <RequestLog
-                  log={log}
-                  onClear={clearLog}
-                  stubName={(id) => config.stubs.find((s) => s.id === id)?.name}
-                  onSelectStub={(id) => setSelectedId(id)}
-                />
-              }
-            />
-          ) : (
-            editorPane
-          )}
+          <SplitPane
+            direction="horizontal"
+            {...logLayout}
+            // The log has its own switch in the toolbar; hidden, the editor
+            // is alone.
+            solo={logVisible ? logLayout.solo : 'first'}
+            minPanePx={300}
+            first={editorPane}
+            second={
+              <RequestLog
+                log={log}
+                onClear={clearLog}
+                stubName={(id) => config.stubs.find((s) => s.id === id)?.name}
+                onSelectStub={(id) => { setSelectedId(id); logLayout.onSoloChange(null); }}
+              />
+            }
+          />
         </div>
       </div>
 

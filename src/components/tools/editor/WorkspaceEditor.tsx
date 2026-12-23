@@ -68,7 +68,14 @@ export function WorkspaceEditor() {
   const sdk = usePluginSdkFor('text-editor');
   const store = getEditorStore(sdk);
   const search = getSearchSession(sdk);
-  const [view, setView] = usePluginState<'explorer' | 'search'>(sdk, 'sidebarView', 'explorer');
+  const [view, showView] = usePluginState<'explorer' | 'search'>(sdk, 'sidebarView', 'explorer');
+  const [sidebarHidden, setSidebarHidden] = usePluginState(sdk, 'sidebarHidden', false);
+  /** Asking for a view brings the sidebar back. */
+  const setView = useCallback((v: 'explorer' | 'search') => {
+    showView(v);
+    setSidebarHidden(false);
+  }, [showView, setSidebarHidden]);
+  const toggleSidebar = useCallback(() => setSidebarHidden((h) => !h), [setSidebarHidden]);
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [sidebarPct, setSidebarPct] = usePluginState(sdk, 'sidebarPct', 22);
   const [pending, setPending] = useState<PendingEdit | null>(null);
@@ -195,8 +202,8 @@ export function WorkspaceEditor() {
     search.focus(sel && !sel.includes('\n') && sel.length <= 200 ? sel : undefined);
   }, [store, search, setView]);
 
-  const handlers = useRef({ save, saveAs, requestClose, setQuickOpen, newUntitled, format, openSearch, setView });
-  handlers.current = { save, saveAs, requestClose, setQuickOpen, newUntitled, format, openSearch, setView };
+  const handlers = useRef({ save, saveAs, requestClose, setQuickOpen, newUntitled, format, openSearch, setView, toggleSidebar });
+  handlers.current = { save, saveAs, requestClose, setQuickOpen, newUntitled, format, openSearch, setView, toggleSidebar };
 
   const activeRef = useToolActiveRef();
   useEffect(() => {
@@ -224,6 +231,10 @@ export function WorkspaceEditor() {
       } else if (mod && !e.altKey && e.shiftKey && e.code === 'KeyE') {
         e.preventDefault();
         h.setView('explorer');
+      } else if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyB') {
+        // VS Code's sidebar toggle.
+        e.preventDefault();
+        h.toggleSidebar();
       } else if (mod && !e.altKey && e.shiftKey && e.code === 'KeyT') {
         e.preventDefault();
         void store.reopenClosed();
@@ -276,6 +287,7 @@ export function WorkspaceEditor() {
         minPercent={12}
         maxPercent={50}
         minPanePx={200}
+        solo={sidebarHidden ? 'second' : null}
         first={(
           <div className="flex h-full min-h-0 min-w-0">
             <ActivityBar
@@ -342,6 +354,8 @@ export function WorkspaceEditor() {
               appearance={snap.appearance}
               onFormat={() => void format(activeTab?.id ?? null)}
               onChangeLanguage={() => setLanguagePicker(true)}
+              sidebarHidden={sidebarHidden}
+              onToggleSidebar={toggleSidebar}
             />
           </div>
         )}

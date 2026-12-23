@@ -26,7 +26,6 @@ export default defineMessages({
   minify: { vi: 'Thu gọn', en: 'Minify' },
   getStarted: { vi: 'Dán JSON để bắt đầu', en: 'Paste JSON to get started' },
   showInput: { vi: 'Hiện ô nhập', en: 'Show input' },
-  hideInput: { vi: 'Ẩn ô nhập', en: 'Hide input' },
   path: { vi: 'Path', en: 'Path' },
   pathHint: { vi: '$ (bấm vào một node)', en: '$ (click a node)' },
   quotes: { vi: 'Dấu nháy', en: 'Quotes' },

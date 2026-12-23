@@ -7,7 +7,7 @@
 // Segmented).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Check, ChevronDown, ChevronsUpDown, Columns2, Layers, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronsUpDown, Columns2, Layers, Pencil, Plus, Rows2, Trash2, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MOD_KEY, IS_MAC } from '@/lib/platform';
 import { useLocale } from '@/contexts/LocaleContext';
@@ -96,7 +96,8 @@ export function WorkspaceBar({ size = 'header', fallback = null }: WorkspaceBarP
 
   // Pointer-driven reorder: Tauri intercepts native drag gestures for OS file
   // drops, so HTML5 drag events never reach the webview (see the experience
-  // log, 2026-09-13). Dropping on a tab moves the dragged one to its place.
+  // log, 2026-09-13). Dropping on a tab moves the dragged one to its place;
+  // dropping on the work area shows the tool in that pane, or splits it.
   const startDrag = (e: ReactPointerEvent, id: string) => {
     if (e.button !== 0) return;
     const startX = e.clientX;
@@ -114,6 +115,7 @@ export function WorkspaceBar({ size = 'header', fallback = null }: WorkspaceBarP
       const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-tab-id]');
       target = over?.dataset.tabId && over.dataset.tabId !== id ? over.dataset.tabId : null;
       setDropId(target);
+      split?.dragOver(id, ev.clientX, ev.clientY);
     };
     const cleanup = () => {
       window.removeEventListener('pointermove', onPointerMove);
@@ -121,10 +123,16 @@ export function WorkspaceBar({ size = 'header', fallback = null }: WorkspaceBarP
       window.removeEventListener('pointercancel', cleanup);
       document.body.style.removeProperty('cursor');
       document.body.style.removeProperty('user-select');
+      window.removeEventListener('keydown', onKeyDown);
       setDragId(null);
       setDropId(null);
+      split?.endDrag(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (dragging && ev.key === 'Escape') { ev.preventDefault(); cleanup(); }
     };
     const onPointerUp = () => {
+      if (dragging) split?.endDrag(true);
       cleanup();
       if (!dragging) return;
       // The release also clicks the tab under the pointer; swallow that click.
@@ -138,6 +146,7 @@ export function WorkspaceBar({ size = 'header', fallback = null }: WorkspaceBarP
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', cleanup);
+    window.addEventListener('keydown', onKeyDown);
   };
 
   if (!visible) return <>{fallback}</>;
@@ -206,7 +215,12 @@ export function WorkspaceBar({ size = 'header', fallback = null }: WorkspaceBarP
                 menu.open(e, [
                   { icon: <X className="h-3.5 w-3.5" />, label: t('shell.workspace.closeTab', { label: tool.label }), onClick: () => closeTool(tool.featureId) },
                   { label: t('shell.workspace.closeOthers'), onClick: () => closeOtherTools(tool.featureId), disabled: tabs.length < 2 },
-                  ...(split ? [{ sep: true as const, icon: <Columns2 className="h-3.5 w-3.5" />, label: t('shell.split.openToSide'), onClick: () => split.openToSide(tool.featureId), disabled: tabs.length < 2 || split.rightId === tool.featureId }] : []),
+                  // Already on screen in another pane: nothing to open.
+                  ...(split && (tool.featureId === activeToolId || !split.view.panes.includes(tool.featureId)) ? [
+                    { sep: true as const, icon: <Columns2 className="h-3.5 w-3.5" />, label: t('shell.split.openToSide'), onClick: () => split.openToSide(tool.featureId) },
+                    // Several panes have one "next" pane, not a side and a below.
+                    ...(split.view.panes.length === 1 ? [{ icon: <Rows2 className="h-3.5 w-3.5" />, label: t('shell.split.openBelow'), onClick: () => split.openToSide(tool.featureId, true) }] : []),
+                  ] : []),
                 ])
               }
               onKeyDown={(e) => onTabKeyDown(e, i)}

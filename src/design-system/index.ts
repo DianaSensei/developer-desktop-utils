@@ -43,7 +43,10 @@ export {
   DropdownMenuLabel, DropdownMenuSeparator,
   type DropdownMenuProps, type DropdownMenuTriggerProps, type DropdownMenuContentProps, type DropdownMenuItemProps,
 } from '@/components/ui/dropdown-menu';
-export { SplitPane, type SplitPaneProps, type SplitPaneDirection } from '@/components/ui/split-pane';
+export {
+  SplitPane, useSplitPane,
+  type SplitPaneProps, type SplitPaneDirection, type SplitArrange, type SplitLayout, type SplitPaneControls, type SplitSide,
+} from '@/components/ui/split-pane';
 export { StatusDot, type StatusDotProps, type StatusDotTone } from '@/components/ui/status-dot';
 export {
   ContextMenu, useContextMenu,

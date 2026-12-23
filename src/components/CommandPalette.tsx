@@ -14,6 +14,9 @@ import { useFeatures } from '@/contexts/FeatureContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useWorkspaces, workspaceLabel } from '@/contexts/WorkspaceContext';
 import type { Workspace } from '@/lib/workspaces';
+import { useSplitView } from '@/contexts/SplitViewContext';
+import { LAYOUT_IDS, type LayoutId } from '@/lib/paneLayout';
+import { LAYOUT_LABEL, LayoutGlyph } from '@/components/LayoutMenu';
 import { StatusChip } from '@/components/ui/status-chip';
 import { Keycap } from '@/components/ui/keycap';
 import { useToolShortcuts } from '@/components/GlobalToolShortcuts';
@@ -24,7 +27,17 @@ type Tool = (typeof allTools)[number];
 type Item =
   | { kind: 'tool'; tool: Tool; clipboard?: boolean }
   | { kind: 'workspace'; ws: Workspace; name: string }
-  | { kind: 'newWorkspace'; name: string };
+  | { kind: 'newWorkspace'; name: string }
+  | { kind: 'layout'; layout: LayoutId; name: string };
+
+const isWs = (it?: Item) => it?.kind === 'workspace' || it?.kind === 'newWorkspace';
+
+/** Caption above the k-th tool, when recent tools lead the list. */
+function sectionAt(k: number, recentCount: number) {
+  if (recentCount === 0) return null;
+  if (k === 0) return 'palette.section.recent';
+  return k === recentCount ? 'palette.section.allTools' : null;
+}
 
 const OPEN_EVENT = 'devtool:open-command-palette';
 const RECENT_SHOWN = 4;
@@ -53,6 +66,8 @@ export function CommandPalette() {
   const { t } = useLocale();
   const navigate = useNavigate();
   const { workspaces, active: activeWs, switchWorkspace, promptCreateWorkspace, activeToolId } = useWorkspaces();
+
+  const split = useSplitView();
 
   // ⌘K / Ctrl+K toggles from anywhere; other keys pass through.
   React.useEffect(() => {
@@ -139,9 +154,20 @@ export function CommandPalette() {
     return wantsNew ? [...list, { kind: 'newWorkspace' as const, name: newLabel }] : list;
   }, [workspaces, activeWs.id, query, t]);
 
+  // Work area layouts, only when asked for: by their name, or by what people
+  // call the feature in either language.
+  const layoutItems: Item[] = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!split || q.length < 3) return [];
+    const all = LAYOUT_IDS.map((layout) => ({ kind: 'layout' as const, layout, name: t(LAYOUT_LABEL[layout]) }));
+    const feature = ['layout', 'split view', 'pane', 'chia khung', 'chia đôi', 'chia màn hình', 'bố cục', 'khung'];
+    return feature.some((w) => w.startsWith(q)) ? all : all.filter((it) => it.name.toLowerCase().includes(q));
+  }, [query, split, t]);
+
   const items: Item[] = [
     ...(clipboardTool ? [{ kind: 'tool' as const, tool: clipboardTool, clipboard: true }] : []),
     ...workspaceItems,
+    ...layoutItems,
     ...results.map((tool) => ({ kind: 'tool' as const, tool })),
   ];
   const activeItem = items[selected] ?? null;
@@ -165,6 +191,9 @@ export function CommandPalette() {
       select(item.tool, item.clipboard ? clipboardIntent?.search : undefined);
     } else if (item.kind === 'workspace') {
       switchWorkspace(item.ws.id);
+      setOpen(false);
+    } else if (item.kind === 'layout') {
+      split?.setLayout(item.layout);
       setOpen(false);
     } else {
       setOpen(false);
@@ -234,7 +263,6 @@ export function CommandPalette() {
                   itemRefs.current[index] = el;
                 };
                 if (item.kind === 'workspace' || item.kind === 'newWorkspace') {
-                  const isWs = (it?: Item) => it?.kind === 'workspace' || it?.kind === 'newWorkspace';
                   const first = index === 0 || !isWs(items[index - 1]);
                   const last = !isWs(items[index + 1]);
                   return (
@@ -255,6 +283,21 @@ export function CommandPalette() {
                     </div>
                   );
                 }
+                if (item.kind === 'layout') {
+                  return (
+                    <LayoutRow
+                      key={`layout-${item.layout}`}
+                      layout={item.layout}
+                      name={item.name}
+                      first={items[index - 1]?.kind !== 'layout'}
+                      last={items[index + 1]?.kind !== 'layout'}
+                      active={selected === index}
+                      onHover={() => setSelected(index)}
+                      onPick={() => pick(item)}
+                      refCb={refCb}
+                    />
+                  );
+                }
                 if (item.clipboard && clipboardIntent) {
                   return (
                     <div key={`clip-${item.tool.featureId}`} className="mb-1.5 border-b border-line-soft pb-1.5">
@@ -271,14 +314,12 @@ export function CommandPalette() {
                 }
                 // Section captions when recent tools lead the list.
                 const k = index - toolStart;
-                const caption = recentCount > 0 && (k === 0 || k === recentCount)
-                  ? t(k === 0 ? 'palette.section.recent' : 'palette.section.allTools')
-                  : null;
+                const caption = sectionAt(k, recentCount);
                 return (
                   <React.Fragment key={item.tool.featureId}>
                   {caption && (
                     <p className={cn('px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-fg-mute', k > 0 && 'mt-1.5 border-t border-line-soft pt-2.5')}>
-                      {caption}
+                      {t(caption)}
                     </p>
                   )}
                   <ToolRow
@@ -365,6 +406,44 @@ function ToolRow({
         <span className="shrink-0 h-1.5 w-1.5 rounded-full bg-fg-mute/40" aria-hidden />
       )}
     </button>
+  );
+}
+
+interface LayoutRowProps {
+  layout: LayoutId;
+  name: string;
+  /** First and last of the layouts: the caption goes above, a line below. */
+  first: boolean;
+  last: boolean;
+  active: boolean;
+  onHover: () => void;
+  onPick: () => void;
+  refCb: (el: HTMLButtonElement | null) => void;
+}
+
+function LayoutRow({ layout, name, first, last, active, onHover, onPick, refCb }: Readonly<LayoutRowProps>) {
+  const { t } = useLocale();
+  return (
+    <div className={cn(last && 'mb-1.5 border-b border-line-soft pb-1.5')}>
+      {first && (
+        <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-fg-mute">
+          {t('palette.section.layouts')}
+        </p>
+      )}
+      <button
+        ref={refCb}
+        type="button"
+        onClick={onPick}
+        onMouseEnter={onHover}
+        className={cn(
+          'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm transition-colors',
+          active ? 'bg-acc-tint text-acc-ink' : 'text-fg hover:bg-bg-2/50',
+        )}
+      >
+        <LayoutGlyph layout={layout} />
+        {name}
+      </button>
+    </div>
   );
 }
 

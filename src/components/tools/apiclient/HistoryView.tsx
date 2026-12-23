@@ -12,6 +12,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { SearchInput } from '@/components/ui/search-input';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Segmented } from '@/components/ui/segmented';
+import { usePluginSdkFor, usePluginState } from '@/platform';
 import { SplitPane } from '@/components/ui/split-pane';
 import { methodColor } from './method-color';
 import { formatDuration } from './duration';
@@ -84,6 +85,7 @@ interface Props {
 
 export function HistoryView({ store, onExit }: Props) {
   const { history } = store;
+  const [splitPercent, setSplitPercent] = usePluginState(usePluginSdkFor('api-client'), 'history:split', 50);
   const [selectedId, setSelectedId] = useState<string | null>(history[0]?.id ?? null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<StatusFilter>('all');
@@ -173,6 +175,8 @@ export function HistoryView({ store, onExit }: Props) {
     <div className="flex min-h-0 flex-1 flex-col">
       <SplitPane
         direction="horizontal"
+        percent={splitPercent}
+        onPercentChange={setSplitPercent}
         minPanePx={340}
         first={list}
         second={

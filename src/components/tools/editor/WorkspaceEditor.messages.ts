@@ -240,6 +240,8 @@ export default defineMessages({
   fontLarger: { vi: 'Lớn hơn', en: 'Larger' },
   sqlHints: { vi: 'Gợi ý tên cột trong SQL INSERT', en: 'Column hints in SQL INSERT' },
   // Search view
+  hideSidebar: { vi: 'Ẩn cột bên', en: 'Hide sidebar' },
+  showSidebar: { vi: 'Hiện cột bên', en: 'Show sidebar' },
   viewExplorer: { vi: 'Thư mục', en: 'Explorer' },
   viewSearch: { vi: 'Tìm trong các file', en: 'Search' },
   searchTitle: { vi: 'Tìm kiếm', en: 'Search' },

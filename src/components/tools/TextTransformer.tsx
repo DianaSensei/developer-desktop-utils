@@ -9,6 +9,7 @@ import {
   ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneCopyButton, PaneInputButton,
 } from '@/components/ui/tool-layout';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
+import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
@@ -197,7 +198,7 @@ export function TextTransformer() {
   const [removeChars, setRemoveChars] = usePluginState(sdk, 'textTransform:removeChars', '', { legacyKey: 'devtool:textTransform:removeChars' });
   const [delimiters, setDelimiters] = usePluginState(sdk, 'textTransform:delimiters', ',;', { legacyKey: 'devtool:textTransform:delimiters' });
 
-  const [splitPercent, setSplitPercent] = usePluginState(sdk, 'layout:split', 50);
+  const splitLayout = useSplitLayout(sdk);
 
   const output = useMemo(() => {
     if (!input) return '';
@@ -278,8 +279,7 @@ export function TextTransformer() {
 
       <SplitPane
         direction="horizontal"
-        percent={splitPercent}
-        onPercentChange={setSplitPercent}
+        {...splitLayout}
         minPanePx={260}
         first={(
           <ToolPane>
