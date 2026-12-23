@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { ArrowLeftRight, FoldVertical } from 'lucide-react';
 import {
-  Segmented, PaneHeader, Badge, CopyButton, IconButton, CollapsibleSection,
+  Segmented, PaneActions, PaneCopyButton, PaneHeader, PaneInputButton, Badge, Button, ButtonGroup, CollapsibleSection, IconTurn, cn,
   type BadgeTone,
 } from '@/design-system';
 import { DiffMergeView, type DiffMergeViewHandle, type DiffStats, type DiffSide } from './DiffMergeView';
@@ -193,7 +193,8 @@ export function TextDiff() {
     [mode, dText1, dText2],
   );
   const hasContent = !!(text1 || text2);
-  const swap = () => { setText1(text2); setText2(text1); };
+  const [swaps, setSwaps] = useState(0);
+  const swap = () => { setSwaps((n) => n + 1); setText1(text2); setText2(text1); };
 
   return (
     <div className="flex flex-col h-full">
@@ -225,32 +226,39 @@ export function TextDiff() {
               </span>
             )
           )}
-          <IconButton
-            title={m('swap')}
-            aria-label={m('swap')}
-            onClick={swap}
-            disabled={!hasContent}
-          >
-            <ArrowLeftRight className="h-4 w-4" />
-          </IconButton>
-          <IconButton
-            title={collapseUnchanged ? m('showFull') : m('collapseUnchanged')}
-            aria-label={m('collapseUnchanged')}
-            aria-pressed={collapseUnchanged}
-            active={collapseUnchanged}
-            onClick={() => setCollapseUnchanged((v) => !v)}
-          >
-            <FoldVertical className="h-4 w-4" />
-          </IconButton>
+          <ButtonGroup aria-label={m('viewActions')}>
+            <Button
+              variant="outline"
+              size="icon"
+              title={m('swap')}
+              aria-label={m('swap')}
+              onClick={swap}
+              disabled={!hasContent}
+              className="text-fg-mute"
+            >
+              <IconTurn icon={ArrowLeftRight} turns={swaps} by={180} />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              title={collapseUnchanged ? m('showFull') : m('collapseUnchanged')}
+              aria-label={m('collapseUnchanged')}
+              aria-pressed={collapseUnchanged}
+              className={cn('text-fg-mute', collapseUnchanged && 'border-acc-edge bg-acc-tint text-acc-ink hover:bg-acc-tint-2')}
+              onClick={() => setCollapseUnchanged((v) => !v)}
+            >
+              <FoldVertical className="h-4 w-4" />
+            </Button>
+          </ButtonGroup>
         </div>
       </ToolToolbar>
 
       {/* Pane header — labels + copy actions, aligned with the merge view's
           50/50 columns (the middle spacer matches its revert-arrow gutter). */}
       <div className="flex shrink-0">
-        <PaneHeader className="min-w-0 flex-1" label={m('original')} action={<CopyButton value={text1} iconClassName="h-3.5 w-3.5" />} />
+        <PaneHeader className="min-w-0 flex-1" label={m('original')} action={<PaneActions><PaneInputButton value={text1} onChange={(v) => setText1(mode === 'json' ? fmtJson(v) : v)} /><PaneCopyButton value={text1} disabled={!text1} /></PaneActions>} />
         <div className="w-[1.6em] shrink-0 border-b border-line bg-bg-2/10" />
-        <PaneHeader className="min-w-0 flex-1" label={m('modified')} action={<CopyButton value={text2} iconClassName="h-3.5 w-3.5" />} />
+        <PaneHeader className="min-w-0 flex-1" label={m('modified')} action={<PaneActions><PaneInputButton value={text2} onChange={(v) => setText2(mode === 'json' ? fmtJson(v) : v)} /><PaneCopyButton value={text2} disabled={!text2} /></PaneActions>} />
       </div>
 
       <DiffMergeView

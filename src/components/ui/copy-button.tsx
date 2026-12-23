@@ -18,6 +18,8 @@ export interface CopyButtonProps extends Omit<ButtonProps, 'onClick' | 'children
   copyAction?: () => boolean | void | Promise<boolean | void>;
   /** Optional label shown next to the icon (e.g. "Copy"). */
   label?: React.ReactNode;
+  /** Class for the label (e.g. to hide it in a narrow container). */
+  labelClassName?: string;
   /** Label shown while in the copied state. Defaults to "Copied". */
   copiedLabel?: React.ReactNode;
   /** Tailwind sizing for the icons (default h-3.5 w-3.5). */
@@ -38,6 +40,7 @@ export const CopyButton = React.forwardRef<HTMLButtonElement, CopyButtonProps>(
       value,
       copyAction,
       label,
+      labelClassName,
       copiedLabel,
       iconClassName = 'h-3.5 w-3.5',
       icon: Icon = Copy,
@@ -117,7 +120,7 @@ export const CopyButton = React.forwardRef<HTMLButtonElement, CopyButtonProps>(
           />
         </span>
         {label != null && (
-          <span className="ml-1.5 whitespace-nowrap">{copied ? (copiedLabel ?? ui('copied')) : label}</span>
+          <span className={cn('ml-1.5 whitespace-nowrap', labelClassName)}>{copied ? (copiedLabel ?? ui('copied')) : label}</span>
         )}
       </Button>
     );

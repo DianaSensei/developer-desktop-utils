@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { usePluginSdkFor, usePluginState } from '@/platform';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { IconTurn } from '@/components/ui/icon-motion';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { HelpCircle, Lightbulb, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -662,6 +664,7 @@ export function CronGenerator() {
   useQuickPaste((text) => updateExpression(text.trim()));
   useInputHistory(expression, updateExpression);
 
+  const [resets, setResets] = useState(0);
   const reset = () => {
     setMode('linux');
     setFields(DEFAULT_FIELDS);
@@ -702,13 +705,13 @@ export function CronGenerator() {
               <span className="text-xs text-fg-mute">{quickPasteHint}</span>
             )}
           </div>
-          <div className="flex gap-2">
+          <ButtonGroup className="flex">
             <Input
               id="cron-expression"
               value={expression}
               onChange={(event) => updateExpression(event.target.value)}
               placeholder={mode === 'linux' ? '*/5 * * * *' : '0 */5 * ? * *'}
-              className="font-mono h-ctl-lg"
+              className="min-w-0 flex-1 font-mono h-ctl-lg"
             />
             <CopyButton
               value={() => normalizeExpression(expression)}
@@ -719,10 +722,10 @@ export function CronGenerator() {
               className="h-ctl-lg w-ctl-lg shrink-0 p-0"
               iconClassName="h-4 w-4"
             />
-            <Button onClick={reset} size="sm" variant="ghost" title={c('reset')} aria-label={c('reset')} className="h-ctl-lg w-ctl-lg shrink-0 p-0">
-              <RotateCcw className="h-4 w-4" />
+            <Button onClick={() => { setResets((n) => n + 1); reset(); }} size="sm" variant="outline" title={c('reset')} aria-label={c('reset')} className="h-ctl-lg w-ctl-lg shrink-0 p-0">
+              <IconTurn icon={RotateCcw} turns={-resets} />
             </Button>
-          </div>
+          </ButtonGroup>
         </div>
 
         {/* ExplainBand uses the fixed status palette, so "valid" never follows the accent tone. */}

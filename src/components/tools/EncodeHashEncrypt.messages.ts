@@ -2,6 +2,7 @@ import { defineMessages } from '@/lib/i18n';
 
 /** Shared by the Encode·Hash·Encrypt group: tab frame, Checksum, Password, Image, Pipeline. */
 export default defineMessages({
+  reuseResult: { vi: 'Lấy kết quả làm đầu vào và đổi chiều', en: 'Use the result as input and flip direction' },
   // Tab
   'tab.encode': { vi: 'Mã hoá', en: 'Encode' },
   'tab.image': { vi: 'Ảnh', en: 'Image' },

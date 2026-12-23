@@ -34,6 +34,10 @@ export { CopyButton, type CopyButtonProps } from '@/components/ui/copy-button';
 export { EmptyState } from '@/components/ui/empty-state';
 export { DropZone, type DropZoneProps } from '@/components/ui/drop-zone';
 export { IconButton, type IconButtonProps } from '@/components/ui/icon-button';
+export { ButtonGroup } from '@/components/ui/button-group';
+export { IconSwap, IconTurn, useFlash, type IconSwapProps, type IconTurnProps } from '@/components/ui/icon-motion';
+export { RevealInput, type RevealInputProps } from '@/components/ui/reveal-input';
+export { IndentSelect, type IndentSelectProps } from '@/components/ui/indent-select';
 export {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator,
@@ -109,8 +113,8 @@ export { syntaxErrorLinter } from '@/components/ui/syntax-lint';
 export { ToolSection, ToolLabel, ToolHint, ToolContent, ToolForm, Field, type FieldProps } from '@/components/ui/tool-section';
 export {
   ToolToolbar, ToolPanes, ToolPane, PaneHeader,
-  PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneClearButton,
-  type PaneHeaderProps,
+  PaneTextarea, PaneActions, PaneButton, PaneCopyButton, PaneClearButton, PaneInputButton,
+  type PaneHeaderProps, type PaneButtonProps, type PaneInputButtonProps,
 } from '@/components/ui/tool-layout';
 
 // Utilities

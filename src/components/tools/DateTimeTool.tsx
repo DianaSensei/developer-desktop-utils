@@ -6,9 +6,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DateTimePanel } from '@/components/ui/date-time-panel';
 import {
-  RotateCcw, ChevronLeft, ChevronRight,
+  ArrowLeftRight, RotateCw, ChevronLeft, ChevronRight,
   Calendar, Info, Timer,
 } from 'lucide-react';
+import { IconButton } from '@/components/ui/icon-button';
+import { IconTurn } from '@/components/ui/icon-motion';
 import { CopyButton } from '@/components/ui/copy-button';
 import {
   format, parseISO, getUnixTime,
@@ -562,6 +564,9 @@ export function DateTimeTool() {
     return () => document.removeEventListener('mousedown', handler);
   }, [showPicker, setShowPicker]);
 
+  const [resets, setResets] = useState(0);
+  const [tzSwaps, setTzSwaps] = useState(0);
+
   // Boundary calculation: apply boundary fn in inputTz space, then convert back
   const applyBoundaryInTz = (fn: (d: Date) => Date, d: Date, tz: string): Date => {
     // Convert UTC date to naive local in tz
@@ -588,10 +593,11 @@ export function DateTimeTool() {
                 </span>
               )}
             </div>
-            <PaneButton onClick={resetToNow}>
-              <RotateCcw className="h-3.5 w-3.5" />
-              {m('resetToNow')}
-            </PaneButton>
+            <PaneButton
+              icon={<IconTurn icon={RotateCw} turns={resets} className="h-3.5 w-3.5" />}
+              label={m('resetToNow')}
+              onClick={() => { setResets((n) => n + 1); resetToNow(); }}
+            />
           </div>
 
           <div className="relative" ref={pickerRef}>
@@ -647,7 +653,14 @@ export function DateTimeTool() {
               </p>
             )}
           </div>
-          <ChevronRight className="mt-2.5 hidden h-3.5 w-3.5 shrink-0 text-fg-mute @xl:block" />
+          <IconButton
+            onClick={() => { setTzSwaps((n) => n + 1); setInputTz(outputTz); setOutputTz(inputTz); }}
+            title={m('swapTz')}
+            aria-label={m('swapTz')}
+            className="self-center @xl:self-start"
+          >
+            <IconTurn icon={ArrowLeftRight} turns={tzSwaps} by={180} />
+          </IconButton>
           <div className="min-w-0 flex-1 space-y-0.5">
             <TzSelect label={m('outputTz')} value={outputTz} onChange={setOutputTz} availableTzs={availableTzs} />
             {tzsDiffer && parsedDate && (

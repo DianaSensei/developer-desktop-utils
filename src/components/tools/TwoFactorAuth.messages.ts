@@ -1,6 +1,7 @@
 import { defineMessages } from '@/lib/i18n';
 
 export default defineMessages({
+  transferLabel: { vi: 'Nhập và xuất tài khoản', en: 'Import and export accounts' },
   account: { vi: 'Tài khoản', en: 'Account' },
   invalidSecret: { vi: 'Secret không hợp lệ', en: 'Invalid secret' },
   copyCode: { vi: 'Sao chép mã', en: 'Copy code' },

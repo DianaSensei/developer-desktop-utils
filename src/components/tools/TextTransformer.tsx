@@ -6,7 +6,7 @@ import { SplitPane } from '@/components/ui/split-pane';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneClearButton, PaneCopyButton,
+  ToolToolbar, ToolPane, PaneHeader, PaneTextarea, PaneCopyButton, PaneInputButton,
 } from '@/components/ui/tool-layout';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
@@ -286,7 +286,7 @@ export function TextTransformer() {
             <PaneHeader
               label={c('input')}
               hint={quickPasteHint}
-              action={<PaneClearButton onClick={() => setInput('')} disabled={!input} />}
+              action={<PaneInputButton value={input} onChange={setInput} />}
             />
             <PaneTextarea
               value={input}

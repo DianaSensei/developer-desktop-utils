@@ -37,10 +37,7 @@ export function RequestLog({ log, onClear, stubName, onSelectStub }: Props) {
         label={m('requestLog')}
         hint={log.length ? `${log.length}` : undefined}
         action={
-          <PaneButton onClick={onClear} disabled={!log.length}>
-            <Trash2 className="h-3.5 w-3.5" />
-            {m('clear')}
-          </PaneButton>
+          <PaneButton icon={<Trash2 className="h-3.5 w-3.5" />} label={m('clear')} onClick={onClear} disabled={!log.length} />
         }
       />
 

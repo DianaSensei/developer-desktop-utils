@@ -6,7 +6,7 @@ import { indentWithTab } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { EditorState } from '@codemirror/state';
 import { useCodeTheme } from '@/components/ui/code-theme';
-import { PaneHeader, PaneActions, PaneClearButton, PaneCopyButton, ToolPane } from '@/components/ui/tool-layout';
+import { PaneHeader, PaneActions, PaneInputButton, PaneCopyButton, ToolPane } from '@/components/ui/tool-layout';
 import { SplitPane } from '@/components/ui/split-pane';
 import { MarkdownView } from '@/components/ui/markdown-view';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
@@ -118,7 +118,7 @@ export function MarkdownPreview() {
               hint={quickPasteHint}
               action={(
                 <PaneActions>
-                  <PaneClearButton onClick={() => setMarkdownText('')} disabled={!markdownText} />
+                  <PaneInputButton value={markdownText} onChange={setMarkdownText} />
                   <PaneCopyButton value={markdownText} disabled={!markdownText} />
                 </PaneActions>
               )}

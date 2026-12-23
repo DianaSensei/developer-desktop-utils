@@ -20,6 +20,12 @@ export interface SegmentedProps<T extends string> {
    * solid pill and the main action button still stands out.
    */
   tone?: 'solid' | 'quiet';
+  /**
+   * When the full row does not fit its parent, show only the icon of the
+   * options that are not selected (their label becomes the hint). Needs an
+   * `icon` on every option, and a Segmented that is alone in its row.
+   */
+  collapse?: boolean;
   className?: string;
   'aria-label'?: string;
 }
@@ -50,6 +56,7 @@ export function Segmented<T extends string>({
   options,
   size = 'md',
   tone = 'solid',
+  collapse = false,
   className,
   ...props
 }: SegmentedProps<T>) {
@@ -61,6 +68,10 @@ export function Segmented<T extends string>({
   // separates the first placement (no animation) from later moves.
   const [thumb, setThumb] = React.useState<{ x: number; w: number } | null>(null);
   const ready = React.useRef(false);
+
+  // `collapse`: folded to icons, and the row width that needs no folding.
+  const [compact, setCompact] = React.useState(false);
+  const fullWidth = React.useRef(0);
 
   // Which sides have options scrolled out of view, for the edge fade.
   const [more, setMore] = React.useState({ start: false, end: false });
@@ -77,6 +88,11 @@ export function Segmented<T extends string>({
     const el = refs.current[activeIndex];
     if (!track || !el) return;
     const measure = () => {
+      const parent = track.parentElement;
+      if (collapse && parent) {
+        if (!compact) fullWidth.current = track.scrollWidth;
+        setCompact(fullWidth.current > parent.clientWidth);
+      }
       // `offsetLeft` is relative to the track (position: relative).
       setThumb({ x: el.offsetLeft, w: el.offsetWidth });
       // Too many options for the width: the track scrolls; keep the
@@ -92,9 +108,10 @@ export function Segmented<T extends string>({
     // container resize).
     const ro = new ResizeObserver(measure);
     ro.observe(track);
+    if (collapse && track.parentElement) ro.observe(track.parentElement);
     for (const b of refs.current) if (b) ro.observe(b);
     return () => ro.disconnect();
-  }, [activeIndex, options.length, updateMore]);
+  }, [activeIndex, options.length, updateMore, collapse, compact]);
 
   React.useEffect(() => {
     if (thumb) {
@@ -154,6 +171,8 @@ export function Segmented<T extends string>({
       {options.map((opt, i) => {
         const active = opt.value === value;
         const Icon = opt.icon;
+        const iconOnly = compact && !active && !!Icon;
+        const name = typeof opt.label === 'string' ? opt.label : undefined;
         return (
           <button
             key={opt.value}
@@ -162,12 +181,14 @@ export function Segmented<T extends string>({
             role="tab"
             aria-selected={active}
             tabIndex={active ? 0 : -1}
-            title={opt.title}
+            title={opt.title ?? (iconOnly ? name : undefined)}
+            aria-label={iconOnly ? name : undefined}
             onClick={() => onValueChange(opt.value)}
             onKeyDown={onKeyDown}
             className={cn(
               // Text above the thumb; rounded-md to match it.
-              'relative z-10 inline-flex h-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3',
+              'relative z-10 inline-flex h-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md',
+              iconOnly ? 'px-2.5' : 'px-3',
               'transition-colors duration-fast ease-out-soft',
               // Focus ring drawn inward so the track does not clip it.
               'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-focus',
@@ -178,7 +199,7 @@ export function Segmented<T extends string>({
             )}
           >
             {Icon && <Icon className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />}
-            {opt.label}
+            {!iconOnly && opt.label}
           </button>
         );
       })}

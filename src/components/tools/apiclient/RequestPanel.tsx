@@ -8,6 +8,7 @@ import {
   Check, Eye, EyeOff, File, FileQuestion, Sparkles, Tag, Trash2, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { IconSwap } from '@/components/ui/icon-motion';
 import { Button } from '@/components/ui/button';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Input } from '@/components/ui/input';
@@ -451,7 +452,7 @@ function AutoHeaderList({ headers }: { headers: AutoHeader[] }) {
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-1.5 text-[11px] text-fg-mute transition-colors hover:text-fg"
       >
-        {open ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        <IconSwap on={open} off={Eye} icon={EyeOff} className="h-3.5 w-3.5" />
         {t(open ? 'req.auto.hide' : headers.length === 1 ? 'req.auto.showOne' : 'req.auto.show', { n: headers.length })}
       </button>
       {open && (
