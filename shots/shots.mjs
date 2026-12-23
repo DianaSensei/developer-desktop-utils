@@ -120,7 +120,7 @@ const film = async (name, url, clip, press) => {
   } catch (e) { console.log(version, name, 'FAILED', e.message.split('\n')[0]); }
   await context.close();
 };
-const top = { x: 224, y: 80, width: 1136, height: 330 };
+const top = { x: 224, y: 48, width: 1136, height: 330 };
 const by = (name) => (p) => p.getByRole('button', { name }).first().click();
 await film('swap', '/data-converter', top, [by(/Đổi chiều|Đảo/), by(/Đổi chiều|Đảo/)]);
 await film('undo', '/json', top, [by('Xoá'), by('Hoàn tác')]);
