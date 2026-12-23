@@ -100,12 +100,7 @@ import './styles/globals.css';
 import { clearPersistentStore, initPersistentStore } from './lib/persistentStore';
 // Imported from the module directly, not the '@/platform' barrel, which
 // would pull the registry and every plugin manifest in before bootstrap.
-import {
-  clearSecrets,
-  migrateSecretsFromPlainStore,
-  migrateSecretsFromSharedStore,
-  migrateVaultMoves,
-} from './platform/secrets';
+import { clearSecrets, migrateSecrets } from './platform/secrets';
 import { applyAccentToDocument, getAccentPreference } from './lib/accentPreference';
 import { applyCornerToDocument, getCornerPreference } from './lib/cornerPreference';
 import { applyFontToDocument, getFontPreference } from './lib/fontPreference';
@@ -125,12 +120,8 @@ async function bootstrap() {
   }
 
   // Move secrets out of the shared store after initPersistentStore() and
-  // before App loads, so tools never mount with empty secrets. The plain
-  // legacy vault is migrated first, then leftovers in the shared store.
-  await migrateSecretsFromPlainStore();
-  await migrateSecretsFromSharedStore();
-  // Then entries whose owning plugin changed (JWT Debugger → Encode tab).
-  await migrateVaultMoves();
+  // before App loads, so tools never mount with empty secrets.
+  await migrateSecrets();
 
   // Apply the accent before first paint to avoid a flash of the default.
   applyAccentToDocument(getAccentPreference());
@@ -152,4 +143,12 @@ async function bootstrap() {
   );
 }
 
-bootstrap();
+bootstrap().catch((e: unknown) => {
+  // Nothing is on screen yet, and a window that stays blank says nothing.
+  // Plain DOM: whatever failed may be what React and the app need.
+  console.error('[startup]', e);
+  const box = document.createElement('pre');
+  box.style.cssText = 'margin:0;padding:24px;white-space:pre-wrap;font:13px/1.6 ui-monospace,monospace';
+  box.textContent = `DevTool could not start / không khởi động được.\n\n${e instanceof Error ? e.message : String(e)}`;
+  document.getElementById('root')?.replaceChildren(box);
+});

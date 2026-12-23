@@ -32,10 +32,14 @@ function kindOf(v: unknown): 'array' | 'object' | 'null' | 'primitive' {
   return 'primitive';
 }
 
-// Numbers compare by value, and big ones (kept as text by the parser) by
-// their exact digits, so 9007199254740993 and …992 differ.
+// Numbers compare by value (`1.10` equals `1.1`), and those with more digits
+// than a double keeps by their text, so 9007199254740993 and …992 differ.
 function scalarKey(v: unknown): string {
-  if (v instanceof JsonNumberText) return `n:${v.text}`;
+  if (v instanceof JsonNumberText) {
+    const digits = v.text.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '').length;
+    const value = Number(v.text);
+    return `n:${digits > 15 || !Number.isFinite(value) ? v.text : value}`;
+  }
   if (typeof v === 'number') return `n:${String(v)}`;
   return JSON.stringify(v) ?? 'undefined';
 }

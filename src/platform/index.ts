@@ -63,11 +63,13 @@ export {
   flushSecrets,
   migrateSecretsFromPlainStore,
   migrateSecretsFromSharedStore,
+  resetVault,
   secretDelete,
   secretGet,
   secretKeys,
   secretSet,
   vaultKey,
+  vaultStartupError,
   vaultStatus,
 } from './secrets';
 export type { VaultStatus, VaultKeyMode } from './secrets';

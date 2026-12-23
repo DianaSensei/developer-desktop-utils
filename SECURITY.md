@@ -35,7 +35,7 @@ process, on your own machine.
 |---|---|---|
 | No telemetry, no analytics, no crash reporting | There is no such code and no such dependency | `grep -ri "analytics\|telemetry\|sentry\|posthog\|mixpanel\|amplitude" src/ src-tauri/src/` → the only hit is the UI copy in `src/lib/i18n.ts` that says so |
 | No account, no login, no server owned by us | No auth code; the only fixed endpoint is the GitHub release feed | `grep -rn "endpoints" src-tauri/tauri.conf.json` |
-| Data stays local | Local files + OS keychain-free `store` plugin, written under the OS app-data dir | `fs:scope-appdata-recursive` in `src-tauri/capabilities/default.json` |
+| Data stays local | Settings are one local file, written by `src-tauri/src/settings.rs` in the OS app-data dir | `grep -n "SETTINGS_FILE" src-tauri/src/settings.rs` |
 | Network calls only happen when you press a button | The tools that reach the network are marked 🌐 in the README; none run on startup | Watch it: [network verification](#4-watch-what-it-actually-does-on-the-wire) |
 | Updates cannot be spoofed | Updater artifacts are minisign-signed; the public key is compiled into the app | `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`; the private key exists only as a GitHub Actions secret |
 
@@ -117,9 +117,10 @@ npm audit                      # 0 advisories
   permissions listed there. Anything absent — arbitrary shell execution, for
   instance — is not reachable from the frontend at all. Note there is **no**
   `shell` plugin and **no** `shell:allow-execute` in this app.
-- **Filesystem scope** is limited to the app-data directory
-  (`fs:scope-appdata-recursive`) plus files you explicitly pick through the OS
-  open/save dialog, or drag onto the window. Two commands take a path directly
+- **Filesystem scope**: the webview has none of its own, not even the app-data
+  directory (no `fs:scope-*` in the capabilities). It reaches the files you
+  explicitly pick through the OS open/save dialog, or drag onto the window, and
+  in the Text Editor the folders you opened. Two commands take a path directly
   rather than going through the `fs` plugin — `read_file_data_url` and
   `hash_file`, which exist because a drop gives the frontend a path and not a
   readable File. Both check the path against the paths Rust saw in the native

@@ -289,9 +289,10 @@ export const DICTIONARY = {
     en: 'Secrets are encrypted, but no keychain is available on this machine, so the key sits in an owner-only file next to the data — weaker: anyone who can read the app data folder can read both.',
   },
   'settings.plugins.vaultUnreadable': {
-    vi: 'Không giải mã được kho bí mật bằng khoá hiện tại — nhiều khả năng mục trong keychain đã bị xoá hoặc thay.',
-    en: 'The secret store cannot be decrypted with the current key — the keychain entry was most likely removed or replaced.',
+    vi: 'Không mở được kho bí mật: keychain đang khoá hoặc bị từ chối, hoặc mục khoá đã bị xoá hay thay.',
+    en: 'The secret store cannot be opened: the keychain is locked or denied, or its entry was removed or replaced.',
   },
+  'settings.plugins.vaultFix': { vi: 'Xử lý…', en: 'Fix…' },
   'settings.plugins.audit': { vi: 'Nhật ký hoạt động', en: 'Activity log' },
   'settings.plugins.auditDescription': {
     vi: 'Mọi lời gọi plugin → Platform trong phiên này, kể cả lời gọi bị từ chối vì thiếu quyền. Chỉ lưu trong bộ nhớ, xoá khi đóng app.',

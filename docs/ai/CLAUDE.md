@@ -815,7 +815,6 @@ Common capability strings:
 "clipboard-manager:allow-write-text",
 "fs:allow-read-file",
 "fs:allow-write-file",
-"fs:scope-appdata-recursive",
 "dialog:allow-open",
 "dialog:allow-save",
 "process:allow-restart",

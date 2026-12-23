@@ -12,7 +12,10 @@ export default defineConfig({
       ignored: ['**/src-tauri/target/**'],
     },
   },
-  envPrefix: ['VITE_', 'TAURI_'],
+  // Not 'TAURI_': everything matching a prefix can end up in the bundle, and the
+  // release job holds TAURI_SIGNING_PRIVATE_KEY (CVE-2023-46115). `TAURI_ENV_*`
+  // is what the CLI sets for the frontend.
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

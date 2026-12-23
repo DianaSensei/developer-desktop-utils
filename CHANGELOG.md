@@ -16,6 +16,16 @@ the app.
 - **Icons show what happened:** they turn when you swap or generate again, change between start and stop or show and hide, and become a check when done. With "reduce motion" on in your system, nothing moves.
 - **Mock Server:** Duplicate and Delete moved to a stub's `⋯` menu, so its name has more room.
 
+### Your data is safer
+
+- **Numbers are no longer rounded.** Long ids such as `12345678901234567890` and amounts such as `10000.00` stay exactly as written in API Client responses, the request body's Format button, GraphQL variables, Pipeline steps (so signatures match), the Mock Server's Format button and the JSON Formatter.
+- **Text Editor keeps unsaved edits.** Quitting, updating or a crash no longer loses changes to open files: they come back unsaved in the same tab. If the file changed on disk meanwhile, saving asks first.
+- **The app always opens.** When the secret vault can't be opened (the keychain is locked, or access was denied after an update), DevTool starts anyway, explains why and offers to try again. It never replaces the key of an existing vault, so allowing access later brings everything back.
+- **Settings survive a crash.** The settings file is replaced in one step, with the last good copy kept as a backup.
+- **Exported settings hold no credentials.** API Client cookies, history, and tokens or passwords typed straight into a request are now left out, as the export screen says.
+- **Fixed:** Basic auth failed when the user name or password had characters such as `ậ`.
+- **Security:** code in the app window can no longer reach the app's own data folder, including the list of folders the Text Editor may open.
+
 ### API Client: New, Import and the shortcuts you know from Postman
 
 - **New and Import are buttons at the top of the sidebar.** New makes a request, a collection or an environment. Import takes a Postman collection or environment, an OpenAPI spec, a Bruno request or a cURL command, from a file or pasted text, and works out which it is.

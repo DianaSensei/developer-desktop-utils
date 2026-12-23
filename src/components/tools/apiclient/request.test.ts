@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_USER_AGENT, authQueryParam, autoHeaders, buildUrl, paramsFromUrl, sendRequest, substituteVars, urlWithParams, withTransportDefaults } from './request';
+import { DEFAULT_USER_AGENT, authQueryParam, autoHeaders, buildUrl, paramsFromUrl, prettyBody, resolveRequest, sendRequest, substituteVars, urlWithParams, withTransportDefaults } from './request';
 import { newAuth, newKeyValue, newRequest, type ApiRequest } from './types';
 
 // A minimal stand-in for the parts of `Response` that sendRequest reads.
@@ -342,6 +342,35 @@ describe('sendRequest — transport headers', () => {
     }), {});
     const init = (spy.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(init.headers).toMatchObject({ Origin: 'https://abc.test', Cookie: 'a=b', Referer: 'https://abc.test/x' });
+  });
+});
+
+describe('what is sent is what was typed', () => {
+  async function sent(over: Partial<ApiRequest>) {
+    const spy = stubFetch(fakeResponse(new Uint8Array(), {}));
+    await sendRequest(req(over), {});
+    return (spy.mock.calls as unknown as [string, RequestInit][])[0][1];
+  }
+
+  it('Basic auth takes any character, as UTF-8', async () => {
+    const init = await sent({ auth: { ...newAuth(), type: 'basic', username: 'an', password: 'mật khẩu' } });
+    const value = new Headers(init.headers).get('authorization')!;
+    expect(Buffer.from(value.replace('Basic ', ''), 'base64').toString('utf8')).toBe('an:mật khẩu');
+  });
+
+  it('GraphQL variables keep long ids', async () => {
+    const body = { mode: 'graphql' as const, raw: '', form: [], graphql: { query: 'q "x"', variables: '{ "id": 12345678901234567890 }' } };
+    expect((await sent({ method: 'POST', body })).body).toBe('{"query":"q \\"x\\"","variables":{"id":12345678901234567890}}');
+    const shown = resolveRequest(req({ method: 'POST', body }), {}, true).body;
+    expect(shown).toMatchObject({ type: 'raw', text: '{\n  "query": "q \\"x\\"",\n  "variables": {\n    "id": 12345678901234567890\n  }\n}' });
+    const empty = { ...body, graphql: { query: 'q', variables: 'not json' } };
+    expect((await sent({ method: 'POST', body: empty })).body).toBe('{"query":"q","variables":{}}');
+  });
+
+  it('Format changes only the layout', () => {
+    expect(prettyBody('{"id":12345678901234567890,"amount":10000.00}', 'application/json'))
+      .toBe('{\n  "id": 12345678901234567890,\n  "amount": 10000.00\n}');
+    expect(prettyBody('{broken', 'application/json')).toBe('{broken');
   });
 });
 

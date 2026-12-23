@@ -26,7 +26,6 @@ tauri-plugin-updater = "2.14.1"
 # Referer, Sec-* ... (the browser "forbidden header" list), so a request
 # copied from DevTools loses its session cookie and gets a 403 from the API.
 tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
-tauri-plugin-store = "2"
 tauri-plugin-window-state = "2"
 # Handles desktop-devtool-app://install links from the plugins page.
 # single-instance (with "deep-link") forwards the URL to the running app;

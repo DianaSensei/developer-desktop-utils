@@ -59,6 +59,7 @@ import { ExtensionUpdateProvider, useExtensionUpdates } from '@/contexts/Extensi
 import { AppConfigProvider } from '@/contexts/AppConfigContext';
 import { MeetingsProvider } from '@/lib/meetings';
 import { UpdateDialog } from '@/components/UpdateDialog';
+import { StartupProblems } from '@/components/StartupProblems';
 import { ToolGuideModal } from '@/components/ToolGuideModal';
 import { ToolDataMenu } from '@/components/ToolDataMenu';
 import { ConfigNotice } from '@/components/ConfigNotice';
@@ -1100,6 +1101,7 @@ function App() {
                          <SplitViewProvider>
                           <AppContent />
                           <UpdateDialog />
+                          <StartupProblems />
                           <OnboardingFlow />
                           <CommandPalette />
                           <McpBackgroundBridge />

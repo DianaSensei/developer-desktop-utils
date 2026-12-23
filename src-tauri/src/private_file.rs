@@ -1,4 +1,5 @@
-// Writes files that hold secrets (vault key, vault data, MCP bridge token).
+// Writes files that only the current user may read (vault key, vault data, MCP
+// bridge token, settings).
 
 use std::io::Write;
 use std::path::Path;
@@ -26,6 +27,18 @@ pub fn write(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
     }
 }
 
+/// Like `write`, but `path` always holds either the old or the new contents in
+/// full, whatever happens in between: they go to a temporary file next to it,
+/// which is flushed to disk and then renamed over it.
+pub fn replace(path: &Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    write(&tmp, contents)?;
+    std::fs::OpenOptions::new().write(true).open(&tmp)?.sync_all()?;
+    std::fs::rename(&tmp, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -37,6 +50,18 @@ mod tests {
         write(&path, "2").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "2");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn replace_swaps_the_whole_file_and_leaves_no_temporary_one() {
+        let dir = std::env::temp_dir().join(format!("devtool-private-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.json");
+        replace(&path, "first, longer").unwrap();
+        replace(&path, "2").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "2");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]

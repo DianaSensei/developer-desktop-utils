@@ -420,7 +420,9 @@ describe('ClaudeManager', () => {
     fireEvent.keyDown(field(), { key: 'Enter' });
     expect(screen.getByText('Orca – hack2026')).toBeTruthy();
     // The directory is untouched and still scanned.
-    expect(invokeMock).toHaveBeenLastCalledWith('claude_monitor_scan', { dirs: ['~/.claude', '~/orca/claude-profiles/4989/home'] });
+    // Saving the settings goes over the same IPC, so only the scans count.
+    const scans = invokeMock.mock.calls.filter(([command]) => command === 'claude_monitor_scan');
+    expect(scans.at(-1)?.[1]).toEqual({ dirs: ['~/.claude', '~/orca/claude-profiles/4989/home'] });
   });
 
   it('splits shared sessions by who ran them in the per-account usage', async () => {

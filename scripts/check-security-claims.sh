@@ -64,11 +64,16 @@ else
   bad "every updater endpoint points at this repo over HTTPS"
 fi
 
-# ── Filesystem access stays inside the app-data dir (plus dialog picks) ─────
-check "fs scope is limited to appdata" \
-  grep -q 'fs:scope-appdata-recursive' src-tauri/capabilities/default.json
-check "no fs:scope-home / fs:scope-document grants" \
-  not grep -qE '"fs:scope-(home|document|desktop|download)' src-tauri/capabilities/default.json
+# ── The webview reads and writes only files picked in a dialog ───────────────
+# With no scope granted, the fs plugin allows just the paths the OS dialogs
+# returned this session. App data stays out of reach on purpose: it holds the
+# list of folders the Text Editor may open, installed extensions and the
+# vault's fallback key. The store plugin would reopen it (its commands take any
+# path), so settings go through src-tauri/src/settings.rs.
+check "no fs scope granted to the webview" \
+  not grep -q 'fs:scope' src-tauri/capabilities/default.json
+check "no store plugin reachable from the webview" \
+  not grep -q '"store:' src-tauri/capabilities/default.json
 
 # The two commands that bypass the fs plugin and take a raw path must each
 # check it against the paths Rust saw in the native drag event. Without this
