@@ -101,7 +101,32 @@ const shoot = async ([name, url, o = {}]) => {
   if (over) console.log(version, name, 'OVERFLOW', over);
   await context.close();
 };
-const queue = [...scenes];
+// Motion, slowed down four times and taken frame by frame.
+const film = async (name, url, clip, press) => {
+  if (version !== 'after') return;
+  const context = await browser.newContext({ viewport: { width: 1360, height: 820 }, timezoneId: 'Asia/Ho_Chi_Minh' });
+  await context.addInitScript((data) => { if (!localStorage.getItem('seeded')) { for (const [k, v] of Object.entries(data)) localStorage.setItem(k, v); localStorage.setItem('seeded', '1'); } }, seed('light'));
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(`http://localhost:4173${url}`);
+    await page.waitForTimeout(1800);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Animation.enable');
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.25 });
+    let n = 0;
+    const frame = async () => page.screenshot({ clip, path: path.join(out, `film-${name}-${String(n++).padStart(2, '0')}.png`) });
+    for (const step of press) { await frame(); await step(page); for (let i = 0; i < 18; i++) await frame(); }
+  } catch (e) { console.log(version, name, 'FAILED', e.message.split('\n')[0]); }
+  await context.close();
+};
+const top = { x: 224, y: 80, width: 1136, height: 330 };
+const by = (name) => (p) => p.getByRole('button', { name }).first().click();
+await film('swap', '/data-converter', top, [by(/Đổi chiều|Đảo/), by(/Đổi chiều|Đảo/)]);
+await film('undo', '/json', top, [by('Xoá'), by('Hoàn tác')]);
+await film('generate', '/generator', top, [by('Tạo'), by('Tạo')]);
+await film('format', '/sql-formatter', top, [by('Định dạng')]);
+const queue = process.env.FILM ? [] : [...scenes];
 await Promise.all([1, 2, 3, 4].map(async () => { while (queue.length) await shoot(queue.shift()); }));
 await browser.close();
 console.log(version, 'done');

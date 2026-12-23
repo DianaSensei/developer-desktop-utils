@@ -21,8 +21,10 @@ jobs:
       - run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
       - run: cp -r shots /tmp/shots && cd /tmp/shots && npm init -y >/dev/null && npm i --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
       - name: Build both versions and take pictures
+        env:
+          FILM: '1'
         run: |
-          for v in "before main" "after ui/motion-and-actions"; do
+          for v in "after ui/motion-and-actions"; do
             set -- $v
             git worktree add -q "/tmp/src-$1" "origin/$2"
             ln -s "$PWD/node_modules" "/tmp/src-$1/node_modules"
@@ -32,7 +34,7 @@ jobs:
       - name: Store the pictures on this branch
         if: always()
         run: |
-          rm -rf out && cp -r /tmp/out out
+          mkdir -p out && cp -r /tmp/out/. out/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add out && git commit -qm "screenshots for ${GITHUB_SHA::7}" && git push -q
