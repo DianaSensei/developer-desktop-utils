@@ -16,7 +16,7 @@ export class ExactNumber {
 }
 
 /** Characters that end a number or a literal: JSON's punctuation and spaces. */
-const endsScalar = (c: number) =>
+const endsScalar = (c: number | undefined) =>
   c === 0x2c || c === 0x7d || c === 0x5d || c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09;
 
 /** Tokens of a text that `JSON.parse` has already accepted. A plain scan: on
@@ -24,19 +24,19 @@ const endsScalar = (c: number) =>
 function* tokens(text: string): Generator<string> {
   let i = 0;
   while (i < text.length) {
-    const c = text.charCodeAt(i);
+    const c = text.codePointAt(i);
     const start = i++;
     if (c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09) continue;
     if (c === 0x22) {
       for (;;) {
         i = text.indexOf('"', i) + 1;
         let slashes = i - 2;
-        while (text.charCodeAt(slashes) === 0x5c) slashes--;
+        while (text.codePointAt(slashes) === 0x5c) slashes--;
         // An even number of backslashes before it: the quote is not escaped.
         if ((i - 2 - slashes) % 2 === 0) break;
       }
     } else if (c !== 0x7b && c !== 0x7d && c !== 0x5b && c !== 0x5d && c !== 0x3a && c !== 0x2c) {
-      while (i < text.length && !endsScalar(text.charCodeAt(i))) i++;
+      while (i < text.length && !endsScalar(text.codePointAt(i))) i++;
     }
     yield text.slice(start, i);
   }

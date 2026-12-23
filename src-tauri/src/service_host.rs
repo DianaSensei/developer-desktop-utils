@@ -431,9 +431,10 @@ async fn get_or_spawn(app: &AppHandle, registry: &ServiceRegistry, bin: &str) ->
     let mut command = Command::new(&trusted.path);
     // Sidecars have no `AppHandle`, so persistent data goes in their own
     // directory passed through the environment.
-    if let Ok(app_data) = app.path().app_data_dir() {
+    let app_data = app.path().app_data_dir();
+    if let Ok(app_data) = app_data {
         let dir = service_data_dir(&app_data, bin);
-        if std::fs::create_dir_all(&dir).is_ok() {
+        if tokio::fs::create_dir_all(&dir).await.is_ok() {
             command.env("DEVTOOL_SERVICE_DATA_DIR", dir);
         }
     }

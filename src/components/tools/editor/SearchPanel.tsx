@@ -90,6 +90,7 @@ export function SearchPanel({ store, search, folderCount }: Props) {
 
   return (
     <div
+      role="presentation"
       className="flex h-full min-h-0 flex-col bg-chrome"
       onKeyDown={(e) => {
         // ⌥C / ⌥W / ⌥R toggle the options while focus is in the view
@@ -262,7 +263,7 @@ export function SearchPanel({ store, search, folderCount }: Props) {
         {busy && <span className="flex items-center gap-1.5"><Spinner size="xs" />{m('replacing')}</span>}
       </StatusLine>
 
-      <div ref={listRef} role="tree" aria-label={m('searchResults')} onKeyDown={onListKey} className="min-h-0 flex-1 overflow-y-auto pb-2">
+      <div ref={listRef} role="tree" aria-label={m('searchResults')} tabIndex={files.length ? 0 : -1} onKeyDown={onListKey} className="min-h-0 flex-1 overflow-y-auto pb-2 outline-hidden focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-focus">
         {files.map((f) => {
           const collapsed = !!snap.collapsed[f.path];
           const Icon = fileIcon(f.path);
@@ -272,6 +273,7 @@ export function SearchPanel({ store, search, folderCount }: Props) {
               <div
                 role="treeitem"
                 aria-expanded={!collapsed}
+                aria-selected={false}
                 tabIndex={-1}
                 data-search-row="file"
                 title={f.path}

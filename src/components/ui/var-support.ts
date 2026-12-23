@@ -69,8 +69,11 @@ export function varExtensions(getVars: () => Record<string, string>) {
     const before = ctx.state.sliceDoc(0, ctx.pos);
     const open = before.lastIndexOf('{{');
     if (open === -1 || before.slice(open + 2).includes('}}')) return null; // not inside an open {{
-    const word = /(\$?[\w.-]*)$/.exec(before.slice(open + 2))?.[1] ?? '';
-    const from = ctx.pos - word.length;
+    // The name being typed: back over name characters, then an optional `$`.
+    let from = ctx.pos;
+    while (from > open + 2 && /[\w.-]/.test(before[from - 1])) from--;
+    if (from > open + 2 && before[from - 1] === '$') from--;
+    const word = before.slice(from);
     if (!ctx.explicit && word === '' && before.slice(-2) !== '{{') return null;
     const options = Object.keys(getVars()).sort().map((name) => ({
       label: name,

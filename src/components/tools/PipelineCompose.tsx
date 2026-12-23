@@ -28,7 +28,7 @@ const SELECT_CLS = 'h-ctl text-xs rounded-sm';
 
 /** `data.items[0].amount` → `amount`: the label a payload field is usually signed under. */
 export function labelFromPath(path: string): string {
-  return path.replace(/\[[^\]]*\]/g, '').split('.').filter(Boolean).pop() ?? path;
+  return path.replace(/\[[^[\]]*\]/g, '').split('.').filter(Boolean).pop() ?? path;
 }
 
 interface ComposeSectionProps {

@@ -37,12 +37,12 @@ export function MarkdownView({ children, onOpenLink, remoteImageLabel, className
   };
 
   const components: Components = {
-    h1: (p) => <h1 className="mb-3 mt-5 border-b border-line pb-1.5 text-xl font-semibold first:mt-0" {...strip(p)} />,
-    h2: (p) => <h2 className="mb-2.5 mt-5 border-b border-line pb-1 text-lg font-semibold first:mt-0" {...strip(p)} />,
-    h3: (p) => <h3 className="mb-2 mt-4 text-base font-semibold first:mt-0" {...strip(p)} />,
-    h4: (p) => <h4 className="mb-2 mt-4 text-sm font-semibold first:mt-0" {...strip(p)} />,
-    h5: (p) => <h5 className="mb-2 mt-3 text-sm font-semibold text-fg-mute first:mt-0" {...strip(p)} />,
-    h6: (p) => <h6 className="mb-2 mt-3 text-xs font-semibold uppercase tracking-wide text-fg-mute first:mt-0" {...strip(p)} />,
+    h1: ({ children: c, ...p }) => <h1 className="mb-3 mt-5 border-b border-line pb-1.5 text-xl font-semibold first:mt-0" {...strip(p)}>{c}</h1>,
+    h2: ({ children: c, ...p }) => <h2 className="mb-2.5 mt-5 border-b border-line pb-1 text-lg font-semibold first:mt-0" {...strip(p)}>{c}</h2>,
+    h3: ({ children: c, ...p }) => <h3 className="mb-2 mt-4 text-base font-semibold first:mt-0" {...strip(p)}>{c}</h3>,
+    h4: ({ children: c, ...p }) => <h4 className="mb-2 mt-4 text-sm font-semibold first:mt-0" {...strip(p)}>{c}</h4>,
+    h5: ({ children: c, ...p }) => <h5 className="mb-2 mt-3 text-sm font-semibold text-fg-mute first:mt-0" {...strip(p)}>{c}</h5>,
+    h6: ({ children: c, ...p }) => <h6 className="mb-2 mt-3 text-xs font-semibold uppercase tracking-wide text-fg-mute first:mt-0" {...strip(p)}>{c}</h6>,
     p: (p) => <p className="my-2.5 leading-relaxed" {...strip(p)} />,
     ul: (p) => <ul className="my-2.5 list-disc space-y-1 pl-6 marker:text-fg-mute" {...strip(p)} />,
     ol: (p) => <ol className="my-2.5 list-decimal space-y-1 pl-6 marker:text-fg-mute" {...strip(p)} />,

@@ -246,14 +246,10 @@ export function PaneDivider({ divider, layout, host }: { divider: Divider; layou
   };
 
   return (
+    // The keys and the double-click bubble up from the separator, which is
+    // the part that takes focus.
     <div
-      role="separator"
-      aria-orientation={x ? 'vertical' : 'horizontal'}
-      aria-label={t('shell.split.resize')}
-      title={t('shell.split.resize')}
-      aria-valuenow={Math.round(divider.at)}
-      tabIndex={0}
-      onPointerDown={start}
+      role="presentation"
       onDoubleClick={() => split.setSizes(layout, null)}
       onKeyDown={(e) => {
         const step = e.key === (x ? 'ArrowLeft' : 'ArrowUp') ? -5 : e.key === (x ? 'ArrowRight' : 'ArrowDown') ? 5 : 0;
@@ -261,20 +257,28 @@ export function PaneDivider({ divider, layout, host }: { divider: Divider; layou
         e.preventDefault();
         move(divider.at + step);
       }}
-      className={cn(
-        'group absolute z-10 touch-none focus-visible:outline-hidden',
-        x ? 'w-2 -translate-x-1/2 cursor-col-resize' : 'h-2 -translate-y-1/2 cursor-row-resize',
-      )}
+      className={cn('absolute z-10', x ? 'w-2 -translate-x-1/2' : 'h-2 -translate-y-1/2')}
       style={x
         ? { left: `${divider.left}%`, top: `${divider.top}%`, height: `${divider.height}%` }
         : { left: `${divider.left}%`, top: `${divider.top}%`, width: `${divider.width}%` }}
     >
-      <span
-        className={cn(
-          'absolute bg-line-strong transition-colors group-hover:bg-acc group-focus-visible:bg-acc group-active:bg-acc',
-          x ? 'inset-y-0 left-1/2 w-px -translate-x-1/2' : 'inset-x-0 top-1/2 h-px -translate-y-1/2',
-        )}
-      />
+      <div
+        role="separator"
+        aria-orientation={x ? 'vertical' : 'horizontal'}
+        aria-label={t('shell.split.resize')}
+        title={t('shell.split.resize')}
+        aria-valuenow={Math.round(divider.at)}
+        tabIndex={0}
+        onPointerDown={start}
+        className={cn('group absolute inset-0 touch-none focus-visible:outline-hidden', x ? 'cursor-col-resize' : 'cursor-row-resize')}
+      >
+        <span
+          className={cn(
+            'absolute bg-line-strong transition-colors group-hover:bg-acc group-focus-visible:bg-acc group-active:bg-acc',
+            x ? 'inset-y-0 left-1/2 w-px -translate-x-1/2' : 'inset-x-0 top-1/2 h-px -translate-y-1/2',
+          )}
+        />
+      </div>
     </div>
   );
 }

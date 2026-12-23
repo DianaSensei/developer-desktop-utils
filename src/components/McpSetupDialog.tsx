@@ -48,7 +48,7 @@ export function McpSetupDialog({ open, onClose }: { open: boolean; onClose: () =
     }
     setResolution({ status: 'loading' });
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const { invoke } = await import('@tauri-apps/api/core');
         const path = await invoke<string>('mcp_sidecar_path');

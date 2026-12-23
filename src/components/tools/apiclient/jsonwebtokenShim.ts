@@ -124,7 +124,7 @@ async function resolveKey(secretOrKeyPem: unknown, algorithm: JwtAlgorithm, purp
     const kind = purpose === 'sign' ? 'private key (PKCS8, "-----BEGIN PRIVATE KEY-----")' : 'public key (SPKI, "-----BEGIN PUBLIC KEY-----")';
     throw new JsonWebTokenError(`${algorithm} requires a PEM-encoded ${kind} string`);
   }
-  return purpose === 'sign' ? importPKCS8(secretOrKeyPem, algorithm) : importSPKI(secretOrKeyPem, algorithm);
+  return await (purpose === 'sign' ? importPKCS8(secretOrKeyPem, algorithm) : importSPKI(secretOrKeyPem, algorithm));
 }
 
 /**

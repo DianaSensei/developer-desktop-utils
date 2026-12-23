@@ -192,11 +192,11 @@ export function SplitPane({
         <SplitPaneContext.Provider value={firstControls}>{first}</SplitPaneContext.Provider>
       </div>
       {!solo && (
+        // The keys and the double-click bubble up from the separator, which is
+        // the part that takes focus.
         <div
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={stop}
-          onPointerCancel={stop}
+          role="presentation"
+          className="flex shrink-0"
           onDoubleClick={() => setPercent(reset)}
           onKeyDown={(e) => {
             const step = e.key === (horizontal ? 'ArrowLeft' : 'ArrowUp') ? -KEY_STEP
@@ -206,20 +206,27 @@ export function SplitPane({
             else return;
             e.preventDefault();
           }}
-          role="separator"
-          tabIndex={0}
-          aria-orientation={horizontal ? 'vertical' : 'horizontal'}
-          aria-valuenow={Math.round(shown)}
-          aria-label={ui('resize')}
-          title={ui('resize')}
-          className={cn(
-            'group relative shrink-0 touch-none bg-line transition-colors hover:bg-acc/40 focus-visible:bg-acc focus-visible:outline-hidden',
-            horizontal ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize',
-            dragging && 'bg-acc/60',
-          )}
         >
-          {/* invisible wider hit area for easier grabbing */}
-          <span className={cn('absolute z-10', horizontal ? '-inset-x-1 inset-y-0' : '-inset-y-1 inset-x-0')} />
+          <div
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={stop}
+            onPointerCancel={stop}
+            role="separator"
+            tabIndex={0}
+            aria-orientation={horizontal ? 'vertical' : 'horizontal'}
+            aria-valuenow={Math.round(shown)}
+            aria-label={ui('resize')}
+            title={ui('resize')}
+            className={cn(
+              'group relative touch-none bg-line transition-colors hover:bg-acc/40 focus-visible:bg-acc focus-visible:outline-hidden',
+              horizontal ? 'w-px cursor-col-resize' : 'h-px w-full cursor-row-resize',
+              dragging && 'bg-acc/60',
+            )}
+          >
+            {/* invisible wider hit area for easier grabbing */}
+            <span className={cn('absolute z-10', horizontal ? '-inset-x-1 inset-y-0' : '-inset-y-1 inset-x-0')} />
+          </div>
         </div>
       )}
       <div className={cn('min-h-0 min-w-0 flex-1 flex-col overflow-hidden', solo === 'first' ? 'hidden' : 'flex')}>

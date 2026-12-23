@@ -274,7 +274,7 @@ export function LargeFileViewer({ store, tab, wrap, appearance }: Props) {
   }, [ownScroll, lineH, viewH]);
 
   const onScrollerKeyDown = (e: React.KeyboardEvent) => {
-    if (!ownScroll || e.target !== e.currentTarget || e.altKey || e.metaKey) return;
+    if (!ownScroll || e.target !== scrollerRef.current || e.altKey || e.metaKey) return;
     const page = Math.max(lineH, viewH - lineH);
     const by: Record<string, number> = { ArrowDown: lineH, ArrowUp: -lineH, PageDown: page, PageUp: -page };
     if (e.key in by) {
@@ -603,7 +603,7 @@ export function LargeFileViewer({ store, tab, wrap, appearance }: Props) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div role="presentation" className="flex min-h-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-chrome px-2 py-1.5 text-xs">
         <Badge tone="info" uppercase title={m('viewerHint')}>{m('viewerReadOnly')}</Badge>
         <span className="tabular-nums text-fg-mute">
@@ -731,81 +731,82 @@ export function LargeFileViewer({ store, tab, wrap, appearance }: Props) {
         </div>
       )}
 
-      <div
-        ref={scrollerRef}
-        onScroll={onScroll}
-        onKeyDown={onScrollerKeyDown}
-        onWheel={(e) => { if (follow && e.deltaY < 0 && !ownScroll) setFollow(false); }}
-        className={cn('relative min-h-0 flex-1 bg-bg', wrap ? 'overflow-y-auto overflow-x-hidden' : 'overflow-auto')}
-        style={textStyle}
-        tabIndex={0}
-        role="region"
-        aria-label={tab.name}
-      >
-        <div style={{ height: spacerH }}>
-          <div className={cn('sticky top-0 overflow-hidden', wrap ? 'w-full' : 'w-max min-w-full')} style={{ height: viewH }}>
-            <div
-              ref={linesRef}
-              data-testid="viewer-lines"
-              className={cn(pinBottom && 'absolute inset-x-0 bottom-0')}
-              style={{ transform: `translateY(${-offsetPx}px)` }}
-            >
-              {rows.map((n) => {
-                const line = lineAt(n);
-                const marked = mark?.line === n;
-                const whole = expanded.has(n);
-                return (
-                  <div
-                    key={n}
-                    data-line={n}
-                    className={cn('flex', marked && 'bg-acc/10')}
-                    style={wrap ? { minHeight: lineH, lineHeight: `${lineH}px` } : { height: lineH, lineHeight: `${lineH}px` }}
-                  >
-                    <span
-                      className="sticky left-0 shrink-0 select-none bg-bg pr-3 text-right tabular-nums text-fg-mute"
-                      style={{ width: `${gutterCh + 1}ch` }}
+      <div role="presentation" className="flex min-h-0 flex-1 flex-col" onKeyDown={onScrollerKeyDown}>
+        <div
+          ref={scrollerRef}
+          onScroll={onScroll}
+          onWheel={(e) => { if (follow && e.deltaY < 0 && !ownScroll) setFollow(false); }}
+          className={cn('relative min-h-0 flex-1 bg-bg', wrap ? 'overflow-y-auto overflow-x-hidden' : 'overflow-auto')}
+          style={textStyle}
+          tabIndex={0}
+          role="tabpanel"
+          aria-label={tab.name}
+        >
+          <div style={{ height: spacerH }}>
+            <div className={cn('sticky top-0 overflow-hidden', wrap ? 'w-full' : 'w-max min-w-full')} style={{ height: viewH }}>
+              <div
+                ref={linesRef}
+                data-testid="viewer-lines"
+                className={cn(pinBottom && 'absolute inset-x-0 bottom-0')}
+                style={{ transform: `translateY(${-offsetPx}px)` }}
+              >
+                {rows.map((n) => {
+                  const line = lineAt(n);
+                  const marked = mark?.line === n;
+                  const whole = expanded.has(n);
+                  return (
+                    <div
+                      key={n}
+                      data-line={n}
+                      className={cn('flex', marked && 'bg-acc/10')}
+                      style={wrap ? { minHeight: lineH, lineHeight: `${lineH}px` } : { height: lineH, lineHeight: `${lineH}px` }}
                     >
-                      {n + 1}
-                    </span>
-                    <span className={cn('pr-6 text-fg', wrap ? 'min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre')}>
-                      {line === undefined ? '' : marked && mark?.length !== undefined && mark.column !== undefined
-                        ? (
-                          <>
-                            {line.text.slice(0, mark.column)}
-                            <mark className="rounded-xs bg-warn/30 text-fg">{line.text.slice(mark.column, mark.column + mark.length)}</mark>
-                            {line.text.slice(mark.column + mark.length)}
-                          </>
-                        )
-                        : line.text}
-                      {line?.truncated && !whole && (
-                        <button
-                          type="button"
-                          onClick={() => expandLine(n)}
-                          className="ml-2 rounded-xs px-1 text-fg-mute hover:bg-bg-2 hover:text-fg"
-                          title={m('showFullLine')}
-                          aria-label={m('showFullLine')}
-                        >
-                          <ChevronRight className="inline h-3 w-3" />…
-                        </button>
-                      )}
-                      {line?.truncated && whole && (
-                        <span className="ml-2 text-fg-mute" title={m('lineTooLong')}>…</span>
-                      )}
-                      {whole && (
-                        <button
-                          type="button"
-                          onClick={() => collapseLine(n)}
-                          className="ml-2 rounded-xs px-1 text-fg-mute hover:bg-bg-2 hover:text-fg"
-                          title={m('collapseLine')}
-                          aria-label={m('collapseLine')}
-                        >
-                          <ChevronLeft className="inline h-3 w-3" />
-                        </button>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
+                      <span
+                        className="sticky left-0 shrink-0 select-none bg-bg pr-3 text-right tabular-nums text-fg-mute"
+                        style={{ width: `${gutterCh + 1}ch` }}
+                      >
+                        {n + 1}
+                      </span>
+                      <span className={cn('pr-6 text-fg', wrap ? 'min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]' : 'whitespace-pre')}>
+                        {line === undefined ? '' : marked && mark?.length !== undefined && mark.column !== undefined
+                          ? (
+                            <>
+                              {line.text.slice(0, mark.column)}
+                              <mark className="rounded-xs bg-warn/30 text-fg">{line.text.slice(mark.column, mark.column + mark.length)}</mark>
+                              {line.text.slice(mark.column + mark.length)}
+                            </>
+                          )
+                          : line.text}
+                        {line?.truncated && !whole && (
+                          <button
+                            type="button"
+                            onClick={() => expandLine(n)}
+                            className="ml-2 rounded-xs px-1 text-fg-mute hover:bg-bg-2 hover:text-fg"
+                            title={m('showFullLine')}
+                            aria-label={m('showFullLine')}
+                          >
+                            <ChevronRight className="inline h-3 w-3" />…
+                          </button>
+                        )}
+                        {line?.truncated && whole && (
+                          <span className="ml-2 text-fg-mute" title={m('lineTooLong')}>…</span>
+                        )}
+                        {whole && (
+                          <button
+                            type="button"
+                            onClick={() => collapseLine(n)}
+                            className="ml-2 rounded-xs px-1 text-fg-mute hover:bg-bg-2 hover:text-fg"
+                            title={m('collapseLine')}
+                            aria-label={m('collapseLine')}
+                          >
+                            <ChevronLeft className="inline h-3 w-3" />
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>

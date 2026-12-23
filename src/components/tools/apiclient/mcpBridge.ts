@@ -549,7 +549,7 @@ export function useMcpBridge(store: ApiStore, runRequest: RunRequestFn, enabled 
     let cancelled = false;
     let unlisten: (() => void) | null = null;
 
-    (async () => {
+    void (async () => {
       // Bundled with THIS tool, not the platform — devtool-mcp-server.rs has
       // no compiled-in tool list of its own (see that file), so registering
       // here is what makes its tools show up in `list_tools` at all. Same

@@ -195,7 +195,7 @@ describe('WorkspaceEditor (browser demo workspace)', () => {
       await openViewer(Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n'));
       await waitFor(() => expect(row(0)?.textContent).toContain('line 1'));
       await act(async () => { fireEvent.keyDown(window, { key: 'z', code: 'KeyZ', altKey: true }); });
-      const scroller = screen.getByRole('region', { name: 'README.md' });
+      const scroller = screen.getByRole('tabpanel', { name: 'README.md' });
       // 13px × 1.6 = 21px rows: three rows down.
       await act(async () => { fireEvent.wheel(scroller, { deltaY: 63 }); });
       await waitFor(() => expect(screen.getByTestId('viewer-lines').firstElementChild?.getAttribute('data-line')).toBe('3'));
@@ -229,7 +229,7 @@ describe('WorkspaceEditor (browser demo workspace)', () => {
       // From the 200th, Next loads the next page.
       await act(async () => { fireEvent.click(screen.getByText('399', { exact: false, selector: 'button span' }).closest('button')!); });
       await waitFor(() => expect(position()).toBe('200 / 500 results'));
-      await act(async () => { fireEvent.keyDown(screen.getByRole('region', { name: 'README.md' }), { key: 'F3' }); });
+      await act(async () => { fireEvent.keyDown(screen.getByRole('tabpanel', { name: 'README.md' }), { key: 'F3' }); });
       await waitFor(() => expect(position()).toBe('201 / 500 results'));
       expect(screen.getByText(/showing 400/)).toBeTruthy();
 
@@ -246,7 +246,7 @@ describe('WorkspaceEditor (browser demo workspace)', () => {
 
     it('follows the editor font size (⌘= / ⌘−)', async () => {
       await openViewer('hello\n');
-      const scroller = screen.getByRole('region', { name: 'README.md' });
+      const scroller = screen.getByRole('tabpanel', { name: 'README.md' });
       expect(scroller.style.fontSize).toBe('13px');
       await act(async () => { fireEvent.keyDown(window, { key: '=', code: 'Equal', ctrlKey: true }); });
       await waitFor(() => expect(scroller.style.fontSize).toBe('14px'));

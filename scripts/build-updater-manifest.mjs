@@ -20,32 +20,14 @@
 //   - deb is signed but is NOT primary: it gets only "<os>-<arch>-deb", no
 //     bare "linux-x86_64" duplicate (AppImage already owns that key).
 import { execFileSync } from 'node:child_process';
-import { accessSync, constants, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, dirname, join } from 'node:path';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { resolveExecutable } from './resolve-executable.mjs';
 
 const RELEASE_TAG = process.env.RELEASE_TAG;
 const RELEASE_NOTES = process.env.RELEASE_NOTES;
 const REPO = process.env.GITHUB_REPOSITORY;
 if (!RELEASE_TAG || !REPO) throw new Error('RELEASE_TAG and GITHUB_REPOSITORY env vars are required');
-
-// Resolve to an absolute path ourselves instead of letting execFileSync hand
-// a bare command name to the OS for PATH lookup (SonarCloud javascript:S4036
-// — "make sure the PATH variable only contains fixed, unwriteable
-// directories"; a bare name trusts every directory on PATH equally, whereas
-// this only trusts whichever one actually has an executable named `gh`).
-function resolveExecutable(name) {
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir) continue;
-    const candidate = join(dir, name);
-    try {
-      accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      continue;
-    }
-  }
-  throw new Error(`\`${name}\` not found on PATH`);
-}
 
 const GH = resolveExecutable('gh');
 
@@ -120,7 +102,7 @@ function walkFiles(dir) {
 // filter), so RELEASE_TAG has to go straight into the jq string literal —
 // escaped for jq's own string syntax, not shell (execFileSync passes argv
 // directly, no shell involved).
-const tagForJq = RELEASE_TAG.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+const tagForJq = RELEASE_TAG.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 const releaseJson = execFileSync(
   GH,
   ['api', `repos/${REPO}/releases`, '--paginate', '--jq', `.[] | select(.tag_name == "${tagForJq}")`],

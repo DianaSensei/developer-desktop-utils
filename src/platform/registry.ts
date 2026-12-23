@@ -90,7 +90,8 @@ function registerManifest(
   PLUGIN_MAP.set(record.id, record);
 }
 
-for (const source of Object.keys(modules).sort()) {
+// By code unit, not locale, so plugins register in the same order everywhere.
+for (const source of Object.keys(modules).sort((a, b) => (a < b ? -1 : 1))) {
   registerManifest(modules[source]?.default, source, { requireFolderMatch: true });
 }
 

@@ -23,7 +23,7 @@ function fromBytes(bytes: Uint8Array) { return textDecoder.decode(bytes); }
 
 function base64Encode(input: string) {
   let binary = '';
-  toBytes(input).forEach((byte) => { binary += String.fromCharCode(byte); });
+  toBytes(input).forEach((byte) => { binary += String.fromCodePoint(byte); });
   return btoa(binary);
 }
 // Accepts the forms people actually paste: base64url (`-` `_`, JWT/OAuth),
@@ -42,7 +42,7 @@ export function base64Decode(input: string) {
   if (s.length % 4 === 1) throw new Error('Not valid Base64: one character too many or too few (truncated input?).');
   s += '='.repeat((4 - (s.length % 4)) % 4);
   const binary = atob(s);
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const bytes = Uint8Array.from(binary, (char) => char.codePointAt(0) ?? 0);
   return fromBytes(bytes);
 }
 
@@ -79,7 +79,7 @@ function base62Decode(input: string) {
 function rot13(input: string) {
   return input.replace(/[a-zA-Z]/g, (char) => {
     const base = char <= 'Z' ? 65 : 97;
-    return String.fromCharCode(((char.charCodeAt(0) - base + 13) % 26) + base);
+    return String.fromCodePoint((((char.codePointAt(0) ?? 0) - base + 13) % 26) + base);
   });
 }
 
@@ -104,8 +104,8 @@ function htmlDecode(input: string) {
   return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (match, entity: string) => {
     if (entity[0] === '#') {
       const code = entity[1] === 'x' || entity[1] === 'X'
-        ? parseInt(entity.slice(2), 16)
-        : parseInt(entity.slice(1), 10);
+        ? Number.parseInt(entity.slice(2), 16)
+        : Number.parseInt(entity.slice(1), 10);
       return Number.isNaN(code) ? match : String.fromCodePoint(code);
     }
     return HTML_NAMED_ENTITIES[entity] ?? match;
@@ -124,7 +124,7 @@ function quotedPrintableEncode(input: string) {
     if (byte === 0x0a) { out += '\r\n'; lineLength = 0; }
     else if (byte === 0x0d) { continue; }
     else if ((byte >= 33 && byte <= 126 && byte !== 61) || byte === 32 || byte === 9) {
-      push(String.fromCharCode(byte));
+      push(String.fromCodePoint(byte));
     } else {
       push('=' + byte.toString(16).toUpperCase().padStart(2, '0'));
     }
@@ -138,10 +138,10 @@ function quotedPrintableDecode(input: string) {
     const char = withoutSoftBreaks[i];
     if (char === '=') {
       const hex = withoutSoftBreaks.substr(i + 1, 2);
-      if (/^[0-9A-Fa-f]{2}$/.test(hex)) { bytes.push(parseInt(hex, 16)); i += 2; }
-      else { bytes.push(char.charCodeAt(0)); }
+      if (/^[0-9A-Fa-f]{2}$/.test(hex)) { bytes.push(Number.parseInt(hex, 16)); i += 2; }
+      else { bytes.push(char.codePointAt(0) ?? 0); }
     } else {
-      bytes.push(char.charCodeAt(0));
+      bytes.push(char.codePointAt(0) ?? 0);
     }
   }
   return fromBytes(Uint8Array.from(bytes));
@@ -153,7 +153,7 @@ function radixEncode(input: string, radix: number, pad: number) {
 function radixDecode(input: string, radix: number) {
   const tokens = input.trim().split(/\s+/).filter(Boolean);
   const bytes = tokens.map((token) => {
-    const value = parseInt(token, radix);
+    const value = Number.parseInt(token, radix);
     if (Number.isNaN(value) || value < 0 || value > 255)
       throw new Error(`Invalid base-${radix} token "${token}"`);
     return value;
@@ -188,7 +188,7 @@ function rleDecode(input: string) {
     if (digits === '' || chars[j] !== '~') throw new Error('Malformed RLE escape sequence');
     const repeated = chars[j + 1];
     if (repeated === undefined) throw new Error('Malformed RLE escape sequence');
-    out += repeated.repeat(parseInt(digits, 10));
+    out += repeated.repeat(Number.parseInt(digits, 10));
     i = j + 2;
   }
   return out;
@@ -214,7 +214,7 @@ function morseEncode(input: string) {
     .filter(Boolean).join(' / ');
 }
 function morseDecode(input: string) {
-  return input.trim().split(/\s*\/\s*/)
+  return input.split('/')
     .map((word) => word.split(/\s+/).filter(Boolean).map((code) => MORSE_REVERSE[code] ?? '').join(''))
     .join(' ');
 }
@@ -287,7 +287,7 @@ const punycode = (() => {
     const codePoints = Array.from(input).map((char) => char.codePointAt(0) ?? 0);
     const inputLength = codePoints.length;
     let n = initialN, delta = 0, bias = initialBias;
-    for (const cp of codePoints) { if (cp < 0x80) output.push(String.fromCharCode(cp)); }
+    for (const cp of codePoints) { if (cp < 0x80) output.push(String.fromCodePoint(cp)); }
     const basicLength = output.length; let handled = basicLength;
     if (basicLength) output.push(delimiter);
     while (handled < inputLength) {
@@ -303,10 +303,10 @@ const punycode = (() => {
             const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias;
             if (q < t) break;
             const baseMinusT = base - t;
-            output.push(String.fromCharCode(digitToBasic(t + ((q - t) % baseMinusT))));
+            output.push(String.fromCodePoint(digitToBasic(t + ((q - t) % baseMinusT))));
             q = Math.floor((q - t) / baseMinusT);
           }
-          output.push(String.fromCharCode(digitToBasic(q)));
+          output.push(String.fromCodePoint(digitToBasic(q)));
           bias = adapt(delta, handled + 1, handled === basicLength);
           delta = 0; handled++;
         }
@@ -321,7 +321,7 @@ const punycode = (() => {
     let basic = input.lastIndexOf(delimiter);
     if (basic < 0) basic = 0;
     for (let j = 0; j < basic; j++) {
-      const code = input.charCodeAt(j);
+      const code = input.codePointAt(j) ?? 0;
       if (code >= 0x80) throw new Error('Punycode: illegal non-basic character');
       output.push(code);
     }
@@ -330,7 +330,7 @@ const punycode = (() => {
       const oldi = i;
       for (let w = 1, k = base; ; k += base) {
         if (index >= input.length) throw new Error('Punycode: invalid input');
-        const digit = basicToDigit(input.charCodeAt(index++));
+        const digit = basicToDigit(input.codePointAt(index++) ?? 0x80);
         if (digit >= base) throw new Error('Punycode: invalid input');
         if (digit > Math.floor((maxInt - i) / w)) throw new Error('Punycode overflow');
         i += digit * w;

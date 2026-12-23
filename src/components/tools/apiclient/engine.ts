@@ -128,6 +128,8 @@ async function runPhaseInto(
   }
 }
 
+const NO_INHERITED_SCRIPTS: InheritedScripts = { pre: [], post: [] };
+
 // Steps 1–2 of the pipeline: resolve 'inherit' auth, run the inherited
 // (collection → folders) and then the request's own pre-request script, and
 // merge the variables. Scripts run in the same sandbox as for a send and have
@@ -138,7 +140,7 @@ export async function prepareRequest(
   collectionEnv: Environment | null,
   globalEnv: Environment | null,
   signal?: AbortSignal,
-  inherited: InheritedScripts = { pre: [], post: [] },
+  inherited: InheritedScripts = NO_INHERITED_SCRIPTS,
   dataVars: VarMap = {},
   scriptTimeoutMs: number = DEFAULT_SCRIPT_TIMEOUT_MS,
   vault: VarMap = {},
@@ -181,7 +183,7 @@ export async function executeRequest(
   collectionEnv: Environment | null,
   globalEnv: Environment | null,
   signal?: AbortSignal,
-  inherited: InheritedScripts = { pre: [], post: [] },
+  inherited: InheritedScripts = NO_INHERITED_SCRIPTS,
   cookieJar: Cookie[] = [],
   dataVars: VarMap = {},
   scriptTimeoutMs: number = DEFAULT_SCRIPT_TIMEOUT_MS,

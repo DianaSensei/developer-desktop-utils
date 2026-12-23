@@ -105,7 +105,7 @@ export function fromUnixAny(digits: string): Date | null {
   const abs = Math.abs(n);
   const ms = abs < 1e11 ? n * 1000 : abs < 1e14 ? n : abs < 1e17 ? n / 1000 : n / 1e6;
   const d = new Date(ms);
-  return isNaN(d.getTime()) ? null : d;
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /** Whole-number input that is read as a Unix timestamp. Four digits stay a

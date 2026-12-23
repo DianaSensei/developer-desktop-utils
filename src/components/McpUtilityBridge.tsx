@@ -52,7 +52,7 @@ export function McpUtilityBridge(): null {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
 
-    (async () => {
+    void (async () => {
       const { listen } = await import('@tauri-apps/api/event');
       const { invoke } = await import('@tauri-apps/api/core');
       // Registers only the currently-enabled subset — re-runs (replacing the
