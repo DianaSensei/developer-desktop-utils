@@ -1,0 +1,247 @@
+Openbox-Message: Unable to find a valid menu file "/var/lib/openbox/debian-menu.xml"
+exe /home/runner/work/developer-desktop-utils/developer-desktop-utils/src-tauri/target/debug/devtool .cargo-artifact-lock .cargo-build-lock .cargo-lock build devtool devtool-mcp-server devtool-mcp-server.d devtool-svc-echo devtool-svc-echo.d devtool.d examples incremental
+  redis_scan_keys ERROR 0 ms DevTool isn't open. Ask the user to open the DevTool app, then call this again; no other setup is needed.
+0-app-closed ok
+
+(devtool:33370): dbind-WARNING **: 08:01:13.850: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=1001 pid=33370 comm="/home/runner/work/developer-desktop-utils/develope" label="unconfined")
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=1001 pid=33381 comm="/usr/libexec/xdg-document-portal " label="unconfined")
+dbus-daemon[33311]: [session uid=1001 pid=33311] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[33311]: [session uid=1001 pid=33311] Successfully activated service 'org.freedesktop.portal.Documents'
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33396): Gtk-WARNING **: 08:01:13.896: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33406): Gtk-WARNING **: 08:01:13.922: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.923: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.923: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33408): Gtk-WARNING **: 08:01:13.930: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.931: Failed to create file chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.931: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33410): Gtk-WARNING **: 08:01:13.939: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.940: Failed to create app chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.940: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33412): Gtk-WARNING **: 08:01:13.947: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.948: Failed to create print proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.948: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33414): Gtk-WARNING **: 08:01:13.954: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.955: Failed to create notification proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.955: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33416): Gtk-WARNING **: 08:01:13.963: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.964: Failed to create inhibit proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.964: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33418): Gtk-WARNING **: 08:01:13.971: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.972: Failed to create access proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.972: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33420): Gtk-WARNING **: 08:01:13.979: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33422): Gtk-WARNING **: 08:01:13.987: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.988: Failed to create access proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.988: No skeleton to export
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:13.994: Failed connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33425): Gtk-WARNING **: 08:01:14.001: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:14.002: Failed to create account proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:14.002: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33427): Gtk-WARNING **: 08:01:14.009: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:14.010: Failed to create email proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:14.010: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33376 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+
+(xdg-desktop-portal-gtk:33429): Gtk-WARNING **: 08:01:14.016: cannot open display: 
+dbus-daemon[33311]: [session uid=1001 pid=33311] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:14.017: Failed to create dynamic_launcher proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+
+** (/usr/libexec/xdg-desktop-portal:33376): WARNING **: 08:01:14.017: No skeleton to export
+dbus-daemon[33311]: [session uid=1001 pid=33311] Successfully activated service 'org.freedesktop.portal.Desktop'
+0-before-connect taken
+{"type":"stdio","command":"/home/runner/work/developer-desktop-utils/developer-desktop-utils/src-tauri/target/debug/devtool-mcp-server","args":[]} 
+# mine
+model = "x"
+
+[mcp_servers.devtool]
+command = "/home/runner/work/developer-desktop-utils/developer-desktop-utils/src-tauri/target/debug/devtool-mcp-server"
+
+1-connected taken
+1-connect ok
+148 list_collections get_collection get_request update_request create_request run_request send_request run_collection search_requests import_requests list_history get_history_entry add_folder rename_item delete_item clone_item move_item copy_item add_collection rename_collection delete_collection clone_collection set_collection_variables set_node_script set_node_auth set_node_headers list_environments get_environment update_environment set_environment_variable delete_environment_variable set_active_environment add_environment duplicate_environment delete_environment import_environment codec_encode codec_decode hash_compute hash_hmac encrypt_text decrypt_text container_list container_inspect container_logs container_stats container_start container_stop container_restart container_pause container_unpause container_remove container_list_images container_image_details container_remove_image container_list_volumes container_list_networks container_detect_sockets container_list_connections container_get_connection container_add_connection container_update_connection container_delete_connection container_test_connection container_connect container_disconnect container_connection_status data_convert devtool_mcp_status devtool_mcp_limit_tool json_format json_minify json_to_string json_validate jwt_decode jwt_verify jwt_sign kafka_list_topics kafka_topic_details kafka_list_groups kafka_group_details kafka_fetch_messages kafka_produce kafka_create_topic kafka_delete_topic kafka_list_connections kafka_get_connection kafka_add_connection kafka_update_connection kafka_delete_connection kafka_test_connection kafka_connect kafka_disconnect kafka_connection_status mock_get_config mock_get_stub mock_add_stub mock_update_stub mock_duplicate_stub mock_delete_stub mock_move_stub mock_set_fallback mock_set_bind mock_start mock_stop mock_status mock_test_script mock_get_request_log mock_clear_request_log list_ports rabbit_overview rabbit_list_queues rabbit_queue_details rabbit_list_exchanges rabbit_exchange_details rabbit_peek_messages rabbit_publish rabbit_create_queue rabbit_create_exchange rabbit_bind_queue rabbit_list_connections rabbit_get_connection rabbit_add_connection rabbit_update_connection rabbit_delete_connection rabbit_test_connection rabbit_connect rabbit_disconnect rabbit_connection_status redis_overview redis_scan_keys redis_get_key redis_slowlog redis_set_string redis_set_ttl redis_delete_keys redis_command redis_list_connections redis_get_connection redis_add_connection redis_update_connection redis_delete_connection redis_test_connection redis_connect redis_disconnect redis_connection_status time_convert get_scripting_reference
+2-every-tool-listed-with-none-on-screen ok
+service_trust: không lưu được quyết định vào keychain (No default store has been set, so cannot search or create entries); chỉ có hiệu lực trong phiên này
+  redis_list_connections ok 3120 ms [{"host":"localhost","id":"r","name":"Demo Redis","port":6379,"useTls":false,"username":null,"hasPassword":true}]
+  redis_scan_keys ok 14 ms {"keys":[{"key":"order:1","ttlMs":-1,"type":"string"},{"key":"order:2","ttlMs":-1,"type":"string"}],"cursor":0}
+  redis_scan_keys ok 24 ms {"keys":[{"key":"user:1","ttlMs":-1,"type":"hash"}],"cursor":0}
+  redis_get_key ok 17 ms {"key":"user:1","type":"hash","ttlMs":-1,"fields":[{"field":"name","value":"An"},{"field":"city","value":"Hue"}],"more":false,"memoryBytes":80}
+  redis_set_string ok 17 ms {"ok":true}
+  redis_set_string ok 21 ms {"ok":true}
+  redis_get_key ok 15 ms {"key":"order:3","type":"string","ttlMs":599964,"value":"paid","memoryBytes":64}
+  redis_command ok 14 ms {"reply":"Hue"}
+  redis_command ERROR 11 ms FLUSHALL is not available over MCP. The user can run it in DevTool → Redis → CLI.
+  redis_command ERROR 20 ms Plugin "redis-client" gọi dịch vụ "exec": "WRONGTYPE": Operation against a key holding the wrong kind of value
+  redis_overview ok 20 ms {"version":"7.4.12","mode":"standalone","role":"master","uptimeSeconds":447,"connectedClients":1,"usedMemory":"1.23M","maxMemory":"0B","evictionPolicy":"noeviction","opsPerSecond":41,"hitRate":"100.0%","evictedKeys":0,"keysInDb":5
+  redis_slowlog ok 18 ms []
+  redis_delete_keys ok 16 ms {"deleted":1}
+3-redis ok
+service_trust: không lưu được quyết định vào keychain (No default store has been set, so cannot search or create entries); chỉ có hiệu lực trong phiên này
+  kafka_create_topic ok 2941 ms {"ok":true}
+  kafka_topic_details ok 149 ms {"name":"orders","partitions":[{"earliestOffset":0,"id":0,"latestOffset":0,"leader":1},{"earliestOffset":0,"id":1,"latestOffset":0,"leader":1},{"earliestOffset":0,"id":2,"latestOffset":0,"leader":1}],"replicationFactor":1,"warning
+  kafka_produce ok 161 ms {"offset":0,"partition":1}
+  kafka_produce ok 151 ms {"offset":1,"partition":1}
+  kafka_produce ok 144 ms {"offset":0,"partition":0}
+  kafka_produce ok 146 ms {"offset":1,"partition":0}
+  kafka_produce ok 146 ms {"offset":0,"partition":2}
+  kafka_fetch_messages ok 167 ms {"messages":[{"headers":{"source":"mcp"},"key":"order-4","offset":0,"partition":2,"timestamp":"2026-12-24T08:01:29.614+00:00","value":"{\"id\":4,\"city\":\"Hue\"}"},{"headers":{"source":"mcp"},"key":"order-3","offset":1,"partition
+  kafka_fetch_messages ok 155 ms {"messages":[{"headers":{"source":"mcp"},"key":"order-4","offset":0,"partition":2,"timestamp":"2026-12-24T08:01:29.614+00:00","value":"{\"id\":4,\"city\":\"Hue\"}"},{"headers":{"source":"mcp"},"key":"order-2","offset":0,"partition
+  kafka_fetch_messages ok 167 ms {"messages":[{"headers":{"source":"mcp"},"key":"order-0","offset":0,"partition":1,"timestamp":"2026-12-24T08:01:29.011+00:00","value":"{\"id\":0,\"city\":\"Hue\"}"}],"matched":3,"scanned":3,"complete":true}
+  kafka_fetch_messages ok 248 ms {"messages":[{"headers":{"source":"mcp"},"key":"order-4","offset":0,"partition":2,"timestamp":"2026-12-24T08:01:29.614+00:00","value":"{\"id\":4,\"city\":\"Hue\"}"},{"headers":{"source":"mcp"},"key":"order-3","offset":1,"partition
+  kafka_topic_details ok 149 ms {"name":"orders","partitions":[{"earliestOffset":0,"id":0,"latestOffset":2,"leader":1},{"earliestOffset":0,"id":1,"latestOffset":2,"leader":1},{"earliestOffset":0,"id":2,"latestOffset":1,"leader":1}],"replicationFactor":1,"warning
+  kafka_list_groups ok 57 ms {"groups":[],"warnings":[]}
+4-kafka ok
+service_trust: không lưu được quyết định vào keychain (No default store has been set, so cannot search or create entries); chỉ có hiệu lực trong phiên này
+  rabbit_create_queue ok 4167 ms {"ok":true}
+  rabbit_create_exchange ok 47 ms {"ok":true}
+  rabbit_bind_queue ok 50 ms {"ok":true}
+  rabbit_publish ok 59 ms {"confirmed":true,"returnReason":null,"routed":true}
+  rabbit_publish ok 52 ms {"confirmed":true,"returnReason":null,"routed":true}
+  rabbit_publish ok 52 ms {"confirmed":true,"returnReason":null,"routed":true}
+  rabbit_publish ok 49 ms {"confirmed":true,"returnReason":"312 NO_ROUTE","routed":false}
+  rabbit_peek_messages ok 56 ms {"messages":[{"exchange":"shop","routingKey":"order.new","redelivered":false,"correlationId":null,"contentType":null,"messageId":null,"headers":{},"payload":"{\"id\":1}"},{"exchange":"shop","routingKey":"order.new","redelivered":f
+  rabbit_peek_messages ok 756 ms {"messages":[{"exchange":"shop","routingKey":"order.new","redelivered":true,"correlationId":null,"contentType":null,"messageId":null,"headers":{},"payload":"{\"id\":1}"},{"exchange":"shop","routingKey":"order.new","redelivered":tr
+  rabbit_queue_details ok 56 ms {"name":"orders","vhost":"/","state":"running","durable":true,"autoDelete":false,"exclusive":false,"arguments":{"x-queue-type":"classic"},"messages":0,"ready":0,"unacked":0,"consumers":0,"memoryBytes":34704,"publishRate":0,"delive
+  rabbit_list_queues ok 53 ms {"queues":[{"name":"orders","state":"running","messages":3,"ready":3,"unacked":0}],"page":1,"pageCount":1,"total":1}
+  rabbit_list_exchanges ok 63 ms {"exchanges":[{"durable":true,"internal":false,"name":"shop","type":"topic"}]}
+  rabbit_overview ok 57 ms {"version":"4.4.2","cluster":"rabbit@1b1a8e171ed9","objects":{"channels":0,"consumers":0,"exchanges":9,"queues":1,"connections":0},"messages":{"messages":0,"messages_ready":0,"messages_unacknowledged":0,"messages_details":{"rate":
+  rabbit_list_connections ok 8 ms [{"amqpOnly":false,"amqpPort":5672,"connectionName":null,"extraHosts":[],"heartbeat":30,"host":"localhost","id":"m","name":"Demo RabbitMQ","port":15672,"tlsCaPem":null,"useTls":false,"username":"demo","vhost":"/","hasPassword":tru
+5-rabbit ok
+service_trust: không lưu được quyết định vào keychain (No default store has been set, so cannot search or create entries); chỉ có hiệu lực trong phiên này
+  container_list ok 3101 ms [{"id":"5539376347dc","name":"kafka","image":"apache/kafka:3.9.0","state":"running","status":"Up 7 minutes","ports":["9092->9092/tcp"],"networks":["bridge"]},{"id":"1b1a8e171ed9","name":"rabbit","image":"rabbitmq:4-management-alpi
+  container_inspect ok 11 ms {"command":"rabbitmq-server","created":"2026-12-24T07:54:02.377388443Z","entrypoint":["docker-entrypoint.sh"],"env":["RABBITMQ_DEFAULT_USER=demo","RABBITMQ_DEFAULT_PASS=••••••••","PATH=/opt/rabbitmq/sbin:/opt/erlang/bin:/opt/opens
+  container_logs ok 417 ms {"log":"1:M 24 Dec 2026 07:53:58.537 * Ready to accept connections tcp","lines":1}
+  container_logs ERROR 1516 ms Plugin "container-manager" gọi dịch vụ "details": Docker responded with status code 404: No such container: nope
+  container_stats ok 1023 ms {"cpuPercent":1.6324999999999998,"memLimitBytes":16764321792,"memUsageBytes":335515648,"netRxBytes":42301,"netTxBytes":65339}
+  container_list_volumes ok 19 ms [{"CreatedAt":"2026-12-24T07:53:58Z","Driver":"local","Labels":{"com.docker.volume.anonymous":""},"Mountpoint":"/var/lib/docker/volumes/3a66ccd7887b6e778ccd5ca3444804168648d72e47b6a27edd2bdb82f0df765d/_data","Name":"3a66ccd7887b6e
+  container_list_networks ok 22 ms [{"Attachable":false,"ConfigFrom":{"Network":""},"ConfigOnly":false,"Created":"2026-12-13T21:59:10.347449026Z","Driver":"host","EnableIPv4":true,"EnableIPv6":false,"IPAM":{"Driver":"default"},"Id":"0ff4e4c88cf3cd627cafdff3aec423b9
+  container_detect_sockets ok 21 ms [{"label":"System default","socketPath":"/var/run/docker.sock"}]
+6-containers ok
+  send_request ok 61 ms {"response":{"status":200,"statusText":"OK","ok":true,"headers":[["connection","keep-alive"],["content-length","27"],["content-type","application/json"],["date","Thu, 24 Dec 2026 08:01:42 GMT"],["keep-alive","timeout=5"]],"content
+  import_requests ok 14 ms {"kind":"request","requestId":"e1d53422-b97a-4361-af22-b877d26e0f1e","collectionId":"d8db5b46-13d4-4e82-90f8-4a1ab4553db8"}
+  imported {"kind":"request","requestId":"e1d53422-b97a-4361-af22-b877d26e0f1e","collectionId":"d8db5b46-13d4-4e82-90f8-4a1ab4553db8"}
+  search_requests ok 13 ms [{"id":"e1d53422-b97a-4361-af22-b877d26e0f1e","name":"Imported request","method":"GET","url":"http://localhost:8123/two","collectionId":"d8db5b46-13d4-4e82-90f8-4a1ab4553db8","path":"My Collection"}]
+  list_collections ok 11 ms [{"id":"d8db5b46-13d4-4e82-90f8-4a1ab4553db8","name":"My Collection","items":[{"id":"9a558780-ae7c-4e53-9a09-1311abf35703","type":"request","name":"Get IP","method":"GET","url":"https://httpbin.org/get"},{"id":"e1d53422-b97a-4361-
+  list_history ok 13 ms [{"id":"7d4a4b44-6ab0-424e-b0f1-8b0583749925","at":"2026-12-24T08:01:42.787Z","name":"New Request","method":"GET","url":"http://localhost:8123/one","status":200,"ok":true,"timeMs":46}]
+  history [{"id":"7d4a4b44-6ab0-424e-b0f1-8b0583749925","at":"2026-12-24T08:01:42.787Z","name":"New Request","method":"GET","url":"http://localhost:8123/one","status":200,"ok":true,"timeMs":46}]
+  data_convert ok 25 ms {"text":"a: 1\n"}
+  list_ports ok 130 ms [{"protocol":"TCP","family":"IPv6","localAddress":"::","localPort":8123,"state":"LISTEN","pid":33325,"processName":"node","memBytes":80134144,"uptimeSecs":33,"project":"developer-desktop-utils","framework":"Vite","command":"node t
+  codec_encode ok 11 ms {"output":"eGlu"}
+  add_collection ok 17 ms {"id":"f005176b-cd71-4639-aa75-9e1a330d1608"}
+  import_requests ok 8 ms {"kind":"request","requestId":"79aec22d-3dd3-4edb-9d3c-351c1f7a4260","collectionId":"f005176b-cd71-4639-aa75-9e1a330d1608"}
+  import_requests ok 10 ms {"kind":"request","requestId":"2fa9d47d-8d1a-4048-8d38-59fbaba8303f","collectionId":"f005176b-cd71-4639-aa75-9e1a330d1608"}
+  run_collection ok 94 ms {"ok":true,"ran":2,"failed":0,"results":[{"id":"79aec22d-3dd3-4edb-9d3c-351c1f7a4260","name":"Imported request","method":"GET","url":"http://localhost:8123/three","status":200,"ms":46,"ok":true},{"id":"2fa9d47d-8d1a-4048-8d38-59fb
+7-api-client ok
+  redis_get_key ok 25 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 17 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 11 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 13 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 31 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 29 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 11 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 25 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 16 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 13 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 11 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 17 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 16 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 13 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 13 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_get_key ok 12 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+8-hand-over ok
+  redis_get_key ok 13 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  redis_delete_keys ERROR 2 ms "redis_delete_keys" was not run: the user made redis-client read-only for AI clients, and this tool changes something. Only the user can change this, in DevTool → Settings → MCP.
+  kafka_list_topics ERROR 1 ms No DevTool tool named "kafka_list_topics" is available. List the tools again: its plugin may have been removed, hidden, or turned off for AI clients by the user in DevTool → Settings → MCP. devtool_mcp_status shows which plugins n
+  redis_get_key ok 16 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+  devtool_mcp_status ok 5 ms {"enabled":true,"tools":[{"id":"api-client","label":"API Client","access":"full","answers":true},{"id":"mock-server","label":"Mock Server","access":"full","answers":true},{"id":"base64","label":"Encode·Hash·Encrypt","access":"full
+  devtool_mcp_limit_tool ERROR 4 ms "access" must be "read" or "off"
+2-levels taken
+3-recent-calls taken
+  kafka_list_topics ok 53 ms [{"name":"orders","partitionCount":3,"replicationFactor":1}]
+9-levels ok
+  redis_scan_keys ok 14 ms {"keys":[{"key":"order:1","ttlMs":-1,"type":"string"},{"key":"order:2","ttlMs":-1,"type":"string"},{"key":"user:1","ttlMs":-1,"type":"hash"},{"key":"invoice:2026-12","ttlMs":-1,"type":"string"}],"cursor":0}
+  search_requests ok 2 ms [{"id":"e1d53422-b97a-4361-af22-b877d26e0f1e","name":"Imported request","method":"GET","url":"http://localhost:8123/two","collectionId":"d8db5b46-13d4-4e82-90f8-4a1ab4553db8","path":"My Collection"}]
+  kafka_fetch_messages ok 154 ms {"messages":[{"headers":{"source":"mcp"},"key":"order-4","offset":0,"partition":2,"timestamp":"2026-12-24T08:01:29.614+00:00","value":"{\"id\":4,\"city\":\"Hue\"}"},{"headers":{"source":"mcp"},"key":"order-3","offset":1,"partition
+10-window-hidden ok
+  redis_scan_keys ERROR 1 ms DevTool isn't open. Ask the user to open the DevTool app, then call this again; no other setup is needed.
+  redis_get_key ERROR 1 ms DevTool isn't open. Ask the user to open the DevTool app, then call this again; no other setup is needed.
+
+(devtool:34199): dbind-WARNING **: 08:03:07.730: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+service_trust: không lưu được quyết định vào keychain (No default store has been set, so cannot search or create entries); chỉ có hiệu lực trong phiên này
+  redis_get_key ok 4055 ms {"key":"order:1","type":"string","ttlMs":-1,"value":"paid","memoryBytes":64}
+waited for the update note
+11-app-closed-and-opened-again ok
+
+(devtool:34416): dbind-WARNING **: 08:03:24.292: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+waited for the update note
+4-dark taken
+12-dark ok
+0 failed
+X connection to :99 broken (explicit kill or server shutdown).
