@@ -1,5 +1,7 @@
+import { useEffect, useRef, useState } from 'react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { startMcpBridge, withHints, type McpBridgeIo, type McpToolDef } from './mcpBridge';
+import { startMcpBridge, withHints, type McpBridgeIo, type McpToolDef, type McpToolHandler } from './mcpBridge';
 
 const def = (name: string): McpToolDef => ({ name, description: name, inputSchema: { type: 'object' } });
 const settle = () => new Promise((r) => setTimeout(r, 5));
@@ -82,6 +84,37 @@ describe('startMcpBridge', () => {
     release();
     await settle();
     expect(answers.map((a) => a.id)).toEqual(['look', 'slow', 'next']);
+  });
+
+  it('serial: a read right after an answered change sees the change', async () => {
+    const { io, emit } = fakeIo();
+    const seen: unknown[] = [];
+    renderHook(() => {
+      const [value, setValue] = useState('before');
+      const handlers = useRef<Record<string, McpToolHandler>>({});
+      handlers.current = { change: async () => setValue('after'), look: async () => value };
+      useEffect(() => {
+        const invoke = io.invoke;
+        const stop = startMcpBridge({
+          tools: { t: withHints([def('change'), def('look')], { reads: ['look'], adds: [] }) },
+          handlers: () => handlers.current,
+          serial: true,
+          io: {
+            ...io,
+            // As a client: the next call goes out when the answer is there.
+            invoke: async (command, args) => {
+              if (args.id === 'change') emit('look');
+              if (args.id === 'look') seen.push(args.result);
+              return invoke(command, args);
+            },
+          },
+        });
+        return stop;
+      }, []);
+    });
+    await settle();
+    emit('change');
+    await waitFor(() => expect(seen).toEqual(['after']));
   });
 });
 

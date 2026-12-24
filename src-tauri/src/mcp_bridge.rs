@@ -339,7 +339,7 @@ async fn run(app: &AppHandle, state: &McpBridgeState, body: CallRequest) -> (Out
             state.inner.lock().unwrap().pending.remove(&id);
             failed(
                 StatusCode::GATEWAY_TIMEOUT,
-                format!("DevTool did not finish this call within {} seconds. It may still be running in the app.", CALL_TIMEOUT.as_secs()),
+                format!("DevTool did not finish this call within {} seconds. It may still be running, or DevTool is asking the user something first, such as whether a plugin may run.", CALL_TIMEOUT.as_secs()),
             )
         }
     }

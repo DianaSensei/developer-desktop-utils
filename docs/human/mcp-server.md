@@ -234,6 +234,8 @@ Reference:
 - **"DevTool isn't open"**: open it and repeat the call; the client needs no
   restart.
 - **"The user made … read-only" / "turned off"**: the level in Settings → MCP.
+- **A plugin's first call does not finish**: DevTool asks whether the plugin's
+  program may run, in a window of its own. Answer it, then repeat the call.
 - **A plugin's tools are missing**: Settings → MCP shows why under the plugin's
   name. Usually it is hidden, or needs an update to answer while closed.
 - **A client shows no DevTool tools**: start a new session after connecting. In

@@ -53,9 +53,10 @@ export interface McpBridgeOptions {
   handlers: () => Record<string, McpToolHandler>;
   io?: McpBridgeIo;
   /**
-   * One call at a time (reads aside), with a turn of the event loop in between. For handlers
-   * that merge onto React state: MCP clients call tools in parallel, and two
-   * calls reading the same render would write over each other.
+   * For handlers that work on React state. One change at a time: MCP clients
+   * call tools in parallel, and two that read the same render would write over
+   * each other. And a change is answered once it is rendered, so that a read
+   * right after it sees it.
    */
   serial?: boolean;
 }
@@ -71,20 +72,23 @@ export function startMcpBridge({ tools, handlers, io = tauriIo, serial = false }
   let queue: Promise<void> = Promise.resolve();
   const reads = new Set(Object.values(tools).flat().filter((t) => t.annotations?.readOnlyHint).map((t) => t.name));
 
-  const answer = async ({ id, tool, args }: McpCallEvent) => {
+  const answer = async ({ id, tool, args }: McpCallEvent, changesState: boolean) => {
+    let result: unknown = null;
+    let error: string | null = null;
     try {
-      const result = (await handlers()[tool](args ?? {})) ?? null;
-      await io.invoke('mcp_respond', { id, result, error: null });
+      result = (await handlers()[tool](args ?? {})) ?? null;
     } catch (e) {
-      await io.invoke('mcp_respond', { id, result: null, error: e instanceof Error ? e.message : String(e) });
+      error = e instanceof Error ? e.message : String(e);
     }
+    if (changesState) await rendered();
+    await io.invoke('mcp_respond', { id, result, error }).catch((e: unknown) => console.error(`[mcp] could not answer ${tool}`, e));
   };
 
   void (async () => {
     const stop = await io.listen('mcp:call', (call) => {
       if (!Object.hasOwn(handlers(), call.tool)) return; // another bridge's tool
-      if (serial && !reads.has(call.tool)) queue = queue.then(() => answer(call)).then(nextTurn);
-      else void answer(call);
+      if (serial && !reads.has(call.tool)) queue = queue.then(() => answer(call, true));
+      else void answer(call, false);
     });
     if (stopped) {
       stop();
@@ -103,8 +107,15 @@ export function startMcpBridge({ tools, handlers, io = tauriIo, serial = false }
   };
 }
 
-/** Lets React render the last call's update. Not `setTimeout`: timers slow
- *  down to one a second while the window is hidden. */
+/** Lets React render a call's update: it does so in a task of its own, queued
+ *  by the update, so that one is over two turns later. */
+async function rendered(): Promise<void> {
+  await nextTurn();
+  await nextTurn();
+}
+
+/** Not `setTimeout`: timers slow down to one a second while the window is
+ *  hidden. */
 function nextTurn(): Promise<void> {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
