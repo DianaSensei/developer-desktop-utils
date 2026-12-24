@@ -124,9 +124,11 @@ await scene('2-redis-form', async () => {
   await shot('2-redis-form');
   // A new wrong password, then the right one again.
   await field('#rd-pass', 'demo-other-pass'); await click('Save'); await sleep(1500);
-  if (everywhere() || fs.readFileSync(redisFile, 'utf8').includes('demo-other-pass')) throw new Error('a password is on disk: ' + everywhere());
+  if (/demo-/.test(fs.readFileSync(redisFile, 'utf8'))) throw new Error('a password is in the file');
+  await until(has(/authentication failed/i), 'the wrong password to be refused', 10000);
   await js("document.querySelector('button[title=\"Edit\"]').click()"); await sleep(500);
   await field('#rd-pass', P.redis); await click('Save'); await sleep(1500);
+  await click('Refresh'); await until(async () => !/authentication failed/i.test(await text()), 'the right one to work', 10000);
 });
 await scene('3-rabbit-moved', async () => {
   await go('/installed/url/rabbit-client');
@@ -152,6 +154,8 @@ await scene('5-nothing-on-disk', async () => {
 await scene('6-after-a-crash', async () => {
   await crash(); await launch();
   await go('/installed/url/redis-client');
+  await until(has(/localhost:6379/), 'the connection', 25000);
+  await js("[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Keys').click()");
   await until(has(/order:1/), 'the keys', 25000);
 });
 await scene('7-vault-locked', async () => {
@@ -170,9 +174,8 @@ await scene('7-vault-locked', async () => {
   await click('Try again');
   await until(async () => !/vault can't be opened/.test(await text()), 'the notice to go', 15000);
   await until(has(/renamed/), 'the new name');
-  await js("[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Connect')?.click()");
-  await until(has(/order:1/), 'the keys', 15000);
-  await js("[...document.querySelectorAll('button')].find((x) => /^Refresh/.test(x.title || x.textContent))?.click()"); await sleep(1500);
+  await until(has(/redis_version|Uptime|Connected clients/i), 'the overview', 15000);
+  await sleep(1000);
   await shot('8-vault-back');
   if (everywhere()) throw new Error('a password is on disk: ' + everywhere());
 });
