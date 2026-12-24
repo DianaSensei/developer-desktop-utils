@@ -419,12 +419,31 @@ export async function checkAllForUpdates(): Promise<ArtifactUpdateAvailable[]> {
   return updates;
 }
 
+interface InstalledModule {
+  default: React.ComponentType;
+  /** Answers the plugin's MCP tools while its screen is closed (McpPluginHost.tsx). */
+  McpBridge?: React.ComponentType;
+}
+
+/** One evaluation of a bundle for its screen and its MCP bridge, so the two
+ *  share the bundle's module state. A failed load is tried again next time. */
+function onceLoaded(load: () => Promise<InstalledModule>): () => Promise<InstalledModule> {
+  let loaded: Promise<InstalledModule> | null = null;
+  return () => {
+    loaded ??= load().catch((e: unknown) => {
+      loaded = null;
+      throw e;
+    });
+    return loaded;
+  };
+}
+
 /**
  * Loads an installed bundle (the host re-verifies its checksum) and imports
  * it from a `blob:` URL. This is why the CSP allows `blob:` in `script-src`
  * (tauri.conf.json). The URL is revoked once the module has evaluated.
  */
-async function loadInstalled(id: string, marketId: string | undefined): Promise<React.ComponentType> {
+async function loadInstalled(id: string, marketId: string | undefined): Promise<InstalledModule> {
   const [source] = await Promise.all([
     invokeCommand<string>('artifact_installer_read_bundle', { id, marketId }),
     ensureVendorUi(),
@@ -432,8 +451,7 @@ async function loadInstalled(id: string, marketId: string | undefined): Promise<
   const blob = new Blob([source], { type: 'text/javascript' });
   const url = URL.createObjectURL(blob);
   try {
-    const mod = (await import(/* @vite-ignore */ url)) as { default: React.ComponentType };
-    return mod.default;
+    return (await import(/* @vite-ignore */ url)) as InstalledModule;
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -466,6 +484,7 @@ export async function installedPluginManifests(): Promise<
 
   return records.map((record, i) => {
     const group = installGroup(record.marketId);
+    const bundle = onceLoaded(() => loadInstalled(record.manifest.id, record.marketId));
     return {
       source: `installed:${group}:${record.manifest.id}@${record.manifest.version}`,
       manifest: {
@@ -492,7 +511,8 @@ export async function installedPluginManifests(): Promise<
         // (Option::None); the registry expects the field to be absent.
         service: record.manifest.service ?? undefined,
         sdk: record.manifest.sdk,
-        load: () => loadInstalled(record.manifest.id, record.marketId),
+        load: async () => (await bundle()).default,
+        loadMcpBridge: async () => (await bundle()).McpBridge ?? null,
       },
     };
   });

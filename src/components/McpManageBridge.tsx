@@ -1,149 +1,92 @@
-// MCP bridge — DevTool management tools.
-//
-// A third `mcp:call` listener, mounted unconditionally at the app root
-// (App.tsx) alongside McpBackgroundBridge — unlike the API Client / Mock
-// Server bridges (the only two compiled-in tools the Background MCP bridge
-// setting still applies to; every other tool is an externally-installed
-// plugin now, see McpBackgroundBridge.tsx), it is never gated by that
-// setting OR the per-tool toggles, since its whole purpose is to
-// let an MCP client query and control those settings (and the rest of the
-// MCP surface) itself, including turning background mode on or re-enabling
-// a tool it accidentally switched off, without anyone touching Settings →
-// MCP by hand. Same "ignore tool names you don't own" convention as the
-// other bridges — see apiclient/mcpBridge.ts and mockserver/mcpBridge.ts.
-//
-// Answers, from anywhere the app can receive an `mcp:call` (which, per
-// mcp_bridge.rs, means the app is open — this can't reach a fully closed
-// app, only "open but not focused / tool not on screen"):
-//   - devtool_mcp_status: current bridge/background/per-tool/mock-server state
-//   - devtool_mcp_set_background: turn the background bridge on/off
-//   - devtool_mcp_set_tool_enabled: turn one tool's MCP access on/off
+// Hands the user's MCP choices (Settings → MCP) to the Rust side, which
+// enforces them, and answers the `devtool_mcp_*` tools, with which a client
+// can see those choices and lower its own access, never raise it.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { isTauri } from '@/lib/platform';
-import { useMcpBackgroundBridge } from '@/hooks/useMcpBackgroundBridge';
-import { useMcpToolEnabledMap, MCP_TOOL_IDS, type McpToolId } from '@/hooks/useMcpToolEnabled';
+import { startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
+import { mcpToolRows } from '@/lib/mcpToolRows';
+import { pluginBridges, type PluginBridgeState } from '@/platform';
+import { useFeatures } from '@/contexts/FeatureContext';
+import { limitedAccess, useMcpAccess, useMcpEnabled, type McpAccess } from '@/hooks/useMcpAccess';
 import { useMockServerRuntime } from '@/components/tools/mockserver/mcpRuntimeContext';
 import { META_MCP_TOOLS } from './mcpMetaTools';
 
-// Registered under this synthetic id — this bridge isn't a plugin (no
-// manifest, no SDK), just the platform's own always-on management surface.
-const META_PLUGIN_ID = 'devtool-platform';
+/** Not a tool of the user's; mcp_policy.rs knows this id (PLATFORM_ID). */
+const PLATFORM_ID = 'devtool-platform';
 
-interface McpCallEvent {
-  id: string;
-  tool: string;
-  args: Record<string, unknown>;
-}
-
-type ToolHandler = (args: Record<string, unknown>) => Promise<unknown>;
+const WHY_NOT: Record<Exclude<PluginBridgeState, 'screen' | 'background'>, string> = {
+  'needs-update': 'This version of the plugin answers only while it is open in DevTool. Ask the user to update it in Settings → Extensions, or to open it.',
+  failed: 'The plugin did not start. Ask the user to open it in DevTool to see why.',
+};
 
 interface Deps {
-  backgroundEnabled: boolean;
-  setBackgroundEnabled: (v: boolean) => void;
-  toolsEnabled: Record<McpToolId, boolean>;
-  setToolEnabled: (id: McpToolId, v: boolean) => void;
+  enabled: boolean;
+  accessOf: (id: string) => McpAccess;
+  setAccess: (id: string, access: McpAccess) => void;
+  isFeatureEnabled: (id: string) => boolean;
+  plugins: ReadonlyMap<string, PluginBridgeState>;
   mockServer: { running: boolean; host: string; port: number };
 }
 
-function isMcpToolId(v: unknown): v is McpToolId {
-  return typeof v === 'string' && (MCP_TOOL_IDS as string[]).includes(v);
-}
+const RANK: Record<McpAccess, number> = { off: 0, read: 1, full: 2 };
 
-function buildHandlers(deps: Deps): Record<string, ToolHandler> {
+function buildHandlers(deps: Deps): Record<string, McpToolHandler> {
   return {
     devtool_mcp_status: async () => ({
-      backgroundBridgeEnabled: deps.backgroundEnabled,
-      toolsEnabled: deps.toolsEnabled,
-      note: deps.backgroundEnabled
-        ? 'API Client and Mock Server tools answer MCP calls regardless of which tool is on screen (every other tool is an installable plugin — its calls only answer while its own route is open, background bridge or not) — except any tool switched off in toolsEnabled, which never answers.'
-        : 'Each tool only answers MCP calls while it is the one on screen (and only if enabled in toolsEnabled). Call devtool_mcp_set_background with enabled:true to lift the on-screen requirement.',
+      enabled: deps.enabled,
+      ...(deps.enabled ? {} : { note: 'The user has turned MCP off. Only they can turn it on, in DevTool → Settings → MCP.' }),
+      tools: mcpToolRows().map(({ id, label, plugin }) => {
+        const access = deps.enabled ? deps.accessOf(id) : 'off';
+        if (!plugin || access === 'off') return { id, label, access, answers: access !== 'off' };
+        const state = deps.plugins.get(id);
+        if (state === 'screen' || state === 'background') return { id, label, access, answers: true };
+        const why = !deps.isFeatureEnabled(id)
+          ? 'The user has hidden this plugin in DevTool → Settings → Plugins.'
+          : state ? WHY_NOT[state] : 'The plugin is still starting. Try again in a moment.';
+        return { id, label, access, answers: false, why };
+      }),
       mockServer: {
         running: deps.mockServer.running,
         url: deps.mockServer.running ? `http://${deps.mockServer.host}:${deps.mockServer.port}` : null,
       },
     }),
 
-    devtool_mcp_set_background: async (args) => {
-      if (typeof args.enabled !== 'boolean') {
-        throw new Error('"enabled" is required and must be a boolean');
+    devtool_mcp_limit_tool: async ({ tool, access }) => {
+      const row = mcpToolRows().find((r) => r.id === tool);
+      if (!row) throw new Error(`"tool" must be one of ${mcpToolRows().map((r) => r.id).join(', ')}`);
+      if (access !== 'read' && access !== 'off') throw new Error('"access" must be "read" or "off"');
+      const now = deps.accessOf(row.id);
+      if (RANK[access] > RANK[now]) {
+        throw new Error(`${row.label} is "${now}". Only the user can raise its access, in DevTool → Settings → MCP.`);
       }
-      deps.setBackgroundEnabled(args.enabled);
-      return { ok: true, backgroundBridgeEnabled: args.enabled };
-    },
-
-    devtool_mcp_set_tool_enabled: async (args) => {
-      if (!isMcpToolId(args.tool)) {
-        throw new Error(`"tool" must be one of ${MCP_TOOL_IDS.join(', ')}`);
-      }
-      if (typeof args.enabled !== 'boolean') {
-        throw new Error('"enabled" is required and must be a boolean');
-      }
-      deps.setToolEnabled(args.tool, args.enabled);
-      return { ok: true, tool: args.tool, enabled: args.enabled };
+      deps.setAccess(row.id, access);
+      return { ok: true, tool: row.id, access };
     },
   };
 }
 
-// Always listens (isTauri gate only, same as the other bridges) — no
-// `enabled` prop, since there is only ever one mount point for this bridge
-// and it must never depend on the very settings it exists to manage.
 export function McpManageBridge(): null {
-  const { enabled: backgroundEnabled, setEnabled: setBackgroundEnabled } = useMcpBackgroundBridge();
-  const { isEnabled, setToolEnabled } = useMcpToolEnabledMap();
-  const mockServer = useMockServerRuntime();
+  const { enabled } = useMcpEnabled();
+  const { map, accessOf, setAccess } = useMcpAccess();
+  const { isFeatureEnabled } = useFeatures();
+  const plugins = useSyncExternalStore(pluginBridges.subscribe, pluginBridges.snapshot);
+  const { status: mockServer } = useMockServerRuntime();
 
-  const toolsEnabled = Object.fromEntries(MCP_TOOL_IDS.map((id) => [id, isEnabled(id)])) as Record<McpToolId, boolean>;
-
-  const depsRef = useRef<Deps>({
-    backgroundEnabled,
-    setBackgroundEnabled,
-    toolsEnabled,
-    setToolEnabled,
-    mockServer: { running: mockServer.status.running, host: mockServer.status.host, port: mockServer.status.port },
-  });
-  depsRef.current = {
-    backgroundEnabled,
-    setBackgroundEnabled,
-    toolsEnabled,
-    setToolEnabled,
-    mockServer: { running: mockServer.status.running, host: mockServer.status.host, port: mockServer.status.port },
-  };
+  const deps = useRef<Deps>(null!);
+  deps.current = { enabled, accessOf, setAccess, isFeatureEnabled, plugins, mockServer };
 
   useEffect(() => {
     if (!isTauri) return;
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-
     void (async () => {
-      const { listen } = await import('@tauri-apps/api/event');
       const { invoke } = await import('@tauri-apps/api/core');
-      // Unconditional, never unregistered — this bridge IS the platform's own
-      // management surface, mounted for the app's whole lifetime (see the
-      // file-level comment on why it has no `enabled` prop).
-      await invoke('mcp_register_tools', { pluginId: META_PLUGIN_ID, tools: META_MCP_TOOLS });
-      const fn = await listen<McpCallEvent>('mcp:call', async (event) => {
-        const { id, tool, args } = event.payload;
-        const handler = buildHandlers(depsRef.current)[tool];
-        // Not one of this bridge's tools — leave it for whichever tool's own
-        // bridge owns it (compiled-in or an installed plugin), which may
-        // also be listening on the same event.
-        if (!handler) return;
-        try {
-          const result = await handler(args ?? {});
-          await invoke('mcp_respond', { id, result: result ?? null, error: null });
-        } catch (e) {
-          await invoke('mcp_respond', { id, result: null, error: (e as Error).message ?? String(e) });
-        }
-      });
-      if (cancelled) fn();
-      else unlisten = fn;
-    })();
+      await invoke('mcp_set_policy', { policy: { enabled, access: limitedAccess(map) } });
+    })().catch((e: unknown) => console.error('[mcp] could not apply the MCP settings', e));
+  }, [enabled, map]);
 
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
+  useEffect(() => {
+    if (!isTauri) return;
+    return startMcpBridge({ tools: { [PLATFORM_ID]: META_MCP_TOOLS }, handlers: () => buildHandlers(deps.current) });
   }, []);
 
   return null;

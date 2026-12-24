@@ -10,14 +10,6 @@
 // store and request-sending engine (`runRequest`) the user's own UI uses,
 // and shows up in the UI/History like any other send.
 //
-// Two mount points call this hook: `ApiClient.tsx` (while the tool is on
-// screen — always works, no setting needed) and, when the user opts in via
-// Settings → MCP, `McpBackgroundBridge.tsx` at the app root (works
-// regardless of which tool is on screen — see
-// `useMcpBackgroundBridge`). `enabled` lets a caller mount the hook without
-// it actually registering a listener, so the two mount points don't both
-// listen at once and double-answer the same call.
-//
 // Deliberately excluded from this surface: the Vault (`store.vault`). It
 // holds secrets the UI itself keeps out of generated code, cURL export, and
 // history — an MCP client reading or editing it would defeat that boundary,
@@ -26,10 +18,16 @@
 import { useEffect, useRef } from 'react';
 import { usePluginSdkFor } from '@/platform';
 import { isTauri } from '@/lib/platform';
+import { startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
 import { redactText, type ApiStore } from './store';
-import type { ApiRequest, Auth, Environment, KeyValue, LogEntry, RequestBody, RequestScript, RequestSettings, TreeItem } from './types';
+import type { ApiRequest, Auth, Environment, HistoryEntry, KeyValue, LogEntry, RequestBody, RequestScript, RequestSettings, TreeItem } from './types';
 import { API_CLIENT_MCP_TOOLS } from './mcpTools';
 import { newAuth, newEnvironment, newRequest, uid } from './types';
+import { keepAuth, keepRows, maskNode, maskRequest, maskRows } from './mcpSecrets';
+import { runInOrder } from './mcpRun';
+import { searchRequests } from './quickOpen';
+import { findScripts, stripScripts } from './collectionScripts';
+import { readImport } from './importFile';
 import { paramsFromUrl } from './request';
 import type { ExecResult } from './engine';
 
@@ -52,14 +50,6 @@ function redactStrings<T>(value: T, sensitiveValues: string[] = []): T {
   };
   return walk(value) as T;
 }
-
-interface McpCallEvent {
-  id: string;
-  tool: string;
-  args: Record<string, unknown>;
-}
-
-type ToolHandler = (args: Record<string, unknown>) => Promise<unknown>;
 
 function findRequestIn(items: TreeItem[], id: string): ApiRequest | null {
   for (const item of items) {
@@ -110,7 +100,7 @@ function requireCollection(store: ApiStore, id: string) {
 // Resolves the collection root (nodeId=null) or a folder within it — the two
 // kinds of node set_node_script/set_node_auth/set_node_headers can target —
 // so their own current script/auth can be read for a partial-patch merge.
-function requireNode(store: ApiStore, collectionId: string, nodeId: string | null): { script?: RequestScript; auth?: Auth } {
+function requireNode(store: ApiStore, collectionId: string, nodeId: string | null): { script?: RequestScript; auth?: Auth; headers?: KeyValue[] } {
   const c = requireCollection(store, collectionId);
   if (!nodeId) return c;
   const item = findItemIn(c.items, nodeId);
@@ -161,12 +151,12 @@ function mergeScript(current: RequestScript | undefined, patch: unknown): Reques
 function mergeAuth(current: Auth | undefined, patch: unknown): Auth {
   const base = current ?? newAuth();
   const p = (patch ?? {}) as Partial<Auth>;
-  return {
+  return keepAuth({
     ...base,
     ...p,
     apiKey: { ...base.apiKey, ...(p.apiKey ?? {}) },
     oauth2: { ...base.oauth2, ...(p.oauth2 ?? {}) },
-  };
+  }, current);
 }
 
 function mergeBody(current: RequestBody, patch: unknown): RequestBody {
@@ -229,7 +219,42 @@ function summarizeLogsForMcp(allLogs: LogEntry[]): { logs: LogEntry[]; logsTrunc
   return { logs: capped, ...(overflowed ? { logsTruncated: true, logsFullCount: logs.length } : {}) };
 }
 
-function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string, ToolHandler> {
+function summarizeRun(raw: Awaited<ReturnType<RunRequestFn>>): unknown {
+  const { sensitiveValues, ...result } = raw;
+  // Vault and secret-variable values never leave the app: the server can
+  // echo them back (the final URL with an API key, a debug body), so the
+  // result gets the same scrub as History.
+  return redactStrings(
+    {
+      response: summarizeResponseForMcp(result.response),
+      tests: result.tests,
+      ...summarizeLogsForMcp(result.logs),
+      error: result.error,
+    },
+    sensitiveValues,
+  );
+}
+
+function summarizeHistory(e: HistoryEntry) {
+  return {
+    id: e.id, at: new Date(e.at).toISOString(), name: e.request?.name, method: e.method, url: e.url,
+    status: e.status, ok: e.ok, timeMs: Math.round(e.timeMs), ...(e.error ? { error: e.error } : {}),
+  };
+}
+
+/** The requests of a collection, or of one folder in it, in tree order. */
+function requestsUnder(store: ApiStore, collectionId: string, folderId?: string): ApiRequest[] {
+  const flat = (items: TreeItem[]): ApiRequest[] => items.flatMap((i) => (i.type === 'folder' ? flat(i.items) : [i]));
+  return flat(folderId ? requireFolder(store, collectionId, folderId).items : requireCollection(store, collectionId).items);
+}
+
+const envIdArg = (args: Record<string, unknown>) =>
+  (args.environmentId === undefined ? undefined : (args.environmentId as string | null));
+
+const limitArg = (v: unknown, fallback: number, max: number) =>
+  (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.trunc(v), 1), max) : fallback);
+
+export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string, McpToolHandler> {
   return {
     list_collections: async () =>
       store.collections.map((c) => ({ id: c.id, name: c.name, items: summarizeItems(c.items) })),
@@ -240,13 +265,13 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
     // of requests in the collection. Use get_request for a specific one.
     get_collection: async (args) => {
       const c = requireCollection(store, requireString(args.collectionId, 'collectionId'));
-      return { ...c, items: summarizeItems(c.items) };
+      return { ...maskNode(c), items: summarizeItems(c.items) };
     },
 
     list_environments: async () =>
       store.environments.map((e) => ({ id: e.id, name: e.name, collectionId: e.collectionId ?? null })),
 
-    get_environment: async (args) => requireEnvironment(store, requireString(args.environmentId, 'environmentId')),
+    get_environment: async (args) => maskNode(requireEnvironment(store, requireString(args.environmentId, 'environmentId'))),
 
     // Whole-environment patch — `patch.variables` replaces the entire array,
     // same contract as set_collection_variables/set_node_headers. `patch` may
@@ -256,8 +281,10 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
     // delete_environment_variable instead.
     update_environment: async (args) => {
       const id = requireString(args.environmentId, 'environmentId');
-      requireEnvironment(store, id);
-      store.updateEnvironment(id, (args.patch ?? {}) as Partial<Environment>);
+      const env = requireEnvironment(store, id);
+      const patch = { ...((args.patch ?? {}) as Partial<Environment>) };
+      if (patch.variables) patch.variables = keepRows(patch.variables, env.variables);
+      store.updateEnvironment(id, patch);
       return { ok: true };
     },
 
@@ -273,7 +300,7 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
       if (idx >= 0) {
         variables[idx] = {
           ...variables[idx],
-          ...(typeof args.value === 'string' ? { value: args.value } : {}),
+          ...(typeof args.value === 'string' ? { value: keepRows([{ ...variables[idx], value: args.value }], [variables[idx]])[0].value } : {}),
           ...(typeof args.enabled === 'boolean' ? { enabled: args.enabled } : {}),
           ...(typeof args.secret === 'boolean' ? { secret: args.secret } : {}),
         };
@@ -287,7 +314,7 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
         });
       }
       store.updateEnvironment(id, { variables });
-      return { ok: true, variable: variables[idx >= 0 ? idx : variables.length - 1] };
+      return { ok: true, variable: maskRows([variables[idx >= 0 ? idx : variables.length - 1]])[0] };
     },
 
     // Remove one variable by key. No-op (ok:true, deleted:false) if the key
@@ -315,7 +342,7 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
       return { ok: true };
     },
 
-    get_request: async (args) => findRequestWithCollection(store, requireString(args.requestId, 'requestId')).request,
+    get_request: async (args) => maskRequest(findRequestWithCollection(store, requireString(args.requestId, 'requestId')).request),
 
     // `patch.script`/`.auth`/`.body`/`.settings` may be a full object (same
     // as a plain replace) or a partial one — e.g. { script: { req: "..." } }
@@ -332,11 +359,12 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
       if (typeof patch.url === 'string' && !('params' in patch)) merged.params = paramsFromUrl(patch.url, request.params);
       if ('script' in patch) merged.script = mergeScript(request.script, patch.script);
       if ('auth' in patch) merged.auth = mergeAuth(request.auth, patch.auth);
+      if (patch.headers) merged.headers = keepRows(patch.headers, request.headers);
       if ('body' in patch) merged.body = mergeBody(request.body, patch.body);
       if ('settings' in patch) merged.settings = mergeSettings(request.settings, patch.settings);
       store.updateRequest(id, merged);
       // `store` is this render's snapshot and does not have the update yet.
-      return { ...request, ...merged };
+      return maskRequest({ ...request, ...merged });
     },
 
     create_request: async (args) => {
@@ -346,27 +374,84 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
       if (folderId) requireFolder(store, collectionId, folderId);
       const req = newRequest((args.request ?? {}) as Partial<ApiRequest>);
       store.addRequest(collectionId, req, folderId);
-      return req;
+      return maskRequest(req);
     },
 
     run_request: async (args) => {
       const id = requireString(args.requestId, 'requestId');
       const { request } = findRequestWithCollection(store, id);
-      const envId = args.environmentId === undefined ? undefined : (args.environmentId as string | null);
       // Recorded in History like a Send, as the tool description says.
-      const { sensitiveValues, ...result } = await runRequest(request, {}, undefined, envId, { recordHistory: true });
-      // Vault and secret-variable values never leave the app: the server can
-      // echo them back (the final URL with an API key, a debug body), so the
-      // result gets the same scrub as History.
-      return redactStrings(
-        {
-          response: summarizeResponseForMcp(result.response),
-          tests: result.tests,
-          ...summarizeLogsForMcp(result.logs),
-          error: result.error,
+      return summarizeRun(await runRequest(request, {}, undefined, envIdArg(args), { recordHistory: true }));
+    },
+
+    // A request that is not saved anywhere but History.
+    send_request: async (args) => {
+      const request = newRequest((args.request ?? {}) as Partial<ApiRequest>);
+      if (!request.url.trim()) throw new Error('"request.url" is required');
+      if (!('params' in ((args.request ?? {}) as object))) request.params = paramsFromUrl(request.url, []);
+      return summarizeRun(await runRequest(request, {}, undefined, envIdArg(args), { recordHistory: true }));
+    },
+
+    run_collection: async (args) => {
+      const collectionId = requireString(args.collectionId, 'collectionId');
+      const requests = requestsUnder(store, collectionId, typeof args.folderId === 'string' ? args.folderId : undefined);
+      if (requests.length === 0) throw new Error('There are no requests to run there.');
+      const sensitive = new Set<string>();
+      const report = await runInOrder(
+        requests,
+        async (request, signal) => {
+          const result = await runRequest(request, {}, signal, envIdArg(args));
+          for (const v of result.sensitiveValues ?? []) sensitive.add(v);
+          return result;
         },
-        sensitiveValues,
+        { stopOnFailure: args.stopOnFailure === true },
       );
+      return redactStrings(report, [...sensitive]);
+    },
+
+    search_requests: async (args) =>
+      searchRequests(store.collections, requireString(args.query, 'query'), limitArg(args.limit, 20, 100)).map((hit) => ({
+        id: hit.request.id, name: hit.request.name, method: hit.request.method, url: hit.request.url,
+        collectionId: hit.collectionId, path: hit.path.join(' / '),
+      })),
+
+    // What the Import dialog takes. Scripts are someone else's code that would
+    // run on the next send; the dialog shows them for review first, which
+    // nobody can do here, so they are left out.
+    import_requests: async (args) => {
+      const imported = await readImport(requireString(args.content, 'content'), typeof args.fileName === 'string' ? args.fileName : '');
+      if (imported.kind === 'environment') {
+        return { kind: 'environment', environmentId: store.importEnvironment(imported.environment), name: imported.environment.name };
+      }
+      if (imported.kind === 'request') {
+        const wanted = typeof args.collectionId === 'string' ? requireCollection(store, args.collectionId).id : store.collections[0]?.id;
+        const collectionId = wanted ?? store.addCollection();
+        store.addRequest(collectionId, imported.request);
+        return { kind: 'request', requestId: imported.request.id, collectionId };
+      }
+      const scripts = findScripts(imported.collection).length;
+      const collection = scripts > 0 ? stripScripts(imported.collection) : imported.collection;
+      store.importCollection(collection);
+      return {
+        kind: 'collection', collectionId: collection.id, name: collection.name, items: summarizeItems(collection.items),
+        warnings: imported.warnings,
+        ...(scripts > 0 ? { scriptsLeftOut: scripts, note: 'Scripts were not imported. The user can import the file in the API Client to review and keep them.' } : {}),
+      };
+    },
+
+    list_history: async (args) => store.history.slice(0, limitArg(args.limit, 20, 50)).map(summarizeHistory),
+
+    get_history_entry: async (args) => {
+      const id = requireString(args.historyId, 'historyId');
+      const entry = store.history.find((h) => h.id === id);
+      if (!entry) throw new Error(`No history entry with id "${id}"`);
+      return {
+        ...summarizeHistory(entry),
+        request: entry.request && maskRequest(entry.request),
+        response: summarizeResponseForMcp(entry.response ?? null),
+        tests: entry.tests ?? [],
+        ...summarizeLogsForMcp(entry.logs ?? []),
+      };
     },
 
     // ── folders & tree structure ────────────────────────────────────────
@@ -457,8 +542,8 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
 
     set_collection_variables: async (args) => {
       const collectionId = requireString(args.collectionId, 'collectionId');
-      requireCollection(store, collectionId);
-      store.setCollectionVariables(collectionId, (args.variables ?? []) as KeyValue[]);
+      const stored = requireCollection(store, collectionId).variables ?? [];
+      store.setCollectionVariables(collectionId, keepRows((args.variables ?? []) as KeyValue[], stored));
       return { ok: true };
     },
 
@@ -491,8 +576,8 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
     set_node_headers: async (args) => {
       const collectionId = requireString(args.collectionId, 'collectionId');
       const nodeId = typeof args.nodeId === 'string' ? args.nodeId : null;
-      requireNode(store, collectionId, nodeId);
-      store.setNodeHeaders(collectionId, nodeId, (args.headers ?? []) as KeyValue[]);
+      const node = requireNode(store, collectionId, nodeId);
+      store.setNodeHeaders(collectionId, nodeId, keepRows((args.headers ?? []) as KeyValue[], node.headers ?? []));
       return { ok: true };
     },
 
@@ -535,62 +620,21 @@ function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record<string
   };
 }
 
-// Registers the single `mcp:call` listener once and keeps it answering with
-// the *latest* store/runRequest via a ref, matching this repo's convention
-// for long-lived event listeners that read changing React state (see
-// docs/ai/CLAUDE.md's "Stable refs for long-lived event listeners").
-export function useMcpBridge(store: ApiStore, runRequest: RunRequestFn, enabled = true): void {
+// Mounted once at the app root (McpToolBridges.tsx), on the same store the
+// screen uses. Handlers are read through a ref, so the one listener always
+// answers with the latest state.
+export function useMcpBridge(store: ApiStore, runRequest: RunRequestFn): void {
   const sdk = usePluginSdkFor('api-client');
-  const handlersRef = useRef<Record<string, ToolHandler>>({});
+  const handlersRef = useRef<Record<string, McpToolHandler>>({});
   handlersRef.current = buildHandlers(store, runRequest);
 
   useEffect(() => {
-    if (!isTauri || !enabled) return;
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-
-    void (async () => {
-      // Bundled with THIS tool, not the platform — devtool-mcp-server.rs has
-      // no compiled-in tool list of its own (see that file), so registering
-      // here is what makes its tools show up in `list_tools` at all. Same
-      // 'native' + allowlist gate as `mcp_respond` below.
-      await sdk.native.invoke('mcp_register_tools', { pluginId: sdk.id, tools: API_CLIENT_MCP_TOOLS });
-      // Through the SDK: the `mcp:call` event and `mcp_respond` are covered
-      // by the plugin's 'native' permission and allowlist, so they are audited.
-      // One call at a time. Handlers read `store` as of the latest render
-      // and merge onto it, so two calls in flight together (MCP clients do
-      // call tools in parallel) would each write over the other. Waiting a
-      // macrotask after each call lets React render its update first.
-      let queue: Promise<void> = Promise.resolve();
-      const fn = await sdk.native.listen<McpCallEvent>('mcp:call', (payload) => {
-        const { id, tool, args } = payload;
-        // Not one of this bridge's tools (e.g. a Mock Server tool while both
-        // bridges are listening in the background) — leave it alone rather
-        // than answering "unknown tool", since the two bridges share one
-        // event and only one of them owns any given tool name.
-        if (!handlersRef.current[tool]) return;
-        queue = queue.then(async () => {
-          const handler = handlersRef.current[tool];
-          try {
-            const result = await handler(args ?? {});
-            await sdk.native.invoke('mcp_respond', { id, result: result ?? null, error: null });
-          } catch (e) {
-            await sdk.native.invoke('mcp_respond', { id, result: null, error: (e as Error).message ?? String(e) });
-          }
-          await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-      });
-      if (cancelled) fn();
-      else unlisten = fn;
-    })();
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-      // Best-effort — this tool's tools stop answering the moment
-      // `mcp:call` is unlistened anyway; unregistering just keeps
-      // `list_tools` honest about what will actually answer right now.
-      sdk.native.invoke('mcp_unregister_tools', { pluginId: sdk.id }).catch(() => {});
-    };
-  }, [enabled, sdk]);
+    if (!isTauri) return;
+    return startMcpBridge({
+      tools: { [sdk.id]: API_CLIENT_MCP_TOOLS },
+      handlers: () => handlersRef.current,
+      io: sdk.native,
+      serial: true,
+    });
+  }, [sdk]);
 }

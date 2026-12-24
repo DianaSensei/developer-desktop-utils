@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLiveConnection, usePluginMcpBridgeActive, usePluginSdkFor, usePluginState } from '@/platform';
+import { useLiveConnection, usePluginSdkFor, usePluginState } from '@/platform';
 import {
   Play, Square, Plus, Copy as CopyIcon, Trash2, AlertTriangle, PanelRightClose, PanelRightOpen,
   ChevronUp, ChevronDown, MoreHorizontal, Upload, FileJson, Ban, Plug,
@@ -26,7 +26,6 @@ import { FallbackEditor } from './FallbackEditor';
 import { RequestLog } from './RequestLog';
 import { isTauri } from './useMockServer';
 import { newStub, type MockConfig, type Stub } from './types';
-import { useMcpBridge } from './mcpBridge';
 import { useMockServerRuntime } from './mcpRuntimeContext';
 import { McpSetupDialog } from '@/components/McpSetupDialog';
 import { useMessages } from '@/contexts/LocaleContext';
@@ -55,12 +54,6 @@ export function MockServer() {
     status, log, error, busy, start, stop, testScript, clearLog,
   } = mockServer;
   const sdk = usePluginSdkFor('mock-server');
-  const mcpBridgeActive = usePluginMcpBridgeActive(sdk);
-  // Skipped while the background bridge (Settings → MCP) is on — that one
-  // instance, mounted once at the app root, already answers for this exact
-  // state regardless of which tool is on screen (see mcpRuntimeContext.tsx).
-  // Also skipped outright when the per-tool MCP toggle is off for Mock Server.
-  useMcpBridge(mockServer, mcpBridgeActive);
 
   // Shows the "live" dot in the sidebar/header while the server runs (same
   // mechanism as Kafka/RabbitMQ connections).

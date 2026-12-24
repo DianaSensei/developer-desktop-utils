@@ -77,6 +77,7 @@ export { useSecretState } from './useSecretState';
 export { usePluginState, migrateLegacyKey } from './usePluginState';
 export { usePluginSdkFor, getPluginSdk } from './usePluginSdkFor';
 export { usePluginConfig, useLiveConnection, usePluginMcpBridgeActive } from './services';
+export { BUILT_IN_MCP_IDS, mcpPlugins, pluginBridges, type PluginBridgeState } from './mcp';
 export { SERVICE_PROTOCOL, createPluginService, PluginServiceError } from './service';
 export type {
   PluginService,

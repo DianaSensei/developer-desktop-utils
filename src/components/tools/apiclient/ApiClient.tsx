@@ -7,7 +7,7 @@
 // export as Postman v2.1. Requests only fire when the user clicks Send.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePluginConfig, usePluginMcpBridgeActive, usePluginSdkFor, usePluginState } from '@/platform';
+import { usePluginConfig, usePluginSdkFor, usePluginState } from '@/platform';
 import { PanelLeft, Plus, Search, Send } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useElementWidth } from '@/hooks/useElementWidth';
@@ -29,7 +29,6 @@ import { RunnerDialog } from './RunnerDialog';
 import { CookieManager } from './CookieManager';
 import { executeRequest, errToString, prepareRequest } from './engine';
 import { sensitiveValuesFor } from './useApiRunner';
-import { useMcpBridge } from './mcpBridge';
 import { useApiClientRuntime } from './mcpRuntimeContext';
 import { isScriptSandboxDegraded, stopScriptSandbox, subscribeSandboxStatus } from './scriptHost';
 import type { ApiRequest, ApiResponse, LogEntry, TestResult, VarMap } from './types';
@@ -62,7 +61,6 @@ export function ApiClient() {
   const { activeRequest } = store;
   const config = usePluginConfig();
   const sdk = usePluginSdkFor('api-client');
-  const mcpBridgeActive = usePluginMcpBridgeActive(sdk);
   // Read through a ref so the send/run callbacks don't churn when unrelated
   // config values change.
   const scriptTimeoutRef = useRef(config.apiClient.scriptTimeoutMs);
@@ -205,16 +203,6 @@ export function ApiClient() {
   // MCP bridge) now live in useApiRunner.ts, shared via ApiClientRuntimeProvider
   // — see mcpRuntimeContext.tsx for why this must be a single shared instance rather
   // than one per mount.
-
-  // Lets an external MCP client (see src-tauri/src/mcp_bridge.rs) inspect and
-  // drive this exact store/engine — a Run request from MCP goes through
-  // `runRequest` just like the Runner does, landing in History like any
-  // other send. Skipped while the background bridge (Settings → MCP) is on:
-  // that one instance, mounted once at the app root, already answers for
-  // this store regardless of which tool is on screen — listening here too
-  // would double-answer the same `mcp:call` event. Also skipped outright
-  // when the per-tool MCP toggle (Settings → MCP) is off for API Client.
-  useMcpBridge(store, runRequest, mcpBridgeActive);
 
   // The inputs the active request is prepared from (engine.ts's
   // prepareRequest: inherited auth, pre-request scripts, merged variables).

@@ -113,6 +113,24 @@ export default function MyPlugin() {
 }
 ```
 
+**Trả lời MCP cả khi màn hình plugin đang đóng** — export thêm `McpBridge`,
+một component không vẽ gì, tự đăng ký và trả lời các tool MCP của plugin
+(quyền `native`, `commands: ['mcp_']`):
+
+```js
+export function McpBridge() {
+  useMcpBridge(/* state */);  // listen 'mcp:call' trước, rồi 'mcp_register_tools'
+  return null;
+}
+```
+
+App mount nó ở gốc khi màn hình của plugin chưa mở, và gỡ ra khi màn hình mở
+(màn hình tự trả lời, theo `usePluginMcpBridgeActive`), nên không lời gọi nào bị
+trả lời hai lần. Mỗi `mcp_register_tools` phải đi kèm đúng một
+`mcp_unregister_tools` lúc unmount. Mount bridge không được tự kết nối đi đâu.
+Khai `annotations` (`readOnlyHint`, `destructiveHint`) cho từng tool: mức
+"Chỉ đọc" trong Settings → MCP dựa vào đó. App cũ bỏ qua export này.
+
 **Dùng React DÙNG CHUNG của app** — không tự bundle `react`/`react-dom`.
 Một bundle mang theo bản React riêng sẽ vỡ hook ("Invalid hook call" kinh
 điển, vì hook đọc trạng thái nội bộ gắn với ĐÚNG một instance React). App

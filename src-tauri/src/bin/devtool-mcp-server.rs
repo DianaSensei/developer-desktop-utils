@@ -8,8 +8,16 @@
 // forwarded to `POST /call`. `get_scripting_reference` is the one tool
 // answered locally. See mcp_bridge.rs for the design.
 //
+// While the app is closed it lists the tools it saw last, so a client started
+// before DevTool has them from the start and only needs the app to be opened.
+//
 // The MCP protocol comes from rmcp. The bridge client is a minimal HTTP/1.1
 // client over `TcpStream`, since only two request shapes are needed.
+
+#[cfg(unix)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[path = "../mcp_copy.rs"]
+mod mcp_copy;
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -18,6 +26,7 @@ use std::time::Duration;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData as McpError,
     Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+    ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::io::stdio;
@@ -31,8 +40,10 @@ use tokio::net::TcpStream;
 // Must match `identifier` in tauri.conf.json; app_data_dir is derived
 // from it.
 const APP_IDENTIFIER: &str = "com.desktop-devtool-app";
-// The bridge's own 30s timeout plus slack for the local round trip.
-const CALL_TIMEOUT: Duration = Duration::from_secs(35);
+// The bridge's own 120s timeout plus slack for the local round trip.
+const CALL_TIMEOUT: Duration = Duration::from_secs(125);
+
+const APP_CLOSED: &str = "DevTool isn't open. Ask the user to open the DevTool app, then call this again; no other setup is needed.";
 
 // ── locating the running app ─────────────────────────────────────────────
 
@@ -67,12 +78,7 @@ struct BridgeInfo {
 
 fn read_bridge_info() -> Result<BridgeInfo, String> {
     let path = app_data_dir().join("mcp-bridge.json");
-    let text = std::fs::read_to_string(&path).map_err(|_| {
-        format!(
-            "DevTool doesn't seem to have started its MCP bridge yet (no file at {}). Open the DevTool app and try again.",
-            path.display()
-        )
-    })?;
+    let text = std::fs::read_to_string(&path).map_err(|_| APP_CLOSED.to_string())?;
     serde_json::from_str(&text)
         .map_err(|_| "DevTool's MCP bridge file is malformed — restart the app.".to_string())
 }
@@ -99,10 +105,10 @@ fn dechunk(input: &[u8]) -> Vec<u8> {
     out
 }
 
-async fn http_post_json(port: u16, token: &str, body: &Value) -> Result<Value, String> {
+async fn http_post_json(port: u16, token: &str, client: &str, body: &Value) -> Result<Value, String> {
     let payload = serde_json::to_vec(body).map_err(|e| e.to_string())?;
     let request = format!(
-        "POST /call HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /call HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nAuthorization: Bearer {token}\r\nX-DevTool-Client: {client}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         payload.len(),
     );
     let json = http_request(port, request.as_bytes(), Some(&payload)).await?;
@@ -125,7 +131,8 @@ async fn http_request(port: u16, head: &[u8], body: Option<&[u8]>) -> Result<Val
     let mut stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(("127.0.0.1", port)))
         .await
         .map_err(|_| format!("Timed out connecting to DevTool on 127.0.0.1:{port}."))?
-        .map_err(|e| format!("Could not reach DevTool on 127.0.0.1:{port} ({e}). Is the app open?"))?;
+        // Nothing listens on the port of the last launch: the app was quit.
+        .map_err(|_| APP_CLOSED.to_string())?;
 
     stream.write_all(head).await.map_err(|e| e.to_string())?;
     if let Some(payload) = body {
@@ -173,9 +180,9 @@ async fn http_request(port: u16, head: &[u8], body: Option<&[u8]>) -> Result<Val
     Ok(json)
 }
 
-async fn call_bridge(tool: &str, args: Value) -> Result<Value, String> {
+async fn call_bridge(tool: &str, args: Value, client: &str) -> Result<Value, String> {
     let info = read_bridge_info()?;
-    http_post_json(info.port, &info.token, &json!({ "tool": tool, "args": args })).await
+    http_post_json(info.port, &info.token, client, &json!({ "tool": tool, "args": args })).await
 }
 
 // Static reference for the API Client (JS) and Mock Server (Rhai) script
@@ -390,8 +397,14 @@ when no stub matches — mock_set_fallback).
 "#;
 
 
-async fn call_tool(name: &str, args: Value) -> CallToolResult {
-    match call_bridge(name, args).await {
+/// The client's name and version for DevTool's activity list, as one header
+/// value: printable ASCII only, so it can never break out of its line.
+fn client_label(name: &str, version: &str) -> String {
+    format!("{name} {version}").chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(60).collect::<String>().trim().to_string()
+}
+
+async fn call_tool(name: &str, args: Value, client: &str) -> CallToolResult {
+    match call_bridge(name, args, client).await {
         // Compact JSON: indentation only costs tokens.
         Ok(v) => {
             let text = serde_json::to_string(&v).unwrap_or_else(|_| v.to_string());
@@ -408,7 +421,40 @@ async fn fetch_registered_tools() -> Result<Vec<Tool>, String> {
     let info = read_bridge_info()?;
     let json = http_get_json(info.port, &info.token, "/tools").await?;
     let entries = json.as_array().cloned().unwrap_or_default();
+    if !entries.is_empty() {
+        remember_tools(&tool_cache(), &json);
+    }
     Ok(normalize_tools(entries))
+}
+
+fn tool_cache() -> PathBuf {
+    app_data_dir().join("mcp").join("tools.json")
+}
+
+/// Keeps the list for a session that starts while the app is closed.
+/// Best-effort: without it such a session waits for `list_changed`.
+fn remember_tools(path: &std::path::Path, tools: &Value) {
+    let text = tools.to_string();
+    if std::fs::read_to_string(path).is_ok_and(|old| old == text) {
+        return;
+    }
+    let Some(dir) = path.parent() else { return };
+    let tmp = dir.join(format!(".tools.json.{}", std::process::id()));
+    let written = std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&tmp, text))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        eprintln!("devtool-mcp-server: could not keep the tool list ({e})");
+    }
+}
+
+fn remembered_tools(path: &std::path::Path) -> Vec<Tool> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<Value>>(&text).ok())
+        .map(normalize_tools)
+        .unwrap_or_default()
 }
 
 /// Turns the bridge's entries into tools every MCP client accepts. Clients
@@ -432,7 +478,11 @@ fn normalize_tools(entries: Vec<Value>) -> Vec<Tool> {
         }
         let description = def.get("description").and_then(Value::as_str).unwrap_or("").to_string();
         let schema = normalize_input_schema(name, def.get("inputSchema"));
-        tools.push(Tool::new(name.to_string(), description, schema));
+        let mut tool = Tool::new(name.to_string(), description, schema);
+        // DevTool itself always sends well-formed hints; anything else is
+        // left out rather than failing the whole list.
+        tool.annotations = def.get("annotations").and_then(|a| serde_json::from_value(a.clone()).ok());
+        tools.push(tool);
     }
     tools
 }
@@ -523,6 +573,7 @@ fn scripting_reference_tool() -> Tool {
          Static reference — always answers, no running app or open tool required.",
         json!({ "type": "object", "properties": {} }).as_object().cloned().unwrap_or_default(),
     )
+    .with_annotations(ToolAnnotations::new().read_only(true))
 }
 
 #[derive(Clone)]
@@ -536,24 +587,17 @@ impl ServerHandler for DevToolServer {
         // sends the notification.
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().build())
             .with_instructions(
-                "Drives every DevTool tool that has registered itself with the running app's \
-                 MCP bridge — call list_tools for the current set, since it can grow (a plugin \
-                 installed from Settings → Extensions) or shrink (a tool switched off in \
-                 Settings → MCP → Per-tool MCP access) between calls. A handful of stateless \
-                 utility tools (codec_*/hash_*/encrypt_text/decrypt_text, jwt_decode, json_*) \
-                 are pure functions of their own arguments and always answer. Every other \
-                 tool's calls only answer while the DevTool desktop app is open with THAT \
-                 tool's own screen open (its bridge only registers/answers while mounted) — if \
-                 a call times out, that is almost always why; call devtool_mcp_set_background \
-                 with enabled:true to lift that requirement yourself (mirrors Settings → MCP → \
-                 Background MCP bridge) instead of asking the user to switch tools or click it \
-                 manually. A tool can also be switched off entirely (Settings → MCP → Per-tool \
-                 MCP access) — devtool_mcp_status's toolsEnabled reports which; \
-                 devtool_mcp_set_tool_enabled flips one, but only the user should ever choose \
-                 to disable a tool. Call get_scripting_reference for the API Client/Mock \
-                 Server scripting API and field shapes shared by those two.",
+                "DevTool is the user's desktop app for developer work: an API client, a mock \
+                 server, and plugins for Redis, Kafka, RabbitMQ and containers, plus encoding, \
+                 JSON, JWT, time and port tools. Every tool answers while the app is open, \
+                 whatever is on its screen; if a call says that DevTool isn't open, ask the user \
+                 to open it and try again. Start with devtool_mcp_status when something does not \
+                 answer. The user decides in DevTool (Settings → MCP) whether each tool is off, \
+                 read-only or fully available to you: a refusal that says so is their choice, so \
+                 tell them instead of working around it. Call get_scripting_reference before you \
+                 write API Client or Mock Server scripts, auth, assertions or stubs.",
             )
-            .with_server_info(Implementation::new("devtool-api-client", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new("devtool", env!("CARGO_PKG_VERSION")))
     }
 
     fn list_tools(
@@ -562,8 +606,12 @@ impl ServerHandler for DevToolServer {
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, McpError>> + Send + '_ {
         async move {
-            // No bridge (app closed) means no registered tools, not an error.
+            // App closed, or still opening: the tools it had last time.
+            // Calling one waits for the app, or says that it has to be opened.
             let mut tools = fetch_registered_tools().await.unwrap_or_default();
+            if tools.is_empty() {
+                tools = remembered_tools(&tool_cache());
+            }
             tools.push(scripting_reference_tool());
             Ok(ListToolsResult { tools, ..Default::default() })
         }
@@ -572,7 +620,7 @@ impl ServerHandler for DevToolServer {
     fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<CallToolResponse, McpError>> + Send + '_ {
         async move {
             if request.name.as_ref() == "get_scripting_reference" {
@@ -580,7 +628,12 @@ impl ServerHandler for DevToolServer {
                     .into());
             }
             let args = request.arguments.clone().map(Value::Object).unwrap_or_else(|| json!({}));
-            Ok(call_tool(request.name.as_ref(), args).await.into())
+            let client = context
+                .peer
+                .peer_info()
+                .map(|info| client_label(&info.client_info.name, &info.client_info.version))
+                .unwrap_or_default();
+            Ok(call_tool(request.name.as_ref(), args, &client).await.into())
         }
     }
 }
@@ -611,32 +664,6 @@ fn is_in_app_bundle(exe: &std::path::Path) -> bool {
     )
 }
 
-/// Copies `exe` into `dir` unless an identical copy is already there, and
-/// returns the copy's path. Writes to a temporary file and renames it, so a
-/// server starting at the same moment never runs a half-written copy, and a
-/// copy already running keeps its own file. Bytes are copied by hand rather
-/// than with `fs::copy`, which would carry the bundle's quarantine attribute.
-#[cfg(unix)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn bundle_free_copy(exe: &std::path::Path, dir: &std::path::Path) -> std::io::Result<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
-    let target = dir.join("devtool-mcp-server");
-    let bytes = std::fs::read(exe)?;
-    if std::fs::read(&target).is_ok_and(|existing| existing == bytes) {
-        return Ok(target);
-    }
-    std::fs::create_dir_all(dir)?;
-    let tmp = dir.join(format!(".devtool-mcp-server.{}", std::process::id()));
-    std::fs::write(&tmp, &bytes)?;
-    // Owner only: the copy lives in this user's app data and only this user
-    // (their MCP client) runs it.
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o700))?;
-    std::fs::rename(&tmp, &target).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })?;
-    Ok(target)
-}
-
 /// Replaces this process with the copy outside the bundle. Returns only if
 /// that is not needed or not possible, in which case the server simply runs
 /// from where it is.
@@ -650,7 +677,7 @@ fn leave_app_bundle() {
     if !is_in_app_bundle(&exe) {
         return;
     }
-    let copy = match bundle_free_copy(&exe, &app_data_dir().join("mcp")) {
+    let copy = match mcp_copy::refresh(&exe, &app_data_dir().join("mcp")) {
         Ok(copy) => copy,
         Err(e) => {
             eprintln!("devtool-mcp-server: could not copy itself out of the app bundle ({e}); running from it");
@@ -704,35 +731,6 @@ mod tests {
         assert!(!is_in_app_bundle(Path::new("/opt/Contents/MacOS/devtool-mcp-server")));
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn the_bundle_free_copy_is_refreshed_only_when_it_differs() {
-        let root = std::env::temp_dir().join(format!("devtool-mcp-copy-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let exe = root.join("DevTool.app/Contents/MacOS/devtool-mcp-server");
-        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
-        std::fs::write(&exe, b"v1").unwrap();
-        let dir = root.join("data/mcp");
-
-        let copy = bundle_free_copy(&exe, &dir).unwrap();
-        assert_eq!(std::fs::read(&copy).unwrap(), b"v1");
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777, 0o700);
-        let first_written = std::fs::metadata(&copy).unwrap().modified().unwrap();
-
-        // Same binary: the copy is reused, not rewritten.
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        bundle_free_copy(&exe, &dir).unwrap();
-        assert_eq!(std::fs::metadata(&copy).unwrap().modified().unwrap(), first_written);
-
-        // The app was updated: the copy follows.
-        std::fs::write(&exe, b"v2").unwrap();
-        bundle_free_copy(&exe, &dir).unwrap();
-        assert_eq!(std::fs::read(&copy).unwrap(), b"v2");
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary file left behind");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     fn listed(entries: Value) -> Vec<Value> {
         normalize_tools(entries.as_array().cloned().unwrap_or_default())
             .into_iter()
@@ -780,5 +778,40 @@ mod tests {
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(names, ["a", "b"]);
         assert_eq!(tools[0]["description"], "first");
+    }
+
+    #[test]
+    fn annotations_reach_the_client_and_broken_ones_do_not_break_the_list() {
+        let tools = listed(json!([
+            { "name": "a", "annotations": { "readOnlyHint": true, "destructiveHint": false, "title": "A" } },
+            { "name": "b", "annotations": "nonsense" },
+            { "name": "c" },
+        ]));
+        assert_eq!(tools[0]["annotations"]["readOnlyHint"], true);
+        assert_eq!(tools[0]["annotations"]["destructiveHint"], false);
+        assert_eq!(tools.len(), 3);
+        assert!(tools[1]["annotations"].is_null() && tools[2]["annotations"].is_null());
+    }
+
+    #[test]
+    fn a_session_started_while_the_app_is_closed_lists_the_last_tools() {
+        let dir = std::env::temp_dir().join(format!("devtool-mcp-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("mcp/tools.json");
+        assert!(remembered_tools(&path).is_empty());
+        remember_tools(&path, &json!([{ "name": "redis_scan_keys", "annotations": { "readOnlyHint": true } }]));
+        let tools = remembered_tools(&path);
+        assert_eq!(tools.len(), 1);
+        assert_eq!(tools[0].name, "redis_scan_keys");
+        std::fs::write(&path, "{ damaged").unwrap();
+        assert!(remembered_tools(&path).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_client_name_cannot_add_a_header() {
+        assert_eq!(client_label("claude-code", "2.1.0"), "claude-code 2.1.0");
+        assert_eq!(client_label("x\r\nAuthorization: y", ""), "xAuthorization: y");
+        assert_eq!(client_label("", ""), "");
     }
 }

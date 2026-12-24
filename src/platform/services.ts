@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { useAppConfig } from '@/contexts/AppConfigContext';
 import { liveConnections } from '@/lib/liveConnections';
-import { useMcpBackgroundBridge } from '@/hooks/useMcpBackgroundBridge';
-import { MCP_TOOL_IDS, useMcpToolEnabled, type McpToolId } from '@/hooks/useMcpToolEnabled';
+import { isMcpPlugin, pluginBridges } from './mcp';
+import { getPlugin } from './registry';
 import type { AppConfig } from '@/config/appConfig';
 import type { PluginSdk } from './sdk';
 
@@ -33,13 +33,17 @@ export function useLiveConnection(sdk: PluginSdk, connected: boolean): void {
 }
 
 /**
- * Whether this component should mount its own MCP bridge: the tool is an
- * MCP tool, its switch is on, and the background bridge is off (which
- * already mounts every bridge app-wide).
+ * For the screen of an installed plugin that has MCP tools: whether it should
+ * run its own MCP bridge while it is mounted. The plugin's background bridge
+ * (the bundle's `McpBridge` export) steps aside for as long, so that one
+ * instance answers, with the same state the user sees.
+ *
+ * What clients may do is not decided here: the app checks the user's
+ * Settings → MCP choices before a call reaches any bridge.
  */
 export function usePluginMcpBridgeActive(sdk: PluginSdk): boolean {
-  const { enabled: backgroundEnabled } = useMcpBackgroundBridge();
-  const { enabled: toolEnabled } = useMcpToolEnabled(sdk.id as McpToolId);
-  const isMcpTool = MCP_TOOL_IDS.includes(sdk.id as McpToolId);
-  return isMcpTool && toolEnabled && !backgroundEnabled;
+  const plugin = getPlugin(sdk.id);
+  const active = !!plugin && isMcpPlugin(plugin);
+  useEffect(() => (active ? pluginBridges.screenMounted(sdk.id) : undefined), [active, sdk.id]);
+  return active;
 }

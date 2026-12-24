@@ -99,7 +99,7 @@ function inferXmlScalars(value: unknown): unknown {
 
 // ─── Serializers: plain JS value → format ────────────────────────────────────
 
-async function serializeOutput(fmt: Format, value: unknown, opts: Options): Promise<string> {
+export async function serializeOutput(fmt: Format, value: unknown, opts: Options): Promise<string> {
   switch (fmt) {
     case 'json':
       return JSON.stringify(value, null, opts.indent);

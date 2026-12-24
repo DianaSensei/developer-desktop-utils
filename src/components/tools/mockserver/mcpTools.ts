@@ -1,16 +1,8 @@
-// MCP tool catalogue for this plugin — bundled with it, not with the
-// platform. Registered once (mcp_register_tools) when this bridge mounts
-// its `mcp:call` listener, so devtool-mcp-server.rs's dynamic
-// `list_tools()` (no compiled-in tool list of its own) can advertise these
-// to an MCP client. Kept in sync BY HAND with `buildHandlers()` in
-// ./mcpBridge.ts.
-export interface McpToolDef {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
+// The Mock Server's MCP tools, registered by ./mcpBridge.ts. Kept in sync by
+// hand with `buildHandlers()` there; mcpCatalogue.test.ts checks the names.
+import { withHints, type McpToolDef } from '@/lib/mcpBridge';
 
-export const MOCK_SERVER_MCP_TOOLS: McpToolDef[] = [
+const TOOLS: McpToolDef[] = [
         // ── Mock Server ──────────────────────────────────────────────────
         // Only answers while DevTool is open with the Mock Server tool on
         // screen — same contract as the API Client tools above, for the same
@@ -105,3 +97,8 @@ export const MOCK_SERVER_MCP_TOOLS: McpToolDef[] = [
         },
 
 ];
+
+export const MOCK_SERVER_MCP_TOOLS = withHints(TOOLS, {
+  reads: ['mock_get_config', 'mock_get_stub', 'mock_status', 'mock_test_script', 'mock_get_request_log'],
+  adds: ['mock_add_stub', 'mock_duplicate_stub', 'mock_move_stub', 'mock_start'],
+});

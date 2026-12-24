@@ -124,7 +124,9 @@ not in Rust: any webview code can call `artifact_installer_install`.
 - **MCP bridge** (`mcp_bridge.rs`): 127.0.0.1 on a random port, bearer
   token compared in constant time (`/call`, `/tools`; `/health` is open). Port and token are in
   `<app_data>/mcp-bridge.json` (mode 0600 on Unix). Any local process that can read
-  that file can call the tools the app has registered.
+  that file can call the tools the app has registered, up to the level the user
+  set per tool (`mcp_policy.rs`, checked in Rust before the webview sees a
+  call). Tools answer whenever the app is open. The user can turn all of it off.
 - **Mock server** (`mockserver.rs`): binds where the user chooses
   (loopback by default, any address on request, including from an MCP
   client via `mock_set_bind`). Rhai scripts run with operation, depth,
