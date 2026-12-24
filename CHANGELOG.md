@@ -6,6 +6,17 @@ the app.
 
 ## Unreleased
 
+### AI clients can use DevTool as soon as it is open
+
+- **Opening the app is all it takes.** Every tool answers Claude Code, Claude Desktop, Cursor and other MCP clients while DevTool is open, whatever is on screen. Before, most tools answered only while they were the one on screen, and with "Background MCP bridge" on the plugins did not answer at all. That setting is gone.
+- **Connect with one press.** Settings → MCP finds Claude Code, Claude Desktop, Cursor, VS Code, Codex, Gemini CLI and Windsurf on this computer and adds DevTool to them. What you set up earlier keeps working. The command for Claude Code now covers every folder, not only the one you ran it in.
+- **Plugins answer while closed**, once updated. Settings → MCP says which ones need it.
+- **You decide what a client may do:** off, read only or full, per tool, and one switch for everything. A client can no longer turn a tool back on by itself.
+- **See what was called** under Recent calls: when, by which client, and how it ended.
+- **More to work with in the API Client:** search requests, send one without saving it, run a whole collection, import cURL, Postman, OpenAPI and Bruno, and read History. New tools convert data formats and times, and show who uses a port.
+- **Secrets stay in the app.** Secret variables, and passwords and tokens typed into a request, reach a client as dots.
+- **Fixed:** on a Mac, tools could stop answering some minutes after the window was closed; on Linux, the server's path in an AppImage changed on every launch.
+
 ### Arrange the work area for what you are doing
 
 - **Up to four tools on screen.** The arrow beside the split button offers two or three columns or rows, one large pane with two beside it, and four panes. You can also drag a tab onto the work area: near an edge it splits there. A pane without a tool offers the ones you use.

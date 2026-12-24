@@ -8,31 +8,14 @@
 // `mcp_respond` — so an MCP tool call reuses the exact same stub-mutation
 // functions and Tauri commands (`mock_start`/`mock_stop`/`mock_test_script`)
 // the UI uses.
-//
-// Two mount points call this hook: `MockServer.tsx` (while the tool is on
-// screen — always works, no setting needed) and, when the user opts in via
-// Settings → MCP, `McpBackgroundBridge.tsx` at the app root (works
-// regardless of which tool is on screen — see `useMcpBackgroundBridge`).
-// `enabled` lets a caller mount the hook without it actually registering a
-// listener, so the two mount points don't both listen at once and
-// double-answer the same call. Both this bridge and the API Client's ignore
-// tool names they don't own (rather than erroring) since either may now be
-// listening on the shared `mcp:call` event at the same time.
 
 import { useEffect, useRef } from 'react';
 import { usePluginSdkFor } from '@/platform';
 import { isTauri } from '@/lib/platform';
+import { startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
 import type { MockServerState } from './useMockServer';
 import type { MockConfig, RequestLogEntry, Stub } from './types';
 import { MOCK_SERVER_MCP_TOOLS } from './mcpTools';
-
-interface McpCallEvent {
-  id: string;
-  tool: string;
-  args: Record<string, unknown>;
-}
-
-type ToolHandler = (args: Record<string, unknown>) => Promise<unknown>;
 
 function requireString(v: unknown, name: string): string {
   if (typeof v !== 'string' || !v) throw new Error(`"${name}" is required and must be a string`);
@@ -75,7 +58,7 @@ function summarizeLogEntry(e: RequestLogEntry): unknown {
   };
 }
 
-function buildHandlers(state: MockServerState): Record<string, ToolHandler> {
+export function buildHandlers(state: MockServerState): Record<string, McpToolHandler> {
   return {
     mock_get_config: async () => ({
       host: state.config.host,
@@ -166,54 +149,21 @@ function buildHandlers(state: MockServerState): Record<string, ToolHandler> {
   };
 }
 
-// Registers the single `mcp:call` listener once and keeps it answering with
-// the *latest* mock server state via a ref, matching this repo's convention
-// for long-lived event listeners that read changing React state (see
-// docs/ai/CLAUDE.md's "Stable refs for long-lived event listeners") — same
-// pattern as the API Client's `useMcpBridge`.
-export function useMcpBridge(state: MockServerState, enabled = true): void {
+// Mounted once at the app root (McpToolBridges.tsx), on the same store the
+// screen uses. Handlers are read through a ref, so the one listener always
+// answers with the latest state.
+export function useMcpBridge(state: MockServerState): void {
   const sdk = usePluginSdkFor('mock-server');
-  const handlersRef = useRef<Record<string, ToolHandler>>({});
+  const handlersRef = useRef<Record<string, McpToolHandler>>({});
   handlersRef.current = buildHandlers(state);
 
   useEffect(() => {
-    if (!isTauri || !enabled) return;
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-
-    void (async () => {
-      // Bundled with THIS tool, not the platform — devtool-mcp-server.rs has
-      // no compiled-in tool list of its own (see that file), so registering
-      // here is what makes its tools show up in `list_tools` at all. Same
-      // 'native' + allowlist gate as `mcp_respond` below.
-      await sdk.native.invoke('mcp_register_tools', { pluginId: sdk.id, tools: MOCK_SERVER_MCP_TOOLS });
-      // Through the SDK: the `mcp:call` event and `mcp_respond` are covered
-      // by the plugin's 'native' permission and allowlist, so they are audited.
-      const fn = await sdk.native.listen<McpCallEvent>('mcp:call', async (payload) => {
-        const { id, tool, args } = payload;
-        const handler = handlersRef.current[tool];
-        // Not one of this bridge's tools (e.g. an API Client tool) — leave it
-        // alone rather than answering "unknown tool", since the two bridges
-        // share one event and only one of them owns any given tool name.
-        if (!handler) return;
-        try {
-          const result = await handler(args ?? {});
-          await sdk.native.invoke('mcp_respond', { id, result: result ?? null, error: null });
-        } catch (e) {
-          await sdk.native.invoke('mcp_respond', { id, result: null, error: (e as Error).message ?? String(e) });
-        }
-      });
-      if (cancelled) fn();
-      else unlisten = fn;
-    })();
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-      // Best-effort — this tool's tools stop answering the moment
-      // `mcp:call` is unlistened anyway; unregistering just keeps
-      // `list_tools` honest about what will actually answer right now.
-      sdk.native.invoke('mcp_unregister_tools', { pluginId: sdk.id }).catch(() => {});
-    };
-  }, [enabled, sdk]);
+    if (!isTauri) return;
+    return startMcpBridge({
+      tools: { [sdk.id]: MOCK_SERVER_MCP_TOOLS },
+      handlers: () => handlersRef.current,
+      io: sdk.native,
+      serial: true,
+    });
+  }, [sdk]);
 }

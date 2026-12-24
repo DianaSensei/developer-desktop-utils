@@ -1104,206 +1104,29 @@ Key files:
 - **Large files**: `editor_read_file`/`editor_write_file` move raw bytes (`ipc::Response`/`ipc::Request`; `fs.ts` `decodeFramed`, `x-path` header). Tabs ≤ 200 MB edit (`large` above 10 MB = plain text, no format/history); bigger ones or "Open in Viewer" get `mode: 'viewer'` → `LargeFileViewer.tsx` over `editor_view_*` (`editor_view.rs`: sparse line index, bounded line reads, Rust search, tail via `extend`). The viewer handle lives in the store per tab (`viewerHandle`), not in the component. Thresholds are `store.limits` (tests pass small ones).
 - **Saving** keeps LF/CRLF (detected on read) and a UTF-8 BOM; a stale mtime returns `conflict` and the UI offers Overwrite / Discard & Reload. No file watcher — window focus triggers `store.checkAll()`.
 
-### MCP bridge — API Client + Mock Server + Redis/Kafka/RabbitMQ/Container Clients + Encode·Hash·Encrypt + JWT Debugger + JSON Formatter (`src-tauri/src/mcp_bridge.rs`, `src-tauri/src/bin/devtool-mcp-server.rs`, `src/components/tools/{apiclient,mockserver,redis,kafka,rabbit,container}/mcpBridge.ts`, `src/components/tools/{codec,jwt,json}McpBridge.ts`)
+### MCP bridge (`src-tauri/src/mcp_bridge.rs`, `src-tauri/src/mcp_policy.rs`, `src-tauri/src/bin/devtool-mcp-server.rs`, `src/lib/mcpBridge.ts`)
 
-An external MCP client (Claude Desktop/Code) can inspect and drive nine
-DevTool tools through one server. API Client: list/read/edit collections,
-requests, scripts, environments, and actually **send a request** through the
-same engine the Send button uses (result lands in the UI + History like any
-other send). Mock Server: list/read/edit stubs and the fallback response,
-**start/stop** the server, test a Rhai response script, and read the request
-log — including `set_environment_variable`/`delete_environment_variable` for
-touching one or a few environment variables without resending the whole
-array via `update_environment`. Redis Client (`redis_*`), Kafka Explorer
-(`kafka_*`), and RabbitMQ Client (`rabbit_*`): **connection management
-only** — list/add/update/delete/test saved connection profiles, plus
-connect/disconnect. Deliberately excludes data operations (no Redis
-key/pub-sub/admin tools, no Kafka topic/consumer-group/produce/consume
-tools, no RabbitMQ queue/exchange/publish/consume/RPC tools) — a narrower
-surface than API Client/Mock Server on purpose. Containers (`container_*`):
-connection management PLUS full lifecycle (list/inspect/start/stop/
-restart/pause/unpause/remove, one-shot logs/stats) and image list/inspect/
-remove — the one connection-based tool with the wider scope, by explicit
-request. Encode·Hash·Encrypt (`codec_*`/`hash_*`/`encrypt_text`/
-`decrypt_text`), JWT Debugger (`jwt_decode`), and JSON Formatter (`json_*`)
-are **stateless** — pure functions of their own call arguments, no
-persisted state read or written at all, so unlike every tool above they
-need no "tool on screen" and answer regardless of the Background MCP
-bridge setting (see "Stateless utility bridges" below). Plus three
-management tools (`devtool_mcp_status`, `devtool_mcp_set_background`,
-`devtool_mcp_set_tool_enabled`) that let a caller check and flip the
-Background MCP bridge setting and each tool's own MCP kill switch itself
-instead of asking the user to click it.
-109 tools; see `docs/human/mcp-server.md` for the full list and setup
-instructions.
+AI clients call DevTool's tools while the app is open. How it fits together,
+the tools and the setup are in `docs/human/mcp-server.md`; what matters when
+changing it:
 
-**The bridge:** `mcp_bridge.rs` starts a loopback-only axum server in
-`.setup()` (OS-assigned port, random token written to
-`<app_data_dir>/mcp-bridge.json`). It has no access to app state itself — a
-`POST /call` emits an `mcp:call` Tauri event and blocks on a
-`tokio::sync::oneshot` (30s timeout) until the frontend answers via the
-`mcp_respond` command. Six frontend listeners answer it, one per
-connection-based tool — `apiclient/mcpBridge.ts`'s `useMcpBridge(store,
-runRequest, enabled)` against the **live** `ApiStore`; `mockserver/
-mcpBridge.ts`'s `useMcpBridge(state, enabled)` against `useMockServer()`'s
-return value; `redis/mcpBridge.ts`'s, `kafka/mcpBridge.ts`'s,
-`rabbit/mcpBridge.ts`'s, and `container/mcpBridge.ts`'s `useMcpBridge(state,
-enabled)` against `useRedisState()`'s/`useKafkaState()`'s/
-`useRabbitState()`'s/`useContainerState()`'s return value (connection CRUD
-itself needs no React state — `redisApi`/`kafkaApi`/`rabbitApi`/
-`containerApi` are thin Tauri-invoke wrappers over a JSON file in the app
-data dir, callable directly; RabbitMQ's connect/test additionally call
-`rabbitMgmt.testConnection`, a plain HTTP request, when the profile isn't
-AMQP-only; Containers' lifecycle/image tools resolve the state's
-`connectedConnId` to a full `ContainerConnection` and pass THAT to
-`containerApi.list`/`start`/`stop`/etc., since those take a connection
-object per call rather than an id). Each ignores tool names it doesn't own
-rather than erroring, since all six can now be listening on the shared
-`mcp:call` event at once (see below). A seventh, stateless bridge
-(`McpUtilityBridge.tsx`) covers the three utility tools — see "Stateless
-utility bridges" below.
-
-**Where the store lives, and why it's shared:** `apiclient/
-mcpRuntimeContext.tsx`, `mockserver/mcpRuntimeContext.tsx`,
-`redis/mcpRuntimeContext.tsx`, `kafka/mcpRuntimeContext.tsx`,
-`rabbit/mcpRuntimeContext.tsx`, and `container/mcpRuntimeContext.tsx` each
-hold one `useApiStore()`/`useMockServer()`/`useRedisState()`/
-`useKafkaState()`/`useRabbitState()`/`useContainerState()` instance in a
-context, provided once at the app root
-(`ApiClientRuntimeProvider`/`MockServerRuntimeProvider`/
-`RedisRuntimeProvider`/`KafkaRuntimeProvider`/`RabbitRuntimeProvider`/
-`ContainerRuntimeProvider` in `App.tsx`, always mounted — cheap, since none
-of these hooks does I/O beyond an initial localStorage read).
-`ApiClient.tsx`/`MockServer.tsx`/`RedisClient.tsx`/`KafkaExplorer.tsx`/
-`RabbitClient.tsx`/`ContainerManager.tsx` read it via
-`useApiClientRuntime()`/`useMockServerRuntime()`/`useRedisRuntime()`/
-`useKafkaRuntime()`/`useRabbitRuntime()`/`useContainerRuntime()` instead of
-instantiating their own. This used to not matter — React Router unmounts
-the previous route on every tool switch, so at most one instance of either
-store was ever alive. It matters now because of the background bridge
-below: two independent instances mounted at once would let a UI edit and a
-concurrent MCP edit each overwrite localStorage with their own stale
-snapshot of everything else, silently dropping whichever wrote second.
-
-**Background bridge (Settings → MCP):** by default, each bridge only
-answers while its own tool is the one on screen — `useMcpBridge(..., enabled)`
-is called with `enabled = mcpToolEnabled && !mcpBackgroundEnabled` from
-`ApiClient.tsx`/`MockServer.tsx`/`RedisClient.tsx`/`KafkaExplorer.tsx`/
-`RabbitClient.tsx`/`ContainerManager.tsx`. `useMcpBackgroundBridge()`
-(`src/hooks/useMcpBackgroundBridge.ts`) is an opt-in, persisted,
-off-by-default toggle (per the "no silent network calls" rule above) that
-lets an MCP client drive any of the six connection-based tools regardless
-of which one is on screen. When it's on, `McpBackgroundBridge.tsx` —
-mounted once at the app root, reading all six runtime contexts — calls all
-six `useMcpBridge`s itself with `enabled = isEnabled(toolId)` (still gated
-by the per-tool toggle below, just not by "on screen"); the per-tool calls
-stay `enabled = false` at the same time so no mount point ever
-double-answers the same call. A call only ever succeeds while the app is
-open, the tool is enabled (see next paragraph), and — unless the background
-bridge is on — only while the tool that owns it is the one on screen;
-anything else times out with a clear error rather than hanging
-(`get_scripting_reference` is the one tool answered without any of this,
-directly by the sidecar — see below). This entire on-screen/background
-distinction is specific to the six connection-based tools — see next.
-
-**Stateless utility bridges (`src/components/McpUtilityBridge.tsx`,
-`src/components/tools/{codec,jwt,json}McpBridge.ts`):** Encode·Hash·Encrypt,
-JWT Debugger, and JSON Formatter read/write no persisted state at all —
-every handler is a pure function of its own call arguments. That removes
-the entire reason the six bridges above need an on-screen/background
-distinction (two listeners can't race over state that doesn't exist), so
-`McpUtilityBridge` is mounted exactly once, unconditionally, at the app
-root — no runtime context, no `enabled` prop threaded through a tool
-component. It answers regardless of whether its tool is open, closed, or
-the app is showing something else, with no Background MCP bridge toggle
-needed to reach that. The only gate left is the per-tool kill switch (next
-paragraph). `codecMcpBridge.ts`'s `buildCodecHandlers()` re-exports and
-reuses `EncodeHashEncrypt.tsx`'s own `CODECS`/`ALGORITHMS`/
-`HMAC_ALGORITHMS`/`computeHash`/`computeHmac`/`ENCRYPT_ALGOS`/`doEncrypt`/
-`doDecrypt` (all `export`ed from that file for exactly this) plus
-`lib/aesGcm.ts`'s `encryptAesGcm`/`decryptAesGcm`, so there is one
-implementation of each codec/hash/cipher, not a second copy for MCP — same
-for `jsonMcpBridge.ts` reusing `JsonFormatter.tsx`'s exported
-`parseInput`/`serialize`/`quoteText`/`INDENT_OPTIONS`. A caller supplies
-its own encryption key/passphrase per call; nothing here ever reads the
-tool's own persisted `devtool:hash:key`/`devtool:hash:hmacKey` fields, so
-there's no separate secret store this bridge could leak (unlike the Vault
-exclusion below).
-
-**Per-tool kill switch (`src/hooks/useMcpToolEnabled.ts`, Settings → MCP →
-Per-tool MCP access):** a second, independent, stricter gate layered UNDER
-the background bridge — `useMcpToolEnabledMap()` persists a
-`Record<McpToolId, boolean>` (`McpToolId` = `'api-client' | 'mock-server' |
-'redis-client' | 'kafka-explorer' | 'rabbit-client' | 'container-manager' |
-'base64' | 'jwt' | 'json'`, the same ids `TOOL_DEFS`/`FeatureContext` use),
-absent-key-means-enabled so it changes nothing for anyone who hasn't
-touched it. A tool switched off here is `enabled=false` everywhere it's
-checked — both mount points for a connection-based tool (its own component
-AND `McpBackgroundBridge.tsx`), or the single check inside
-`McpUtilityBridge.tsx` for the three stateless ones — so it never answers
-any of its MCP calls at all, on screen or in the background; for the
-stateless tools that means "at all", full stop. This is the difference
-from the background bridge, which only ever widens *when* a connection-
-based tool answers, never *whether* it can at all. `Settings.tsx` and
-`McpSetupDialog.tsx` both render one row per `MCP_TOOL_IDS` entry (label
-looked up from `TOOL_DEFS`, capability blurb from `MCP_TOOL_CAPABILITIES`)
-bound to the same persisted map, so flipping it from either place stays in
-sync immediately, and both lists pick up a new tool automatically the
-moment it's added to `MCP_TOOL_IDS` — no separate UI change needed per tool.
-
-**Managing the bridge from MCP itself (`src/components/McpManageBridge.tsx`):**
-an eighth `mcp:call` listener, mounted once at the app root next to
-`McpBackgroundBridge`, that is **never** gated by the background-bridge
-toggle OR the per-tool toggles — it exists specifically so an MCP caller
-can flip either (and check their state) without the user opening Settings.
-It answers three tool names — `devtool_mcp_status` (background-bridge
-state + `toolsEnabled` map + mock server status), `devtool_mcp_set_background`
-(writes `useMcpBackgroundBridge`'s persisted setting), and
-`devtool_mcp_set_tool_enabled` (writes one entry in
-`useMcpToolEnabledMap`'s persisted map, validating `tool` against
-`MCP_TOOL_IDS`) — and, like the other seven bridges, ignores every other
-tool name so all eight can share the one `mcp:call` event safely. Still
-bound by the same hard constraint as everything else here: it only answers
-while the DevTool app process is open, since that's what actually runs the
-webview `mcp:call` listener — there's no way to reach a fully closed app.
-
-**One sidecar, `src-tauri/src/bin/devtool-mcp-server.rs`:** built on `rmcp`
-(the official Rust MCP SDK — protocol framing, capability negotiation, and
-tool routing all come from the crate) over its stdio transport, auto-
-discovered by Cargo from `src/bin/`. Tools are registered programmatically —
-`build_router()` turns each `tool_definitions()` entry (name/description/raw
-JSON Schema, same data driving the old hand-rolled version) into a
-`ToolRoute::new_dyn(...)` that forwards to the one generic `call_tool`
-dispatcher, rather than a macro-annotated method per tool. Talking to
-`mcp_bridge.rs` itself is still a small hand-rolled async HTTP/1.1 client
-over `tokio::net::TcpStream` (tokio's already a dependency of both `rmcp`
-and the main app) — one POST shape doesn't need a full HTTP client crate.
-Two ways this binary gets run:
-- **Bundled into the installed app** as a Tauri sidecar
-  (`tauri.conf.json`'s `bundle.externalBin`), built by
-  `scripts/prepare-mcp-sidecar.mjs` via `beforeBuildCommand` (so both
-  `npm run tauri:build` and CI's `tauri-action` pick it up) — a user who
-  installed DevTool from a binary never needs Rust or Node.js.
-  `mcp_bridge.rs`'s `mcp_sidecar_path` command resolves its absolute path at
-  runtime (next to the running app's own executable — where Tauri places
-  `externalBin` sidecars on every platform); `src/components/
-  McpSetupDialog.tsx` shows a ready-to-paste `claude mcp add` command built
-  from it, plus a live `Switch` bound to `useMcpBackgroundBridge()` — the
-  same persisted setting Settings → MCP's toggle reads/writes, so flipping
-  it from either place takes effect immediately and isn't gated on whether
-  API Client or Mock Server has ever been opened (it's an app-level
-  setting, not local to either tool). Deliberately kept as ONE shared
-  component (not duplicated per tool) since the two tools register through
-  the exact same sidecar process. Two entry points open it: API Client's
-  Sidebar **More ⋮ → MCP for Claude Code…** (`apiclient/Sidebar.tsx`) and
-  Mock Server's toolbar **MCP** button (`mockserver/MockServer.tsx`).
-  Copy-only, never auto-run.
-- **Run via `cargo run --bin devtool-mcp-server`** when developing this repo
-  from source — the checked-in root `.mcp.json` does exactly this, so
-  opening Claude Code anywhere in the repo picks it up with zero manual
-  setup (needs the same Rust toolchain building the app already requires;
-  the first call compiles it, every call after is instant via Cargo's own
-  incremental cache).
+- **Every bridge is mounted at the app root** (`McpToolBridges`,
+  `McpUtilityBridge`, `McpManageBridge`, `McpPluginHost`), never in a tool's
+  screen, on the same store as the screen (`apiclient/mcpRuntimeContext.tsx`,
+  `mockserver/mcpRuntimeContext.tsx`). Two instances of a store would write
+  over each other.
+- **All bridges hear every `mcp:call`** and answer only tools they own.
+  `startMcpBridge()` does the listening, registering and answering.
+- **Access is decided in Rust, in `mcp_policy.rs`**, from the user's settings
+  (`useMcpAccess.ts`, passed on by `McpManageBridge`). Do not check it in a
+  handler, and never add an MCP tool that raises it.
+- **Every tool needs hints** (`withHints`): `reads` is what a read-only tool may
+  still do, so a tool that changes anything, or sends anything, must not be in
+  it. What is in neither list counts as destructive.
+- **Credentials do not go out.** Mask them (`apiclient/mcpSecrets.ts`) and put
+  the stored value back when the mask is written.
+- **The config files of other apps** are edited only on the user's click
+  (`mcp_clients.rs`).
 
 **Patch semantics for nested object fields:** `store.updateRequest`/
 `setNodeScript`/`setNodeAuth` all do a shallow top-level merge (`{...item,
@@ -1326,13 +1149,11 @@ matching frontend's `mcpBridge.ts` (reuse existing state-mutating actions —
 Server — don't reimplement mutation logic; if the action doesn't exist yet
 there either, add it there first so the UI and the MCP bridge share one
 implementation, as `useMockServer.ts`'s `addStub`/`duplicateStub`/
-`deleteStub`/`moveStub` do), then add a matching entry to `tool_definitions()`
-(a raw JSON Schema `Value`) in `devtool-mcp-server.rs`. Write descriptions for
-an LLM caller, not a human reading the UI. A tool that answers from **static
-content rather than live app state** (like `get_scripting_reference`) skips
-the bridge entirely — special-case its name in `build_router()`'s loop to
-return the answer directly, so it works even while the app is closed (see
-that tool for the pattern).
+`deleteStub`/`moveStub` do), then add a matching entry to the `mcpTools.ts` beside it, and its name to
+`reads` or `adds` when it is one (`src/components/mcpCatalogue.test.ts` fails
+when the two files disagree). Write descriptions for an LLM caller, not a human
+reading the UI. `get_scripting_reference` is static and is answered in
+`devtool-mcp-server.rs` itself, so it works while the app is closed.
 
 **Keeping MCP callers token-efficient:** this surface is read by an LLM, not
 rendered in a UI, so payload size is a real cost, not just bandwidth — both

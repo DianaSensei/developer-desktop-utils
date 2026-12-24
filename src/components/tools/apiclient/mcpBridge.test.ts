@@ -543,14 +543,79 @@ describe('useMcpBridge — Tauri desktop', () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it('enabled=false skips registering the listener', async () => {
-    vi.resetModules();
-    (window as unknown as { __TAURI_INTERNALS__: unknown }).__TAURI_INTERNALS__ = {};
-    listenMock.mockClear();
-    const { useMcpBridge } = await import('./mcpBridge');
-    renderHook(() => useMcpBridge(makeStore(), vi.fn() as never, false));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(listenMock).not.toHaveBeenCalled();
+  it('get_environment masks secret values, and update_environment keeps them when the mask comes back', async () => {
+    const variables = [
+      { id: 'v1', key: 'host', value: 'example.test', enabled: true },
+      { id: 'v2', key: 'key', value: 'real-secret', enabled: true, secret: true },
+    ];
+    const store = makeStore({ environments: [{ id: 'e1', name: 'Prod', variables, collectionId: null }] });
+    const read = (await call(store, 'get_environment', { environmentId: 'e1' })).result as Environment;
+    expect(JSON.stringify(read)).not.toContain('real-secret');
+    expect(read.variables[0].value).toBe('example.test');
+    await call(store, 'update_environment', { environmentId: 'e1', patch: { variables: read.variables } });
+    expect(store.updateEnvironment).toHaveBeenCalledWith('e1', { variables });
+  });
+
+  it('set_environment_variable does not answer with the secret it stored', async () => {
+    const store = makeStore();
+    const res = await call(store, 'set_environment_variable', { environmentId: 'e1', key: 'k', value: 'new-secret', secret: true });
+    expect(JSON.stringify(res)).not.toContain('new-secret');
+    expect(vi.mocked(store.updateEnvironment).mock.calls[0][1].variables![0].value).toBe('new-secret');
+  });
+
+  it('search_requests finds a request and says where it is', async () => {
+    const store = makeStore();
+    const res = await call(store, 'search_requests', { query: 'get thing' });
+    expect(res.result).toEqual([{ id: store.collections[0].items[0].id, name: 'Get thing', method: 'GET', url: '/thing', collectionId: 'c1', path: 'Demo' }]);
+  });
+
+  it('send_request sends without saving, with the query of the URL', async () => {
+    const store = makeStore();
+    const runRequest = vi.fn().mockResolvedValue({ response: null, tests: [], logs: [], error: null });
+    await call(store, 'send_request', { request: { url: 'https://example.test/a?x=1' } }, runRequest);
+    expect(store.addRequest).not.toHaveBeenCalled();
+    expect(runRequest.mock.calls[0][0]).toMatchObject({ method: 'GET', url: 'https://example.test/a?x=1', params: [{ key: 'x', value: '1' }] });
+    expect((await call(store, 'send_request', { request: {} }, runRequest)).error).toContain('"request.url" is required');
+  });
+
+  it('run_collection runs a folder and scrubs secrets from the report', async () => {
+    const inFolder = makeRequest({ name: 'Inner', url: '/inner' });
+    const collections = [{ id: 'c1', name: 'Demo', items: [makeRequest(), { id: 'f1', type: 'folder' as const, name: 'F', items: [inFolder], collapsed: false }] }];
+    const runRequest = vi.fn().mockResolvedValue({
+      response: { status: 200, timeMs: 1 }, tests: [{ name: 't', passed: false, error: 'got s3cret-value' }], logs: [], error: null, sensitiveValues: ['s3cret-value'],
+    });
+    const res = await call(makeStore({ collections } as Partial<ApiStore>), 'run_collection', { collectionId: 'c1', folderId: 'f1' }, runRequest);
+    expect(runRequest).toHaveBeenCalledTimes(1);
+    expect(res.result).toMatchObject({ ok: false, ran: 1, results: [{ name: 'Inner', status: 200 }] });
+    expect(JSON.stringify(res)).not.toContain('s3cret-value');
+  });
+
+  it('import_requests takes cURL, and leaves the scripts of a collection out', async () => {
+    const store = makeStore({ importCollection: vi.fn() });
+    const curl = await call(store, 'import_requests', { content: 'curl https://example.test/x -H "A: b"' });
+    expect(curl.result).toMatchObject({ kind: 'request', collectionId: 'c1' });
+    const postman = JSON.stringify({
+      info: { name: 'P', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      item: [{ name: 'R', request: { method: 'GET', url: 'https://example.test' }, event: [{ listen: 'prerequest', script: { exec: ['steal()'] } }] }],
+    });
+    const res = await call(store, 'import_requests', { content: postman });
+    expect(res.result).toMatchObject({ kind: 'collection', name: 'P', scriptsLeftOut: 1 });
+    expect(JSON.stringify(vi.mocked(store.importCollection).mock.calls[0][0])).not.toContain('steal()');
+  });
+
+  it('list_history and get_history_entry read what was sent', async () => {
+    const request = makeRequest({ headers: [{ id: 'h', key: 'Authorization', value: 'Bearer abc', enabled: true }] });
+    const entry = {
+      id: 'h1', at: 0, method: 'GET' as const, url: '/thing', status: 200, ok: true, timeMs: 5.4, request,
+      response: { status: 200, statusText: 'OK', ok: true, headers: [], body: 'hi', contentType: 'text/plain', timeMs: 5, sizeBytes: 2 },
+    };
+    const store = makeStore({ history: [entry] } as Partial<ApiStore>);
+    expect((await call(store, 'list_history', {})).result).toEqual([
+      { id: 'h1', at: '1970-01-01T00:00:00.000Z', name: 'Get thing', method: 'GET', url: '/thing', status: 200, ok: true, timeMs: 5 },
+    ]);
+    const full = await call(store, 'get_history_entry', { historyId: 'h1' });
+    expect(full.result).toMatchObject({ response: { body: 'hi' } });
+    expect(JSON.stringify(full)).not.toContain('Bearer abc');
   });
 
   it('unmount calls the Tauri unlisten function', async () => {

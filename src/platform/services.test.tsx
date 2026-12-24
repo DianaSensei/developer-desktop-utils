@@ -2,19 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, renderHook } from '@testing-library/react';
 import { AppConfigProvider } from '@/contexts/AppConfigContext';
 import { useLiveConnections } from '@/lib/liveConnections';
-import { createPluginSdk, getPlugin } from '@/platform';
+import { createPluginSdk, getPlugin, PLUGIN_MAP, pluginBridges } from '@/platform';
 import { useLiveConnection, usePluginConfig, usePluginMcpBridgeActive } from '@/platform/services';
-import { storageRemove } from '@/lib/persistentStore';
 
 const apiClient = createPluginSdk(getPlugin('api-client')!);
-// 'qrcode' is not in MCP_TOOL_IDS; 'json' is.
-const qrcode = createPluginSdk(getPlugin('qrcode')!);
 
-afterEach(() => {
-  cleanup();
-  storageRemove('devtool-mcp-background-bridge');
-  storageRemove('devtool-mcp-tools');
-});
+afterEach(cleanup);
 
 describe('usePluginConfig', () => {
   it('trả về cấu hình app, chỉ đọc', () => {
@@ -73,13 +66,27 @@ describe('useLiveConnection', () => {
 });
 
 describe('usePluginMcpBridgeActive', () => {
-  it('plugin không có mặt trong danh sách MCP thì luôn false', () => {
-    const { result } = renderHook(() => usePluginMcpBridgeActive(qrcode));
+  it('tool có sẵn không tự mở bridge: bridge của nó nằm ở gốc app', () => {
+    const { result } = renderHook(() => usePluginMcpBridgeActive(apiClient));
     expect(result.current).toBe(false);
+    expect(pluginBridges.snapshot().size).toBe(0);
   });
 
-  it('tool có MCP thì mặc định bật, vì bridge nền mặc định tắt', () => {
-    const { result } = renderHook(() => usePluginMcpBridgeActive(apiClient));
-    expect(result.current).toBe(true);
+  it('plugin đã cài có MCP: màn hình của nó tự trả lời, và báo lại khi đóng', () => {
+    const manifest = { ...getPlugin('qrcode')!, id: 'demo-plugin', group: 'url', permissions: ['native' as const], commands: ['mcp_'] };
+    PLUGIN_MAP.set('demo-plugin', manifest);
+    try {
+      const sdk = createPluginSdk(manifest);
+      const first = renderHook(() => usePluginMcpBridgeActive(sdk));
+      const second = renderHook(() => usePluginMcpBridgeActive(sdk));
+      expect(first.result.current).toBe(true);
+      expect(pluginBridges.snapshot().get('demo-plugin')).toBe('screen');
+      first.unmount();
+      expect(pluginBridges.snapshot().get('demo-plugin')).toBe('screen');
+      second.unmount();
+      expect(pluginBridges.snapshot().has('demo-plugin')).toBe(false);
+    } finally {
+      PLUGIN_MAP.delete('demo-plugin');
+    }
   });
 });

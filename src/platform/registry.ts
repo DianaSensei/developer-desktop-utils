@@ -82,6 +82,10 @@ function registerManifest(
     permissions: m.permissions ?? [],
     commands: m.commands ?? [],
     component: lazy(async () => ({ default: withPluginSdk(sdk, await m.load()) })),
+    loadMcpBridge: m.loadMcpBridge && (async () => {
+      const Bridge = await m.loadMcpBridge!();
+      return Bridge && withPluginSdk(sdk, Bridge);
+    }),
   };
   records.push(record);
   records.sort((a, b) => a.order - b.order);

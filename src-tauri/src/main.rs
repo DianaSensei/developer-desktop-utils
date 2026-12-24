@@ -16,6 +16,10 @@ mod editor_fs;
 mod netinfo;
 mod files;
 mod mcp_bridge;
+mod mcp_clients;
+#[cfg(unix)]
+mod mcp_copy;
+mod mcp_policy;
 mod mockserver;
 mod net_commands;
 mod net_transport;
@@ -117,7 +121,17 @@ fn main() {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            tauri::WindowEvent::Destroyed if window.label() == MAIN_WINDOW => {
+                mcp_bridge::forget_window(window.app_handle());
+            }
             _ => {}
+        })
+        // A page that starts loading (launch, or a reload after the vault was
+        // reset) registers its MCP tools again from scratch.
+        .on_page_load(|webview, payload| {
+            if webview.label() == MAIN_WINDOW && payload.event() == tauri::webview::PageLoadEvent::Started {
+                mcp_bridge::forget_window(webview.app_handle());
+            }
         })
         .manage(mockserver::MockState::default())
         .manage(editor::EditorState::default())
@@ -171,6 +185,11 @@ fn main() {
             mcp_bridge::mcp_sidecar_path,
             mcp_bridge::mcp_register_tools,
             mcp_bridge::mcp_unregister_tools,
+            mcp_bridge::mcp_set_policy,
+            mcp_bridge::mcp_activity,
+            mcp_clients::mcp_clients,
+            mcp_clients::mcp_client_connect,
+            mcp_clients::mcp_client_disconnect,
             service_host::service_call,
             service_host::service_stream_start,
             service_host::service_stream_stop,
@@ -254,7 +273,7 @@ fn main() {
         });
 }
 
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 
 /// Brings the main window to the front, recreating it from tauri.conf.json
 /// when it was closed, so a second launch, a deep link or a Dock click always

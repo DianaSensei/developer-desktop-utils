@@ -36,9 +36,10 @@ import { CommandPalette, requestCommandPalette } from '@/components/CommandPalet
 import { WorkspaceBar, useWorkspaceBarVisible } from '@/components/WorkspaceBar';
 import { ToolIdentity, GroupTabs, useActiveGroupTabs } from '@/components/ToolIdentity';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
-import { McpBackgroundBridge } from '@/components/McpBackgroundBridge';
+import { McpToolBridges } from '@/components/McpToolBridges';
 import { SelfUpdateHost } from '@/components/SelfUpdateHost';
 import { McpManageBridge } from '@/components/McpManageBridge';
+import { McpPluginHost } from '@/components/McpPluginHost';
 import { McpUtilityBridge } from '@/components/McpUtilityBridge';
 import { ApiClientRuntimeProvider } from '@/components/tools/apiclient/mcpRuntimeContext';
 import { MockServerRuntimeProvider } from '@/components/tools/mockserver/mcpRuntimeContext';
@@ -1108,7 +1109,8 @@ function App() {
                           <StartupProblems />
                           <OnboardingFlow />
                           <CommandPalette />
-                          <McpBackgroundBridge />
+                          <McpToolBridges />
+                          <McpPluginHost />
                           <SelfUpdateHost />
                           <McpManageBridge />
                           <McpUtilityBridge />

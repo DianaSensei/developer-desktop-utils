@@ -1,14 +1,6 @@
-// MCP tool catalogue for this plugin — bundled with it, not with the
-// platform. Registered once (mcp_register_tools) when this bridge mounts
-// its `mcp:call` listener, so devtool-mcp-server.rs's dynamic
-// `list_tools()` (no compiled-in tool list of its own) can advertise these
-// to an MCP client. Kept in sync BY HAND with `buildHandlers()` in
-// ./mcpBridge.ts.
-export interface McpToolDef {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
+// The API Client's MCP tools, registered by ./mcpBridge.ts. Kept in sync by
+// hand with `buildHandlers()` there; mcpCatalogue.test.ts checks the names.
+import { withHints, type McpToolDef } from '@/lib/mcpBridge';
 
 const whereSchema = { type: 'string', enum: ['before', 'after', 'inside'], default: 'inside' };
 
@@ -32,7 +24,7 @@ function nullableString() {
   return { type: ['string', 'null'] };
 }
 
-export const API_CLIENT_MCP_TOOLS: McpToolDef[] = [
+const TOOLS: McpToolDef[] = [
         {
             "name": "list_collections",
             "description": "List every collection open in DevTool's API Client, with their folder/request tree (id, name, method, url — no bodies/scripts/secrets).",
@@ -45,7 +37,7 @@ export const API_CLIENT_MCP_TOOLS: McpToolDef[] = [
         },
         {
             "name": "get_request",
-            "description": "Get the full definition of one request by id: method, url, params, headers, body, auth, pre/post-request script, tests, assertions, settings.",
+            "description": "Get the full definition of one request by id: method, url, params, headers, body, auth, pre/post-request script, tests, assertions, settings. A password, token or key typed into the request comes back as ••••••••; send that same value back in update_request to keep what is stored.",
             "inputSchema": { "type": "object", "properties": { "requestId": { "type": "string" } }, "required": ["requestId"] }
         },
         {
@@ -74,6 +66,57 @@ export const API_CLIENT_MCP_TOOLS: McpToolDef[] = [
                 "properties": { "requestId": { "type": "string" }, "environmentId": nullableString() },
                 "required": ["requestId"]
             }
+        },
+        {
+            "name": "send_request",
+            "description": "Send a request without saving it to a collection (it still lands in History). `request` is a partial ApiRequest: { \"method\", \"url\", \"headers\", \"body\", \"auth\", ... }; {{variables}} of the active global environment work. Returns the same as run_request.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "request": { "type": "object" }, "environmentId": nullableString() },
+                "required": ["request"]
+            }
+        },
+        {
+            "name": "run_collection",
+            "description": "Run every request of a collection, or of one folder in it, in order, like one iteration of the Runner: scripts and setNextRequest included, variables carried from one request to the next. Returns one row per request (status, ms, failed tests, error) without bodies. Runs for at most 105 seconds.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "collectionId": { "type": "string" },
+                    "folderId": { "type": "string" },
+                    "environmentId": nullableString(),
+                    "stopOnFailure": { "type": "boolean", "default": false }
+                },
+                "required": ["collectionId"]
+            }
+        },
+        {
+            "name": "search_requests",
+            "description": "Find saved requests by name, URL, method or folder, best match first. Cheaper than list_collections when you know what you are looking for. Every word has to match.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "query": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+                "required": ["query"]
+            }
+        },
+        {
+            "name": "import_requests",
+            "description": "Import a cURL command, a Postman collection or environment, an OpenAPI/Swagger spec (JSON or YAML) or a Bruno request: pass its text as `content`. The format is recognised; pass `fileName` for a .bru file. A single request goes into `collectionId`, or the first collection. Scripts in a collection are left out, since only the user can review them.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "content": { "type": "string" }, "fileName": { "type": "string" }, "collectionId": { "type": "string" } },
+                "required": ["content"]
+            }
+        },
+        {
+            "name": "list_history",
+            "description": "List the requests sent most recently from DevTool (by the user or over MCP), newest first: id, time, method, URL, status.",
+            "inputSchema": { "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } } }
+        },
+        {
+            "name": "get_history_entry",
+            "description": "Get one sent request from list_history with its response (body capped), tests and logs.",
+            "inputSchema": { "type": "object", "properties": { "historyId": { "type": "string" } }, "required": ["historyId"] }
         },
         {
             "name": "add_folder",
@@ -187,7 +230,7 @@ export const API_CLIENT_MCP_TOOLS: McpToolDef[] = [
         },
         {
             "name": "get_environment",
-            "description": "Get one environment by id, including its variables (values are returned as stored — a variable marked secret is not masked here, unlike the UI's quick-view).",
+            "description": "Get one environment by id, including its variables. The value of a variable marked secret comes back as ••••••••; send that same value back to keep what is stored.",
             "inputSchema": { "type": "object", "properties": { "environmentId": { "type": "string" } }, "required": ["environmentId"] }
         },
         {
@@ -265,3 +308,15 @@ export const API_CLIENT_MCP_TOOLS: McpToolDef[] = [
         },
 
 ];
+
+export const API_CLIENT_MCP_TOOLS = withHints(TOOLS, {
+  reads: [
+    'list_collections', 'get_collection', 'get_request', 'search_requests', 'list_history', 'get_history_entry',
+    'list_environments', 'get_environment',
+  ],
+  adds: [
+    'create_request', 'import_requests', 'add_folder', 'rename_item', 'clone_item', 'move_item', 'copy_item',
+    'add_collection', 'rename_collection', 'clone_collection', 'add_environment', 'duplicate_environment',
+    'import_environment', 'set_active_environment',
+  ],
+});

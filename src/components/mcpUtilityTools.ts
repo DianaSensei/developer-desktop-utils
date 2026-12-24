@@ -1,15 +1,9 @@
-// MCP tool catalogues for McpUtilityBridge.tsx — split by which per-tool
-// toggle gates each (base64/jwt/json in useMcpToolEnabled.ts), since that
-// bridge registers only the currently-enabled subset (see its own
-// registration effect). Kept in sync BY HAND with buildCodecHandlers/
-// buildJwtHandlers/buildJsonHandlers in ./tools/*McpBridge.ts.
-export interface McpToolDef {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
+// MCP tools of McpUtilityBridge.tsx, by the tool whose access level gates
+// them. Kept in sync by hand with the handlers in ./tools/*McpBridge.ts and
+// ./mcpUtilityHandlers.ts; mcpCatalogue.test.ts checks the names.
+import { withHints, type McpToolDef } from '@/lib/mcpBridge';
 
-export const CODEC_MCP_TOOLS: McpToolDef[] = [
+const CODEC_TOOLS: McpToolDef[] = [
   {
             "name": "codec_encode",
             "description": "Encode text with a codec. `algorithm` is one of: base64, base62, rot13, url, html, quoted-printable, huffman, rle, morse, punycode, hex, octal, binary, decimal.",
@@ -89,7 +83,7 @@ export const CODEC_MCP_TOOLS: McpToolDef[] = [
         },
 ];
 
-export const JWT_MCP_TOOLS: McpToolDef[] = [
+const JWT_TOOLS: McpToolDef[] = [
         // ── JWT Debugger — stateless, same McpUtilityBridge.tsx as above,
         // gated by the `jwt` tool id.
         {
@@ -135,7 +129,7 @@ export const JWT_MCP_TOOLS: McpToolDef[] = [
         },
 ];
 
-export const JSON_MCP_TOOLS: McpToolDef[] = [
+const JSON_TOOLS: McpToolDef[] = [
         // ── JSON Formatter — stateless, same McpUtilityBridge.tsx as above,
         // gated by the `json` tool id. All four accept lenient input: single
         // quotes, unquoted object keys, trailing commas, // and /* */
@@ -178,3 +172,44 @@ export const JSON_MCP_TOOLS: McpToolDef[] = [
             "inputSchema": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] }
         },
 ];
+
+const DATA_FORMAT = { type: 'string', enum: ['json', 'yaml', 'toml', 'xml', 'properties'] };
+
+const DATA_TOOLS: McpToolDef[] = [
+  {
+    name: 'data_convert',
+    description: 'Convert data between JSON, YAML, TOML, XML and .properties. XML attributes become keys that start with "@_".',
+    inputSchema: {
+      type: 'object',
+      properties: { text: { type: 'string' }, from: DATA_FORMAT, to: DATA_FORMAT, indent: { type: 'integer', minimum: 1, maximum: 8, default: 2 } },
+      required: ['text', 'from', 'to'],
+    },
+  },
+];
+
+const TIME_TOOLS: McpToolDef[] = [
+  {
+    name: 'time_convert',
+    description: 'Convert a time to UTC, a time zone and Unix seconds/milliseconds. `time` is a Unix timestamp (s, ms, µs or ns, told apart by size), an ISO/RFC 3339 string, a date, or a clock time today; leave it out for now. `timeZone` is an IANA name such as "Asia/Ho_Chi_Minh" and also says how to read a time that names no zone; it defaults to this computer\'s zone.',
+    inputSchema: { type: 'object', properties: { time: { type: 'string' }, timeZone: { type: 'string' } } },
+  },
+];
+
+const NETWORK_TOOLS: McpToolDef[] = [
+  {
+    name: 'list_ports',
+    description: 'List the ports that programs on this computer listen on, with process name, pid, project folder, framework and command. Pass `port` to see who uses one port.',
+    inputSchema: { type: 'object', properties: { port: { type: 'integer', minimum: 1, maximum: 65535 } } },
+  },
+];
+
+const readOnly = (tools: McpToolDef[]) => withHints(tools, { reads: tools.map((t) => t.name), adds: [] });
+
+export const UTILITY_MCP_TOOLS: Record<string, McpToolDef[]> = {
+  base64: readOnly(CODEC_TOOLS),
+  jwt: readOnly(JWT_TOOLS),
+  json: readOnly(JSON_TOOLS),
+  'data-converter': readOnly(DATA_TOOLS),
+  'unix-time': readOnly(TIME_TOOLS),
+  network: readOnly(NETWORK_TOOLS),
+};

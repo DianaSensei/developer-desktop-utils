@@ -1,13 +1,7 @@
 // MCP bridge — Encode·Hash·Encrypt tool (`base64`). Every operation here is a
 // pure function of its arguments — no persisted app state is read or
-// written, unlike the connection-based tools (API Client, Mock Server,
-// Redis/Kafka/RabbitMQ/Container Clients). That means there's no "on
-// screen" requirement and no race to avoid: this bridge is mounted once,
-// unconditionally, at the app root (McpUtilityBridge.tsx) — the same
-// listener answers whether the tool is open, closed, or the app is on a
-// completely different screen. The only gate is the per-tool MCP toggle
-// (Settings → MCP → Per-tool MCP access, `codec_*`/`hash_*`/`encrypt_*`/
-// `decrypt_text` all live under the `base64` tool id there).
+// written, so one listener at the app root (McpUtilityBridge.tsx) answers
+// for it whatever is on screen.
 //
 // Reuses the exact codec/hash/encrypt tables and functions
 // EncodeHashEncrypt.tsx itself renders from (CODECS, ALGORITHMS,

@@ -75,18 +75,12 @@ Redis/Rabbit/Container cần `sdk.storage`, `sdk.service` (gọi sidecar),
 
 ## Hệ quả chấp nhận được
 
-- **MCP**: `McpBackgroundBridge.tsx` không còn giữ runtime nền cho bốn tool
-  này (một plugin cài từ URL chỉ mount khi route của nó đang mở — không có
-  compile-time runtime context nào để share lúc tool không ở trên màn hình).
-  `devtool-mcp-server.rs` không còn khai tool MCP tĩnh cho bất cứ plugin nào
-  (kể cả các tool compile-in như API Client/Mock Server) — mỗi plugin tự
-  mang schema MCP của nó (`mcpTools.ts` trong chính plugin) và tự đăng ký
-  qua `mcp_register_tools`/`mcp_unregister_tools` (`mcp_bridge.rs`) khi
-  bridge của nó mount, tự huỷ đăng ký khi unmount. `devtool-mcp-server.rs`
-  đọc danh sách tool đã đăng ký qua `GET /tools` trên MỖI lần `list_tools()`
-  (không cache lúc khởi động process) — nên với bốn tool này, lời gọi MCP
-  chỉ xuất hiện sau khi người dùng cài plugin VÀ mở đúng route của nó (lúc
-  đó bridge mới mount và đăng ký).
+- **MCP**: mỗi plugin tự mang schema MCP của nó (`mcpTools.ts` trong chính
+  plugin) và tự đăng ký qua `mcp_register_tools`/`mcp_unregister_tools`
+  (`mcp_bridge.rs`); `devtool-mcp-server.rs` không khai tool tĩnh nào.
+  *(Cập nhật 2026-12-24: plugin export `McpBridge` thì `McpPluginHost.tsx` giữ
+  cho nó trả lời cả khi màn hình đang đóng; trước đó chỉ trả lời khi route của
+  nó đang mở.)*
 - **Tailwind**: các class utility riêng của ba tool này được giữ lại trong
   CSS đã build qua `src/styles/externalPluginClassnamesSafelist.ts` (một
   file text thuần, không import ở đâu) — nếu không, Tailwind JIT sẽ âm thầm

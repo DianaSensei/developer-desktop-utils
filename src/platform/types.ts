@@ -95,6 +95,12 @@ export interface PluginManifest {
   sdk: string;
   /** Loads the main component lazily on first navigation (code-split). */
   load: () => Promise<ComponentType>;
+  /**
+   * Installed plugins only: loads the bundle's `McpBridge` export, a component
+   * without UI that answers the plugin's MCP tools while its screen is closed.
+   * `null` when the bundle has none.
+   */
+  loadMcpBridge?: () => Promise<ComponentType | null>;
 }
 
 /** Validated manifest with defaults filled in. */
@@ -106,6 +112,8 @@ export interface PluginRecord extends PluginManifest {
   fullHeight: boolean;
   permissions: PluginPermission[];
   commands: string[];
+  /** `loadMcpBridge` with the plugin's context, or absent when the plugin has no MCP tools. */
+  loadMcpBridge?: () => Promise<ComponentType | null>;
   /** Component the router renders: `load` wrapped in `lazy` and the plugin's context. */
   component: ComponentType;
 }
