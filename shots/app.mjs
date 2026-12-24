@@ -258,7 +258,10 @@ await scene('7-api-client', async () => {
   ok(JSON.stringify(await client.call('list_ports', { port: 8123 })).includes('8123'), 'the port');
   ok(JSON.stringify(await client.call('codec_encode', { text: 'xin', algorithm: 'base64' })).includes('eGlu'), 'base64');
   const made = await client.call('add_collection', { name: 'Demo' });
-  console.log('  made', JSON.stringify(made).slice(0, 200));
+  await client.call('import_requests', { content: 'curl http://localhost:8123/three', collectionId: made.id });
+  await client.call('import_requests', { content: 'curl http://localhost:8123/four', collectionId: made.id });
+  const run = JSON.stringify(await client.call('run_collection', { collectionId: made.id }));
+  ok((run.match(/200/g) ?? []).length >= 2, 'both requests ran');
   local.close();
 });
 await scene('8-hand-over', async () => {
