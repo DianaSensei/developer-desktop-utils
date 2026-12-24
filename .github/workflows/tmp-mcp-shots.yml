@@ -1,0 +1,61 @@
+# Temporary: runs developer-desktop-utils 274 with the four plugins in the real
+# app, talks to it as an MCP client and takes pictures. Made-up data. Never merged.
+name: tmp mcp screenshots
+on:
+  push:
+    branches: [tmp/mcp-shots]
+permissions:
+  contents: write # stores the pictures on this branch
+jobs:
+  app:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: feat/mcp-always-answers }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: tmp }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: redis, repository: DianaSensei/developer-desktop-miniapp, ref: feat/redis-client-mcp-always }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: rabbit, repository: DianaSensei/developer-desktop-miniapp, ref: feat/rabbit-client-mcp-always }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: kafka, repository: DianaSensei/developer-desktop-miniapp, ref: feat/kafka-explorer-mcp-always }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: container, repository: DianaSensei/developer-desktop-miniapp, ref: feat/container-manager-mcp-always }
+      - uses: ./.github/actions/setup-tauri-env
+        with: { cache-shared-key: mcp-shots }
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            redis/plugins/redis-client/sidecar -> target
+            rabbit/plugins/rabbit-client/sidecar -> target
+            kafka/plugins/kafka-explorer/sidecar -> target
+            container/plugins/container-manager/sidecar -> target
+      - run: sudo apt-get install -y webkit2gtk-driver xvfb dbus-x11 fonts-noto-core openbox xdotool imagemagick
+      - run: test -x ~/.cargo/bin/tauri-driver || cargo install tauri-driver --locked
+      - name: Servers
+        run: |
+          docker run -d --name redis -p 6379:6379 redis:7-alpine --requirepass demo-redis-pass
+          docker run -d --name rabbit -p 5672:5672 -p 15672:15672 -e RABBITMQ_DEFAULT_USER=demo -e RABBITMQ_DEFAULT_PASS=demo-rabbit-pass rabbitmq:4-management-alpine
+          docker run -d --name kafka -p 9092:9092 apache/kafka:3.9.0
+      - name: Build the app and the plugins
+        run: |
+          set -e
+          for p in redis:redis-client rabbit:rabbit-client kafka:kafka-explorer container:container-manager; do
+            (cd "${p%%:*}" && npm ci --prefer-offline --no-audit --no-fund --ignore-scripts && npm run build && cd "plugins/${p##*:}/sidecar" && cargo build)
+          done
+          npx tauri build --debug --no-bundle
+      - name: Sample data
+        run: |
+          for _ in $(seq 60); do docker exec rabbit rabbitmqctl await_startup >/dev/null 2>&1 && break; sleep 1; done
+          docker exec redis redis-cli -a demo-redis-pass MSET order:1 paid order:2 pending invoice:2026-12 paid
+          docker exec redis redis-cli -a demo-redis-pass HSET user:1 name An city Hue
+      - name: Check and take pictures
+        run: |
+          set -o pipefail
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x960x24" bash -c 'openbox & sleep 1; node tmp/shots/app.mjs "$PWD/src-tauri/target/debug" "$PWD" "$PWD/out"' 2>&1 | tee run.log
+      - name: Store the pictures on this branch
+        if: always()
+        run: mkdir -p out && cp run.log out/ || true; bash tmp/shots/store.sh app "$PWD/out"
