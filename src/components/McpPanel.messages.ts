@@ -23,6 +23,8 @@ export default defineMessages({
   clientsMissing: { vi: 'Không thấy trên máy: {{names}}.', en: 'Not found on this computer: {{names}}.' },
   otherTitle: { vi: 'Ứng dụng khác', en: 'Other apps' },
   otherHint: { vi: 'Ứng dụng nào có MCP kiểu stdio đều dùng được cấu hình này.', en: 'Any app that supports stdio MCP servers can use this.' },
+  otherShow: { vi: 'Xem cách thêm', en: 'How to add it' },
+  otherHide: { vi: 'Ẩn', en: 'Hide' },
   otherCommand: { vi: 'Lệnh cho Claude Code', en: 'Claude Code command' },
   otherJson: { vi: 'Cấu hình JSON', en: 'JSON configuration' },
   devBuild: { vi: 'Bản chạy từ mã nguồn không có sẵn MCP server. Xem docs/human/mcp-server.md.', en: 'A build run from source has no bundled MCP server. See docs/human/mcp-server.md.' },

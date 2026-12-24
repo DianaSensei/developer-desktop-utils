@@ -118,7 +118,7 @@ function Clients({ m }: { m: M }) {
         ))}
         {found.length === 0 && serverPath && <SettingRow title={m('clientsNone')} />}
         {serverPath ? (
-          <SettingRow title={m('otherTitle')} description={m('otherHint')} preview={<ByHand m={m} path={serverPath} />} />
+          <ByHand m={m} path={serverPath} startOpen={!found.length || found.some((c) => c.state === 'unreadable')} />
         ) : (
           <SettingRow title={m('otherTitle')} description={m('devBuild')} />
         )}
@@ -129,23 +129,36 @@ function Clients({ m }: { m: M }) {
   );
 }
 
-function ByHand({ m, path }: { m: M; path: string }) {
+/** For an app that is not listed, so closed while the buttons above will do. */
+function ByHand({ m, path, startOpen }: { m: M; path: string; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   // `--scope user`: without it Claude Code adds the server to the folder the
   // command is run in, and to no other.
   const command = `claude mcp add devtool --scope user -- "${path}"`;
   const json = JSON.stringify({ mcpServers: { devtool: { command: path, args: [] } } }, null, 2);
   return (
-    <div className="space-y-2.5">
-      {([['otherCommand', command], ['otherJson', json]] as const).map(([label, text]) => (
-        <div key={label}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-fg-mute">{m(label)}</span>
-            <CopyButton value={text} aria-label={m(label)} />
-          </div>
-          <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-line bg-bg-2 px-3 py-2 font-mono text-[11px]">{text}</pre>
+    <SettingRow
+      title={m('otherTitle')}
+      description={m('otherHint')}
+      control={
+        <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {m(open ? 'otherHide' : 'otherShow')}
+        </Button>
+      }
+      preview={open && (
+        <div className="space-y-2.5">
+          {([['otherCommand', command], ['otherJson', json]] as const).map(([label, text]) => (
+            <div key={label}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-fg-mute">{m(label)}</span>
+                <CopyButton value={text} aria-label={m(label)} />
+              </div>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-line bg-bg-2 px-3 py-2 font-mono text-[11px]">{text}</pre>
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    />
   );
 }
 

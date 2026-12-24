@@ -64,9 +64,16 @@ describe('McpPanel', () => {
     expect(await screen.findByText('mcp.json was left as it is')).toBeTruthy();
   });
 
-  it('the command by hand works in every folder, not only the one it is run in', async () => {
+  it('the command by hand works in every folder, and is out of the way while the buttons will do', async () => {
+    const command = `claude mcp add devtool --scope user -- "${PATH}"`;
     await show();
-    expect(screen.getByText(`claude mcp add devtool --scope user -- "${PATH}"`)).toBeTruthy();
+    expect(screen.getByText(command)).toBeTruthy(); // one app's file cannot be read
+    cleanup();
+    states = { cursor: 'none' };
+    await show();
+    expect(screen.queryByText(command)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'How to add it' }));
+    expect(screen.getByText(command)).toBeTruthy();
   });
 
   it('sets the level of a tool, and hides the levels while MCP is off', async () => {

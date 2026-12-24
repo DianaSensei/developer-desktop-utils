@@ -30,7 +30,8 @@ Code `mcp.json` with comments, is never changed; add the entry by hand.
 | Gemini CLI | `~/.gemini/settings.json` |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` |
 
-For any other app, **Other apps** has the command and the JSON to copy. An
+For any other app, **Other apps → How to add it** has the command and the JSON
+to copy. An
 entry from an earlier version, under any name, keeps working and shows as
 connected.
 

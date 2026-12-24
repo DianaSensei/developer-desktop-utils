@@ -317,7 +317,7 @@ async fn run(app: &AppHandle, state: &McpBridgeState, body: CallRequest) -> (Out
             return failed(
                 StatusCode::NOT_FOUND,
                 format!(
-                    "No DevTool tool named \"{}\" is available. List the tools again: its plugin may have been removed or hidden. devtool_mcp_status shows which plugins need an update to answer while they are not open.",
+                    "No DevTool tool named \"{}\" is available. List the tools again: its plugin may have been removed, hidden, or turned off for AI clients by the user in DevTool → Settings → MCP. devtool_mcp_status shows which plugins need an update to answer while they are not open.",
                     body.tool
                 ),
             );
