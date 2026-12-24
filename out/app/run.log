@@ -3,112 +3,111 @@ exe /home/runner/work/developer-desktop-utils/developer-desktop-utils/src-tauri/
   redis_scan_keys ERROR 0 ms DevTool isn't open. Ask the user to open the DevTool app, then call this again; no other setup is needed.
 0-app-closed ok
 
-(devtool:33365): dbind-WARNING **: 07:06:14.026: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=1001 pid=33365 comm="/home/runner/work/developer-desktop-utils/develope" label="unconfined")
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=1001 pid=33376 comm="/usr/libexec/xdg-document-portal " label="unconfined")
-dbus-daemon[33306]: [session uid=1001 pid=33306] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
-dbus-daemon[33306]: [session uid=1001 pid=33306] Successfully activated service 'org.freedesktop.portal.Documents'
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+(devtool:33950): dbind-WARNING **: 07:23:55.909: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.2' (uid=1001 pid=33950 comm="/home/runner/work/developer-desktop-utils/develope" label="unconfined")
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.portal.Documents' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.4' (uid=1001 pid=33964 comm="/usr/libexec/xdg-document-portal " label="unconfined")
+dbus-daemon[33890]: [session uid=1001 pid=33890] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[33890]: [session uid=1001 pid=33890] Successfully activated service 'org.freedesktop.portal.Documents'
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33391): Gtk-WARNING **: 07:06:14.064: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+(xdg-desktop-portal-gtk:33979): Gtk-WARNING **: 07:23:55.955: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33401): Gtk-WARNING **: 07:06:14.102: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33986): Gtk-WARNING **: 07:23:55.997: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.104: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:55.998: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.104: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:55.998: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33403): Gtk-WARNING **: 07:06:14.112: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33988): Gtk-WARNING **: 07:23:56.008: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.113: Failed to create file chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.010: Failed to create file chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.113: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.010: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33405): Gtk-WARNING **: 07:06:14.122: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33990): Gtk-WARNING **: 07:23:56.019: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.123: Failed to create app chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.021: Failed to create app chooser proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.123: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.021: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33407): Gtk-WARNING **: 07:06:14.131: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33992): Gtk-WARNING **: 07:23:56.031: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.133: Failed to create print proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.033: Failed to create print proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.133: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.033: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33409): Gtk-WARNING **: 07:06:14.141: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33994): Gtk-WARNING **: 07:23:56.042: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.143: Failed to create notification proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.044: Failed to create notification proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.143: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.044: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33411): Gtk-WARNING **: 07:06:14.151: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33996): Gtk-WARNING **: 07:23:56.053: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.152: Failed to create inhibit proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.055: Failed to create inhibit proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.152: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.055: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33413): Gtk-WARNING **: 07:06:14.161: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:33998): Gtk-WARNING **: 07:23:56.064: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.162: Failed to create access proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.066: Failed to create access proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.162: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.066: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33415): Gtk-WARNING **: 07:06:14.170: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+(xdg-desktop-portal-gtk:34000): Gtk-WARNING **: 07:23:56.076: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33417): Gtk-WARNING **: 07:06:14.179: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:34002): Gtk-WARNING **: 07:23:56.087: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.181: Failed to create access proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.088: Failed to create access proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.181: No skeleton to export
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.088: No skeleton to export
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.188: Failed connect to PipeWire: Couldn't connect to PipeWire
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.097: Failed connect to PipeWire: Couldn't connect to PipeWire
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33420): Gtk-WARNING **: 07:06:14.196: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:34005): Gtk-WARNING **: 07:23:56.107: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.197: Failed to create account proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.109: Failed to create account proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.197: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.109: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33422): Gtk-WARNING **: 07:06:14.206: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:34007): Gtk-WARNING **: 07:23:56.119: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.207: Failed to create email proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.120: Failed to create email proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.207: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1001 pid=33371 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.120: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.3' (uid=1001 pid=33959 comm="/usr/libexec/xdg-desktop-portal " label="unconfined")
 
-(xdg-desktop-portal-gtk:33424): Gtk-WARNING **: 07:06:14.215: cannot open display: 
-dbus-daemon[33306]: [session uid=1001 pid=33306] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+(xdg-desktop-portal-gtk:34009): Gtk-WARNING **: 07:23:56.130: cannot open display: 
+dbus-daemon[33890]: [session uid=1001 pid=33890] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.217: Failed to create dynamic_launcher proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.131: Failed to create dynamic_launcher proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk exited with status 1
 
-** (/usr/libexec/xdg-desktop-portal:33371): WARNING **: 07:06:14.217: No skeleton to export
-dbus-daemon[33306]: [session uid=1001 pid=33306] Successfully activated service 'org.freedesktop.portal.Desktop'
-waited for the update note
+** (/usr/libexec/xdg-desktop-portal:33959): WARNING **: 07:23:56.131: No skeleton to export
+dbus-daemon[33890]: [session uid=1001 pid=33890] Successfully activated service 'org.freedesktop.portal.Desktop'
 1-connect FAILED waited for the MCP settings
 1-connect-failed taken
 Tới nội dung tool
@@ -179,97 +178,18 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
-
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
-
-2-every-tool-listed-with-none-on-screen FAILED Cannot read properties of undefined (reading 'tools')
-2-every-tool-listed-with-none-on-screen-failed taken
-Tới nội dung tool
-DevTool
-Settings
-
-
-
-
-
-
-Ctrl+K
-Time Tracker
-
-API Client
-
-Mock Server
-
-JSON & Data
-2
-
-Text
-2
-
-Time
-2
-
-Generate
-2
-
-Encode·Hash·Encrypt
-
-Text Editor
-
-2FA Authenticator
-
-Claude Manager
-
-Redis
-
-RabbitMQ
-
-Kafka Explorer
-
-Containers
-
-Còn 8 tool trong Cài đặt
-
-Thu gọn
-
-Chế độ sáng
-Cài đặt
-
-Giao diện
-
-Công cụ
-
-Phím tắt
-
-Sao lưu & khôi phục
-
-Tiện ích
-
 MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Quyền ứng dụng
+ỨNG DỤNG AI TRÊN MÁY NÀY
 
-Giới thiệu
-
-Cấu hình
-Giao diện
-GIAO DIỆN
-
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
-
-3-redis FAILED Cannot read properties of undefined (reading 'call')
+Claude Code
+Ghi vào /home/runner/.clau
+148 list_collections get_collection get_request update_request create_request run_request send_request run_collection search_requests import_requests list_history get_history_entry add_folder rename_item delete_item clone_item move_item copy_item add_collection rename_collection delete_collection clone_collection set_collection_variables set_node_script set_node_auth set_node_headers list_environments get_environment update_environment set_environment_variable delete_environment_variable set_active_environment add_environment duplicate_environment delete_environment import_environment codec_encode codec_decode hash_compute hash_hmac encrypt_text decrypt_text container_list container_inspect container_logs container_stats container_start container_stop container_restart container_pause container_unpause container_remove container_list_images container_image_details container_remove_image container_list_volumes container_list_networks container_detect_sockets container_list_connections container_get_connection container_add_connection container_update_connection container_delete_connection container_test_connection container_connect container_disconnect container_connection_status data_convert devtool_mcp_status devtool_mcp_limit_tool json_format json_minify json_to_string json_validate jwt_decode jwt_verify jwt_sign kafka_list_topics kafka_topic_details kafka_list_groups kafka_group_details kafka_fetch_messages kafka_produce kafka_create_topic kafka_delete_topic kafka_list_connections kafka_get_connection kafka_add_connection kafka_update_connection kafka_delete_connection kafka_test_connection kafka_connect kafka_disconnect kafka_connection_status mock_get_config mock_get_stub mock_add_stub mock_update_stub mock_duplicate_stub mock_delete_stub mock_move_stub mock_set_fallback mock_set_bind mock_start mock_stop mock_status mock_test_script mock_get_request_log mock_clear_request_log list_ports rabbit_overview rabbit_list_queues rabbit_queue_details rabbit_list_exchanges rabbit_exchange_details rabbit_peek_messages rabbit_publish rabbit_create_queue rabbit_create_exchange rabbit_bind_queue rabbit_list_connections rabbit_get_connection rabbit_add_connection rabbit_update_connection rabbit_delete_connection rabbit_test_connection rabbit_connect rabbit_disconnect rabbit_connection_status redis_overview redis_scan_keys redis_get_key redis_slowlog redis_set_string redis_set_ttl redis_delete_keys redis_command redis_list_connections redis_get_connection redis_add_connection redis_update_connection redis_delete_connection redis_test_connection redis_connect redis_disconnect redis_connection_status time_convert get_scripting_reference
+2-every-tool-listed-with-none-on-screen ok
+  redis_list_connections ERROR 120004 ms DevTool did not finish this call within 120 seconds. It may still be running in the app.
+3-redis FAILED DevTool did not finish this call within 120 seconds. It may still be running in the app.
 3-redis-failed taken
 Tới nội dung tool
 DevTool
@@ -339,17 +259,16 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
+MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
+ỨNG DỤNG AI TRÊN MÁY NÀY
 
-4-kafka FAILED Cannot read properties of undefined (reading 'call')
+Claude Code
+Ghi vào /home/runner/.clau
+  kafka_create_topic ERROR 120003 ms DevTool did not finish this call within 120 seconds. It may still be running in the app.
+4-kafka FAILED DevTool did not finish this call within 120 seconds. It may still be running in the app.
 4-kafka-failed taken
 Tới nội dung tool
 DevTool
@@ -419,17 +338,16 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
+MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
+ỨNG DỤNG AI TRÊN MÁY NÀY
 
-5-rabbit FAILED Cannot read properties of undefined (reading 'call')
+Claude Code
+Ghi vào /home/runner/.clau
+  rabbit_create_queue ERROR 120004 ms DevTool did not finish this call within 120 seconds. It may still be running in the app.
+5-rabbit FAILED DevTool did not finish this call within 120 seconds. It may still be running in the app.
 5-rabbit-failed taken
 Tới nội dung tool
 DevTool
@@ -499,17 +417,16 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
+MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
+ỨNG DỤNG AI TRÊN MÁY NÀY
 
-6-containers FAILED Cannot read properties of undefined (reading 'call')
+Claude Code
+Ghi vào /home/runner/.clau
+  container_list ERROR 120004 ms DevTool did not finish this call within 120 seconds. It may still be running in the app.
+6-containers FAILED DevTool did not finish this call within 120 seconds. It may still be running in the app.
 6-containers-failed taken
 Tới nội dung tool
 DevTool
@@ -579,17 +496,19 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
+MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
+ỨNG DỤNG AI TRÊN MÁY NÀY
 
-7-api-client FAILED Cannot read properties of undefined (reading 'call')
+Claude Code
+Ghi vào /home/runner/.clau
+  send_request ok 81 ms {"response":{"status":200,"statusText":"OK","ok":true,"headers":[["connection","keep-alive"],["content-length","27"],["content-type","application/json"],["date","Thu, 24 Dec 2026 07:32:18 GMT"],["keep-alive","timeout=5"]],"content
+  import_requests ok 4 ms {"kind":"request","requestId":"e84907fc-7dcd-4193-8e3d-653eeb376074","collectionId":"3b5d8593-11a4-476a-90c8-5c72cfc4d24b"}
+  imported {"kind":"request","requestId":"e84907fc-7dcd-4193-8e3d-653eeb376074","collectionId":"3b5d8593-11a4-476a-90c8-5c72cfc4d24b"}
+  search_requests ok 5 ms []
+7-api-client FAILED not so: found
 7-api-client-failed taken
 Tới nội dung tool
 DevTool
@@ -659,17 +578,16 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
+MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ/lỗi/cảnh báo) không đổi theo.
+ỨNG DỤNG AI TRÊN MÁY NÀY
 
-8-hand-over FAILED Cannot read properties of undefined (reading 'call')
+Claude Code
+Ghi vào /home/runner/.clau
+  redis_get_key ERROR 120004 ms DevTool did not finish this call within 120 seconds. It may still be running in the app.
+8-hand-over FAILED DevTool did not finish this call within 120 seconds. It may still be running in the app.
 8-hand-over-failed taken
 Tới nội dung tool
 DevTool
@@ -728,13 +646,11 @@ Thu gọn
 
 Chế độ sáng
 Cài đặt
-Update available
-Version 1.11.0 is ready to install.
 
-What's new
-Later
-Install & restart
-9-levels FAILED waited for the levels
+Loading…
+
+
+9-levels FAILED waited for the MCP settings
 9-levels-failed taken
 Tới nội dung tool
 DevTool
@@ -810,13 +726,10 @@ Quyền ứng dụng
 Giới thiệu
 
 Cấu hình
-Giao diện
-GIAO DIỆN
+MCP cho AI
+Cho AI dùng DevTool
+Chỉ cần mở DevTool là mọi tool bên dưới trả lời, dù bạn đang xem tool nào hay cửa sổ đang ẩn.
 
-Ngôn ngữ
-Ngôn ngữ hiển thị của khung ứng dụng. Từng tool sẽ dịch dần.
-VI
-EN
-Tông màu chủ đạo
-Đổi màu nhấn của toàn app. Trạng thái (hợp lệ
-10-window-hidden FAILED Cannot read properties of undefined (reading 'call')
+ỨNG DỤNG AI TRÊN MÁY NÀY
+
+Claude 
