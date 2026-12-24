@@ -17,7 +17,7 @@ const driver = spawn(path.join(os.homedir(), '.cargo/bin/tauri-driver'), [], { s
 await sleep(1500);
 
 async function wd(method, url, body) {
-  const r = await fetch(`http://127.0.0.1:4444${url}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(`http://127.0.0.1:4444${url}`, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(60000) });
   const { value } = await r.json();
   if (value?.error) throw new Error(`${value.error}: ${value.message}`);
   return value;
@@ -27,7 +27,7 @@ async function launch() {
   s = `/session/${(await wd('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: exe }, browserName: 'wry' } } })).sessionId}`;
   await until(() => js("return document.querySelector('#root')?.childElementCount > 0"), 'the window to show', 30000);
   // The build is older than the last release, so it offers the update.
-  await until(() => js("const b=[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Để sau'); b?.click(); return !!b"), 'the update note', 12000).catch((e) => console.log(e.message));
+  await until(() => js("const b=[...document.querySelectorAll('button')].find((x) => ['Để sau', 'Later'].includes(x.textContent.trim())); b?.click(); return !!b"), 'the update note', 12000).catch((e) => console.log(e.message));
   await sleep(1500);
 }
 const js = (script, ...args) => wd('POST', `${s}/execute/sync`, { script, args });
@@ -41,7 +41,7 @@ async function until(test, what, ms = 10000) {
   for (const end = Date.now() + ms; ;) { if (await test()) return; if (Date.now() > end) throw new Error(`waited for ${what}`); await sleep(250); }
 }
 // Like a crash or a power cut: nothing gets to run on the way out.
-async function crash() { execSync(`pkill -9 -f '^${exe}' || true`); await sleep(1000); await wd('DELETE', s).catch(() => {}); await sleep(1000); }
+async function crash() { execSync(`pkill -9 -f '^${exe}( |$)' || true`); await sleep(1000); await wd('DELETE', s).catch(() => {}); await sleep(1000); }
 let failed = 0;
 async function scene(name, run) {
   try { await run(); console.log(name, 'ok'); }
@@ -151,6 +151,7 @@ class Client {
 }
 const ok = (cond, what) => { if (!cond) throw new Error(`not so: ${what}`); };
 const has = (re) => async () => re.test(await text());
+const mcpSettings = async () => { await go('/settings'); await js("[...document.querySelectorAll('button, a')].find((x) => x.textContent.trim() === 'MCP cho AI').click()"); await until(has(/Ứng dụng AI trên máy này/), 'the MCP settings', 15000); await sleep(500); };
 const byLabel = (label) => js("const b=document.querySelector(`[aria-label=\"${arguments[0]}\"]`); if (!b) throw new Error('nothing labelled ' + arguments[0]); b.click()", label);
 const scrollTo = (t) => js("const e=[...document.querySelectorAll('main *, body *')].filter((x) => x.childElementCount === 0 && x.textContent.trim() === arguments[0])[0]; if (!e) throw new Error('no text ' + arguments[0]); e.scrollIntoView({ block: 'start' }); let p=e.parentElement; while (p) { if (p.scrollTop > 0) p.scrollTop -= 24; p = p.parentElement; }", t);
 const level = (tool, name) => js("const g=[...document.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === arguments[0]); const b=[...g.querySelectorAll('button')].find((x) => x.textContent.trim() === arguments[1]); b.click()", `Quyền MCP của ${tool}`, name);
@@ -165,8 +166,7 @@ await scene('0-app-closed', async () => {
 });
 await scene('1-connect', async () => {
   await launch();
-  await go('/settings');
-  await until(has(/Ứng dụng AI trên máy này/), 'the MCP settings', 15000);
+  await mcpSettings();
   await scrollTo('Ứng dụng AI trên máy này'); await sleep(500);
   await shot('0-before-connect');
   await byLabel('Nối Claude Code');
@@ -181,6 +181,7 @@ await scene('1-connect', async () => {
   await shot('1-connected');
   client = await new Client(c.mcpServers.devtool.command, c.mcpServers.devtool.args).start();
 });
+client ??= await new Client(server).start();
 await scene('2-every-tool-listed-with-none-on-screen', async () => {
   let names = [];
   await until(async () => { names = (await client.tools()).map((t) => t.name); return ['redis_', 'kafka_', 'rabbit_', 'container_'].every((p) => names.some((n) => n.startsWith(p))); }, 'the plugins to register', 30000);
@@ -270,8 +271,7 @@ await scene('8-hand-over', async () => {
   ok((await client.tools()).some((t) => t.name === 'redis_scan_keys'), 'still listed');
 });
 await scene('9-levels', async () => {
-  await go('/settings');
-  await until(has(/Từng tool được làm gì/), 'the levels');
+  await mcpSettings();
   await level('Redis', 'Chỉ đọc'); await level('Kafka Explorer', 'Tắt'); await sleep(800);
   ok((await client.call('redis_get_key', { key: 'order:1' })).value === 'paid', 'reading is allowed');
   await client.refused('redis_delete_keys', { keys: ['order:1'] }, /read-only/);
@@ -287,12 +287,13 @@ await scene('9-levels', async () => {
   ok((await client.call('kafka_list_topics')).length > 0, 'back on');
 });
 await scene('10-window-hidden', async () => {
-  const id = execSync(`xdotool search --name '^DevTool$' | tail -1`).toString().trim();
+  const id = execSync(`xdotool search --onlyvisible --name '^DevTool$' | tail -1`).toString().trim();
   execSync(`xdotool windowunmap ${id}`); await sleep(70000);
-  const from = Date.now();
-  await client.call('redis_scan_keys'); await client.call('search_requests', { query: 'two' }); await client.call('kafka_fetch_messages', { topic: 'orders' });
-  ok(Date.now() - from < 15000, 'answers in good time after more than a minute hidden');
-  execSync(`xdotool windowmap ${id}`); await sleep(1000);
+  try {
+    const from = Date.now();
+    await client.call('redis_scan_keys'); await client.call('search_requests', { query: 'two' }); await client.call('kafka_fetch_messages', { topic: 'orders' });
+    ok(Date.now() - from < 15000, 'answers in good time after more than a minute hidden');
+  } finally { execSync(`xdotool windowmap ${id}`); await sleep(1500); }
 });
 await scene('11-app-closed-and-opened-again', async () => {
   await crash();
@@ -306,8 +307,7 @@ await scene('12-dark', async () => {
   await crash();
   const settings = JSON.parse(fs.readFileSync(file('app-settings.json'), 'utf8'));
   fs.writeFileSync(file('app-settings.json'), JSON.stringify({ ...settings, 'devtool-theme': 'dark', 'devtool-theme-shadow': 'dark' }));
-  await launch(); await go('/settings');
-  await until(has(/Ứng dụng AI trên máy này/), 'the MCP settings', 15000);
+  await launch(); await mcpSettings();
   await scrollTo('Ứng dụng AI trên máy này'); await sleep(500);
   await shot('4-dark');
 });

@@ -47,12 +47,14 @@ jobs:
             (cd "${p%%:*}" && npm ci --prefer-offline --no-audit --no-fund --ignore-scripts && npm run build && cd "plugins/${p##*:}/sidecar" && cargo build)
           done
           npx tauri build --debug --no-bundle
+
       - name: Sample data
         run: |
           for _ in $(seq 60); do docker exec rabbit rabbitmqctl await_startup >/dev/null 2>&1 && break; sleep 1; done
           docker exec redis redis-cli -a demo-redis-pass MSET order:1 paid order:2 pending invoice:2026-12 paid
           docker exec redis redis-cli -a demo-redis-pass HSET user:1 name An city Hue
       - name: Check and take pictures
+        timeout-minutes: 12
         run: |
           set -o pipefail
           dbus-run-session -- xvfb-run -a -s "-screen 0 1280x960x24" bash -c 'openbox & sleep 1; node tmp/shots/app.mjs "$PWD/src-tauri/target/debug" "$PWD" "$PWD/out"' 2>&1 | tee run.log
