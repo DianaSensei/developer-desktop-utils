@@ -43,10 +43,13 @@ jobs:
       - name: Build the app and the plugins
         run: |
           set -e
+          pids=""
           for p in redis:redis-client rabbit:rabbit-client kafka:kafka-explorer container:container-manager; do
-            (cd "${p%%:*}" && npm ci --prefer-offline --no-audit --no-fund --ignore-scripts && npm run build && cd "plugins/${p##*:}/sidecar" && cargo build)
+            (cd "${p%%:*}" && npm ci --prefer-offline --no-audit --no-fund --ignore-scripts && npm run build && cd "plugins/${p##*:}/sidecar" && cargo build) > "/tmp/${p%%:*}.log" 2>&1 &
+            pids="$pids $!"
           done
           npx tauri build --debug --no-bundle
+          for pid in $pids; do wait $pid || { tail -n 40 /tmp/*.log; exit 1; }; done
 
       - name: Sample data
         run: |

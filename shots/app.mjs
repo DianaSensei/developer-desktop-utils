@@ -74,10 +74,10 @@ function install(dir, id, bin, configFile, configs) {
 let asked = 0;
 const allow = setInterval(() => {
   try {
-    const id = execSync('xdotool search --name "to run\\?" | tail -1', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    const id = execSync('xdotool search --name "(to run|ch.*y)\\?$" | tail -1', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
     if (!id) return;
     if (asked++ < 2) execSync(`import -window ${id} ${out}/consent-${asked}.png`);
-    execSync(`xdotool windowactivate --sync ${id} key alt+a; sleep 0.3; xdotool search --name "to run\\?" >/dev/null 2>&1 && xdotool key Return || true`);
+    execSync(`xdotool windowactivate --sync ${id} key alt+a; sleep 0.3; xdotool search --name "(to run|ch.*y)\\?$" >/dev/null 2>&1 && xdotool key Return || true`);
   } catch { /* none is up */ }
 }, 700);
 
@@ -124,7 +124,7 @@ class Client {
   ask(method, params) {
     const id = ++this.n;
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`${method} ${params?.name ?? ''}: no answer in 130 s`)), 130000);
+      const t = setTimeout(() => reject(new Error(`${method} ${params?.name ?? ''}: no answer in 45 s`)), 45000);
       this.waiting.set(id, (m) => { clearTimeout(t); if (m.error) reject(new Error(m.error.message)); else resolve(m.result); });
       this.send({ id, method, params });
     });
@@ -151,7 +151,7 @@ class Client {
 }
 const ok = (cond, what) => { if (!cond) throw new Error(`not so: ${what}`); };
 const has = (re) => async () => re.test(await text());
-const mcpSettings = async () => { await go('/settings'); await js("[...document.querySelectorAll('button, a')].find((x) => x.textContent.trim() === 'MCP cho AI').click()"); await until(has(/Ứng dụng AI trên máy này/), 'the MCP settings', 15000); await sleep(500); };
+const mcpSettings = async () => { await go('/settings'); await js("[...document.querySelectorAll('button, a')].find((x) => x.textContent.trim() === 'MCP cho AI').click()"); await until(has(/ứng dụng AI trên máy này/iu), 'the MCP settings', 15000); await sleep(500); };
 const byLabel = (label) => js("const b=document.querySelector(`[aria-label=\"${arguments[0]}\"]`); if (!b) throw new Error('nothing labelled ' + arguments[0]); b.click()", label);
 const scrollTo = (t) => js("const e=[...document.querySelectorAll('main *, body *')].filter((x) => x.childElementCount === 0 && x.textContent.trim() === arguments[0])[0]; if (!e) throw new Error('no text ' + arguments[0]); e.scrollIntoView({ block: 'start' }); let p=e.parentElement; while (p) { if (p.scrollTop > 0) p.scrollTop -= 24; p = p.parentElement; }", t);
 const level = (tool, name) => js("const g=[...document.querySelectorAll('[aria-label]')].find((x) => x.getAttribute('aria-label') === arguments[0]); const b=[...g.querySelectorAll('button')].find((x) => x.textContent.trim() === arguments[1]); b.click()", `Quyền MCP của ${tool}`, name);
