@@ -10,6 +10,7 @@ import { PaneActions, PaneButton, PaneInputButton, PaneCopyButton, PaneHeader, P
 import { CodeViewer } from '@/design-system';
 import { JsonEditor } from '@/components/ui/code-editor';
 import { usePluginSdkFor, usePluginState, useSecretState } from '@/platform';
+import { useHandedText } from '@/hooks/useHandedText';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import {
@@ -69,6 +70,11 @@ export function JwtDebugger() {
   const support = useAlgorithmSupport();
 
   useQuickPaste(setToken, mode !== 'sign');
+  // Waits for the vault: the stored token would otherwise replace this one.
+  useHandedText('base64:jwt', (text) => {
+    if (mode === 'sign') setMode('decode');
+    setToken(text.trim());
+  }, tokenReady);
   useInputHistory(token, setToken, mode !== 'sign');
 
   const decoded: Decoded = useMemo(() => {

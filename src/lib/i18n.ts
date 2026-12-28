@@ -20,6 +20,7 @@ export const DICTIONARY = {
   // ── Sidebar ────────────────────────────────────────────────────────────
   'shell.search.placeholder': { vi: 'Tìm tool…', en: 'Search tools…' },
   'shell.search.noMatch': { vi: 'Không có tool nào khớp "{{query}}"', en: 'No tools match "{{query}}"' },
+  'shell.search.findExtension': { vi: 'Xem trong Tiện ích', en: 'Look in Extensions' },
   'shell.section.favorites': { vi: 'Yêu thích', en: 'Favorites' },
   'shell.section.allTools': { vi: 'Tất cả', en: 'All tools' },
   'shell.section.disabled': { vi: 'Đã tắt', en: 'Disabled' },
@@ -160,6 +161,11 @@ export const DICTIONARY = {
   'shell.workspace.new': { vi: 'Workspace mới…', en: 'New workspace…' },
   'shell.workspace.rename': { vi: 'Đổi tên…', en: 'Rename…' },
   'shell.workspace.delete': { vi: 'Xoá workspace này', en: 'Delete this workspace' },
+  'shell.workspace.deleteTitle': { vi: 'Xoá workspace "{{name}}"?', en: 'Delete workspace "{{name}}"?' },
+  'shell.workspace.deleteBody': {
+    vi: '{{n}} tab và cách chia khung của nó sẽ đóng lại. Dữ liệu trong các tool vẫn được giữ.',
+    en: 'Its {{n}} tabs and their layout close. What you have in the tools is kept.',
+  },
   'shell.workspace.closeTab': { vi: 'Đóng tab {{label}}', en: 'Close {{label}} tab' },
   'shell.workspace.allTabs': { vi: 'Tất cả tab ({{n}})', en: 'All tabs ({{n}})' },
   'shell.workspace.closeOthers': { vi: 'Đóng các tab khác', en: 'Close other tabs' },
@@ -209,6 +215,9 @@ export const DICTIONARY = {
   'shell.layout.tight': { vi: 'Cửa sổ chưa đủ chỗ cho “{{chosen}}” nên đang hiện “{{drawn}}”. Nới rộng cửa sổ là trở lại như đã chọn.', en: 'The window has no room for “{{chosen}}”, so it shows “{{drawn}}”. Make it larger and your choice is back.' },
   'palette.section.layouts': { vi: 'Cách chia khung', en: 'Layouts' },
   'palette.section.allTools': { vi: 'Tất cả tool', en: 'All tools' },
+  'palette.section.settings': { vi: 'Trong Cài đặt', en: 'In Settings' },
+  'palette.section.extensions': { vi: 'Chưa cài', en: 'Not installed' },
+  'palette.extensions.find': { vi: 'Tìm "{{query}}" trong Tiện ích', en: 'Look for "{{query}}" in Extensions' },
   'palette.workspace.switch': { vi: 'Chuyển sang', en: 'Switch to' },
   'palette.workspace.empty': { vi: 'Chưa có tab nào', en: 'No tabs yet' },
 
@@ -350,6 +359,7 @@ export const DICTIONARY = {
   'settings.extensions.tabs.marketplace': { vi: 'Chợ tiện ích', en: 'Marketplace' },
   'settings.extensions.tabs.installUrl': { vi: 'Cài từ URL', en: 'Install by URL' },
   'settings.extensions.tabs.installed': { vi: 'Đã cài', en: 'Installed' },
+  'settings.extensions.tabs.installedUpdates': { vi: 'Đã cài ({{count}} bản mới)', en: 'Installed ({{count}} to update)' },
 
   'settings.extensions.install.title': { vi: 'Cài tiện ích từ bên ngoài', en: 'Install external extension' },
   'settings.extensions.install.description': {
@@ -413,6 +423,12 @@ export const DICTIONARY = {
   'settings.extensions.installed.empty': { vi: 'Chưa cài tiện ích nào.', en: 'No extensions installed yet.' },
   'settings.extensions.installed.checkUpdate': { vi: 'Kiểm bản mới', en: 'Check for update' },
   'settings.extensions.installed.update': { vi: 'Cập nhật', en: 'Update' },
+  'settings.extensions.installed.updateAll': { vi: 'Cập nhật tất cả', en: 'Update all' },
+  'settings.extensions.installed.updateTitle': { vi: 'Cập nhật tiện ích', en: 'Update extensions' },
+  'settings.extensions.installed.updatesReady': {
+    vi: '{{count}} tiện ích có bản mới. Bạn xem quyền của từng bản rồi xác nhận một lần.',
+    en: '{{count}} extensions have a new version. Review what each one asks for, then confirm once.',
+  },
   'settings.extensions.installed.upToDate': { vi: 'Đã là bản mới nhất', en: 'Up to date' },
   'settings.extensions.installed.state.running': { vi: 'Đang chạy', en: 'Running' },
   'settings.extensions.installed.state.pending': {
@@ -578,6 +594,10 @@ export const DICTIONARY = {
   'guide.generic.local': { vi: 'Mọi thứ chạy trên máy bạn — không gửi đi đâu, trừ tool mà mục đích chính là tra cứu mạng.', en: 'Everything runs on your device — nothing is sent anywhere unless a tool’s whole purpose is a network lookup.' },
   'guide.title': { vi: 'Cách dùng {{label}}', en: 'Using {{label}}' },
   'guide.whatsNewTitle': { vi: 'Có gì mới ở {{label}}', en: "What's new in {{label}}" },
+  'onboarding.done.more': {
+    vi: '{{shortcut}} tìm nhanh mọi tool và mục cài đặt. Cần Redis, Kafka, RabbitMQ hay Docker? Cài thêm trong Cài đặt, mục Tiện ích.',
+    en: '{{shortcut}} finds any tool or setting. Need Redis, Kafka, RabbitMQ or Docker? Add them in Settings, under Extensions.',
+  },
   'onboarding.done.cta': { vi: 'Bắt đầu sử dụng DevTool', en: 'Start using DevTool' },
 } satisfies Record<string, Entry>;
 

@@ -151,7 +151,12 @@ function radixEncode(input: string, radix: number, pad: number) {
   return Array.from(toBytes(input)).map((byte) => byte.toString(radix).padStart(pad, '0')).join(' ');
 }
 function radixDecode(input: string, radix: number) {
-  const tokens = input.trim().split(/\s+/).filter(Boolean);
+  // Hex is usually copied without spaces ("68656c6c6f", "0x68656c"): read it
+  // two digits at a time.
+  const spaced = radix === 16
+    ? input.replace(/\b0x/gi, '').replace(/\b(?:[0-9a-f]{2}){2,}\b/gi, (run) => run.replace(/../g, '$& '))
+    : input;
+  const tokens = spaced.trim().split(/\s+/).filter(Boolean);
   const bytes = tokens.map((token) => {
     const value = Number.parseInt(token, radix);
     if (Number.isNaN(value) || value < 0 || value > 255)

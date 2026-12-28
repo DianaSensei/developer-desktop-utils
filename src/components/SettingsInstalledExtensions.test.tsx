@@ -358,7 +358,7 @@ describe('SettingsInstalledExtensions — update goes through the preview', () =
     expect(within(dialog).getByText(/^\*/).textContent).toMatch(/new|mới/);
     expect(invokeMock).not.toHaveBeenCalledWith('artifact_installer_install', expect.anything());
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /^Install$|^Cài đặt$/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Update$|^Cập nhật$/ }));
     await waitFor(() =>
       expect(invokeMock).toHaveBeenCalledWith('artifact_installer_install', {
         sourceUrl: 'https://example.com/plugin.json',
@@ -366,5 +366,35 @@ describe('SettingsInstalledExtensions — update goes through the preview', () =
         expectedManifest: remote,
       }),
     );
+  });
+});
+
+describe('SettingsInstalledExtensions — update all', () => {
+  it('previews every update in one dialog and installs all of them on one confirmation', async () => {
+    const ids = ['one', 'two'];
+    const urlOf = (id: string) => `https://example.com/${id}.json`;
+    invokeMock.mockImplementation((command: string, args?: { sourceUrl?: string; url?: string }) => {
+      const id = ids.find((x) => Object.values(args ?? {}).includes(urlOf(x)));
+      switch (command) {
+        case 'artifact_installer_list':
+          return Promise.resolve(ids.map((x) => installedPluginRaw({ manifest: pluginManifestRaw({ id: x, label: x, route: `/${x}` }), source_url: urlOf(x) })));
+        case 'artifact_installer_fetch_manifest':
+          return Promise.resolve(pluginManifestRaw({ id, label: id, route: `/${id}`, version: '2.0.0' }));
+        case 'artifact_installer_install':
+          return Promise.resolve(installedPluginRaw({ manifest: pluginManifestRaw({ id, version: '2.0.0' }) }));
+        default:
+          return Promise.resolve(undefined);
+      }
+    });
+    await renderInTauri();
+    fireEvent.click(await screen.findByRole('button', { name: /^Update all$|^Cập nhật tất cả$/ }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getAllByText(/Replaces the installed 1\.0\.0|Sẽ thay bản 1\.0\.0/)).toHaveLength(2));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Update$|^Cập nhật$/ }));
+    await waitFor(() => {
+      const installed = invokeMock.mock.calls.filter(([command]) => command === 'artifact_installer_install').map(([, a]) => a.sourceUrl);
+      expect(installed).toEqual(ids.map(urlOf));
+    });
   });
 });

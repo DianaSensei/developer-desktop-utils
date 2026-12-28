@@ -53,6 +53,7 @@ import { AppLogo } from '@/components/AppLogo';
 import { ExperimentalBadge } from '@/components/ExperimentalBadge';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 import { McpPanel } from '@/components/McpPanel';
+import { SETTINGS_SECTIONS, isSettingsSectionId, type SettingsSectionId } from '@/lib/settingsSections';
 
 /** Format an hour (0–23) as a friendly 12-hour label, e.g. 6 → "6:00 AM". */
 function formatHour(hour: number): string {
@@ -272,31 +273,6 @@ const PERMISSION_NAMESPACE_ICONS: Record<string, typeof Clipboard> = {
 
 const APP_PERMISSION_GROUPS = getAppPermissionGroups();
 const SHORTCUT_GROUPS = getShortcutGroups();
-
-// ── Settings sections, listed in a left nav ──────────────────────────────
-// One section is shown at a time and scrolls on its own; the nav is plain
-// text without icons so it does not compete with the main sidebar. Labels
-// reuse each section's title key, so nav and heading always match.
-// Ordered by frequency of use: everyday customization, then plugins,
-// extensions and integrations, then rarely used information. Built-in plugin
-// permissions live under Tools, and storage location under About.
-const SETTINGS_SECTIONS = [
-  { id: 'appearance', label: 'settings.section.appearance' },
-  { id: 'tools', label: 'settings.section.tools' },
-  { id: 'shortcuts', label: 'settings.section.shortcuts' },
-  { id: 'backup', label: 'settings.section.backup' },
-  { id: 'extensions', label: 'settings.section.extensions' },
-  { id: 'mcp', label: 'settings.mcp.title' },
-  { id: 'permissions', label: 'settings.permissions.title' },
-  { id: 'about', label: 'settings.about.title' },
-  { id: 'config', label: 'settings.config.title' },
-] as const satisfies ReadonlyArray<{ id: string; label: TranslationKey }>;
-
-type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]['id'];
-
-function isSettingsSectionId(value: unknown): value is SettingsSectionId {
-  return typeof value === 'string' && SETTINGS_SECTIONS.some((s) => s.id === value);
-}
 
 export function Settings() {
   const { features, toggleFeature, resetToDefaults, toolOrder, reorderTools, isFavorite, toggleFavorite } = useFeatures();
@@ -824,7 +800,7 @@ export function Settings() {
                             </span>
                           ))}
                         </span>
-                        <span className="text-fg-mute">{s.description}</span>
+                        <span className="text-fg-mute">{s.description[locale]}</span>
                       </li>
                     ))}
                   </ul>

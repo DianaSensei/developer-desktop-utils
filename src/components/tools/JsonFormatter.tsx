@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SearchInput } from '@/components/ui/search-input';
+import { useHandedText } from '@/hooks/useHandedText';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useMessages } from '@/contexts/LocaleContext';
 import COMMON from '@/components/tools/common.messages';
@@ -519,6 +520,7 @@ export function JsonFormatter() {
   const [hoveredContainer, setHoveredContainer] = useState('');
 
   useQuickPaste(setInput);
+  useHandedText('json', setInput);
   useInputHistory(input, setInput);
 
   const indent = INDENT_OPTIONS[indentKey] ?? INDENT_OPTIONS['2'];

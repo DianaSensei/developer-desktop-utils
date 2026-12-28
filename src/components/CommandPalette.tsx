@@ -1,16 +1,21 @@
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useNavigate } from 'react-router-dom';
-import { Layers, Search } from 'lucide-react';
+import { Layers, Puzzle, Search, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { allTools } from '@/lib/toolRegistry';
-import { searchTools } from '@/lib/toolSearch';
+import { foldText, searchTools, toolMatchesQuery } from '@/lib/toolSearch';
+import { SETTINGS_SECTION_ALIASES } from '@/lib/searchAliases';
+import { extensionOffer } from '@/lib/extensionOffer';
+import { SETTINGS_SECTIONS, type SettingsSectionId } from '@/lib/settingsSections';
+import { handOffText } from '@/lib/toolHandoff';
 import { getRecentTools } from '@/lib/recentTools';
 import { DEFAULT_TOOL_ORDER } from '@/lib/toolDefs';
 import { detectClipboardIntent, type ClipboardIntent } from '@/lib/clipboardIntent';
 import { readTextFromClipboard } from '@/lib/clipboard';
 import { paletteClipboardEnabled } from '@/lib/paletteClipboard';
 import { useFeatures } from '@/contexts/FeatureContext';
+import { LOCALES, translate } from '@/lib/i18n';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useWorkspaces, workspaceLabel } from '@/contexts/WorkspaceContext';
 import type { Workspace } from '@/lib/workspaces';
@@ -28,7 +33,9 @@ type Item =
   | { kind: 'tool'; tool: Tool; clipboard?: boolean }
   | { kind: 'workspace'; ws: Workspace; name: string }
   | { kind: 'newWorkspace'; name: string }
-  | { kind: 'layout'; layout: LayoutId; name: string };
+  | { kind: 'layout'; layout: LayoutId; name: string }
+  | { kind: 'setting'; section: SettingsSectionId; name: string }
+  | { kind: 'extensions'; name: string };
 
 const isWs = (it?: Item) => it?.kind === 'workspace' || it?.kind === 'newWorkspace';
 
@@ -59,6 +66,8 @@ export function CommandPalette() {
   const [query, setQuery] = React.useState('');
   const [selected, setSelected] = React.useState(0);
   const [clipboardIntent, setClipboardIntent] = React.useState<ClipboardIntent | null>(null);
+  // What the suggestion was made from, handed to the tool when it is picked.
+  const clipboardText = React.useRef('');
   const inputRef = React.useRef<HTMLInputElement>(null);
   const itemRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -98,7 +107,9 @@ export function CommandPalette() {
       return;
     }
     readTextFromClipboard().then((text) => {
-      if (!cancelled) setClipboardIntent(detectClipboardIntent(text));
+      if (cancelled) return;
+      clipboardText.current = text ?? '';
+      setClipboardIntent(detectClipboardIntent(text));
     });
     return () => {
       cancelled = true;
@@ -142,33 +153,51 @@ export function CommandPalette() {
   // Other workspaces: first when the query is empty, matched by name
   // otherwise.
   const workspaceItems: Item[] = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = foldText(query).trim();
     const list: Item[] = workspaces
       .map((ws, i) => ({ ws, name: workspaceLabel(ws, i, (n) => t('shell.workspace.defaultName', { n })) }))
-      .filter(({ ws, name }) => ws.id !== activeWs.id && (!q || name.toLowerCase().includes(q)))
+      .filter(({ ws, name }) => ws.id !== activeWs.id && (!q || foldText(name).includes(q)))
       .map(({ ws, name }) => ({ kind: 'workspace' as const, ws, name }));
     // "New workspace" command: the workspace menu only appears with 2+
     // tabs, so ⌘K is the other way in.
     const newLabel = t('shell.workspace.new');
-    const wantsNew = !!q && (newLabel.toLowerCase().includes(q) || 'workspace'.includes(q) || q.includes('workspace'));
+    const wantsNew = !!q && (foldText(newLabel).includes(q) || 'workspace'.includes(q) || q.includes('workspace'));
     return wantsNew ? [...list, { kind: 'newWorkspace' as const, name: newLabel }] : list;
   }, [workspaces, activeWs.id, query, t]);
 
   // Work area layouts, only when asked for: by their name, or by what people
   // call the feature in either language.
   const layoutItems: Item[] = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = foldText(query).trim();
     if (!split || q.length < 3) return [];
     const all = LAYOUT_IDS.map((layout) => ({ kind: 'layout' as const, layout, name: t(LAYOUT_LABEL[layout]) }));
     const feature = ['layout', 'split view', 'pane', 'chia khung', 'chia đôi', 'chia màn hình', 'bố cục', 'khung'];
-    return feature.some((w) => w.startsWith(q)) ? all : all.filter((it) => it.name.toLowerCase().includes(q));
+    return feature.some((w) => foldText(w).startsWith(q)) ? all : all.filter((it) => foldText(it.name).includes(q));
   }, [query, split, t]);
+
+  // Settings sections by name or by what is in them ("dark mode", "sao lưu"),
+  // so a setting does not take opening Settings and trying each section.
+  const settingItems: Item[] = React.useMemo(() => {
+    if (query.trim().length < 3) return [];
+    return SETTINGS_SECTIONS
+      .filter((s) => toolMatchesQuery(
+        { label: LOCALES.map((l) => translate(s.label, l)).join(' '), description: '', aliases: SETTINGS_SECTION_ALIASES[s.id] },
+        query,
+      ))
+      .map((s) => ({ kind: 'setting' as const, section: s.id, name: t(s.label) }));
+  }, [query, t]);
+
+  // "redis" while the Redis extension is not installed: say where to get it.
+  const offer = extensionOffer(query, allTools);
+  const extensionItems: Item[] = offer ? [{ kind: 'extensions', name: t('palette.extensions.find', { query: offer }) }] : [];
 
   const items: Item[] = [
     ...(clipboardTool ? [{ kind: 'tool' as const, tool: clipboardTool, clipboard: true }] : []),
     ...workspaceItems,
     ...layoutItems,
+    ...extensionItems,
     ...results.map((tool) => ({ kind: 'tool' as const, tool })),
+    ...settingItems,
   ];
   const activeItem = items[selected] ?? null;
   const toolStart = items.findIndex((it) => it.kind === 'tool' && !it.clipboard);
@@ -188,12 +217,18 @@ export function CommandPalette() {
 
   const pick = (item: Item) => {
     if (item.kind === 'tool') {
+      if (item.clipboard && clipboardIntent?.target) {
+        handOffText({ target: clipboardIntent.target, kind: clipboardIntent.kind, text: clipboardText.current });
+      }
       select(item.tool, item.clipboard ? clipboardIntent?.search : undefined);
     } else if (item.kind === 'workspace') {
       switchWorkspace(item.ws.id);
       setOpen(false);
     } else if (item.kind === 'layout') {
       split?.setLayout(item.layout);
+      setOpen(false);
+    } else if (item.kind === 'setting' || item.kind === 'extensions') {
+      navigate('/settings', { state: { section: item.kind === 'setting' ? item.section : 'extensions' } });
       setOpen(false);
     } else {
       setOpen(false);
@@ -291,6 +326,20 @@ export function CommandPalette() {
                       name={item.name}
                       first={items[index - 1]?.kind !== 'layout'}
                       last={items[index + 1]?.kind !== 'layout'}
+                      active={selected === index}
+                      onHover={() => setSelected(index)}
+                      onPick={() => pick(item)}
+                      refCb={refCb}
+                    />
+                  );
+                }
+                if (item.kind === 'setting' || item.kind === 'extensions') {
+                  return (
+                    <PlaceRow
+                      key={item.kind === 'setting' ? `setting-${item.section}` : 'extensions'}
+                      icon={item.kind === 'setting' ? SlidersHorizontal : Puzzle}
+                      name={item.name}
+                      caption={items[index - 1]?.kind === item.kind ? undefined : t(item.kind === 'setting' ? 'palette.section.settings' : 'palette.section.extensions')}
                       active={selected === index}
                       onHover={() => setSelected(index)}
                       onPick={() => pick(item)}
@@ -444,6 +493,38 @@ function LayoutRow({ layout, name, first, last, active, onHover, onPick, refCb }
         {name}
       </button>
     </div>
+  );
+}
+
+/** A row that opens a place in Settings rather than a tool. */
+function PlaceRow({ icon: Icon, name, caption, active, onHover, onPick, refCb }: Readonly<{
+  icon: typeof Puzzle;
+  name: string;
+  caption?: string;
+  active: boolean;
+  onHover: () => void;
+  onPick: () => void;
+  refCb: (el: HTMLButtonElement | null) => void;
+}>) {
+  return (
+    <>
+      {caption && (
+        <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-fg-mute">{caption}</p>
+      )}
+      <button
+        ref={refCb}
+        type="button"
+        onClick={onPick}
+        onMouseEnter={onHover}
+        className={cn(
+          'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm transition-colors',
+          active ? 'bg-acc-tint text-acc-ink' : 'text-fg hover:bg-bg-2/50',
+        )}
+      >
+        <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-acc-ink' : 'text-fg-mute')} />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+      </button>
+    </>
   );
 }
 

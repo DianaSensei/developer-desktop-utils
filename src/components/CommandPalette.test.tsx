@@ -17,6 +17,7 @@ vi.mock('@/lib/clipboard', () => ({
 }));
 
 import { readTextFromClipboard } from '@/lib/clipboard';
+import { takeHandedText } from '@/lib/toolHandoff';
 import { setPaletteClipboardEnabled } from '@/lib/paletteClipboard';
 
 function renderPalette() {
@@ -216,6 +217,55 @@ describe('CommandPalette — tool gần đây', () => {
   });
 });
 
+describe('CommandPalette — cài đặt và tiện ích', () => {
+  function openAt() {
+    render(
+      <MemoryRouter initialEntries={['/json']}>
+        <LocaleProvider>
+          <FeatureProvider>
+            <WorkspaceProvider>
+              <CommandPalette />
+              <Where />
+            </WorkspaceProvider>
+          </FeatureProvider>
+        </LocaleProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    return screen.findByPlaceholderText(/tool|command/i);
+  }
+
+  it('mở đúng mục trong Cài đặt, tìm được bằng tiếng Việt không dấu', async () => {
+    const input = await openAt();
+    fireEvent.change(input, { target: { value: 'sao luu' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Backup & restore' }));
+    await waitFor(() => expect(screen.getByTestId('path').textContent).toBe('/settings'));
+    expect(screen.getByTestId('section').textContent).toBe('backup');
+  });
+
+  it('gõ "redis" khi chưa cài thì chỉ sang Tiện ích', async () => {
+    const input = await openAt();
+    fireEvent.change(input, { target: { value: 'redis' } });
+    await screen.findByText(/Look for "redis" in Extensions/);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByTestId('section').textContent).toBe('extensions'));
+  });
+
+  it('chọn gợi ý clipboard thì nội dung đi theo sang tool', async () => {
+    vi.mocked(readTextFromClipboard).mockResolvedValue('{"a":1}');
+    const input = await openAt();
+    await screen.findByText(/valid JSON/);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(takeHandedText('json')?.text).toBe('{"a":1}');
+  });
+});
+
 function Where() {
-  return <span data-testid="path">{useLocation().pathname}</span>;
+  const location = useLocation();
+  return (
+    <>
+      <span data-testid="path">{location.pathname}</span>
+      <span data-testid="section">{(location.state as { section?: string } | null)?.section}</span>
+    </>
+  );
 }

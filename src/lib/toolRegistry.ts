@@ -1,6 +1,7 @@
 import { lazy, type ComponentType } from 'react';
 import { Settings as SettingsIcon } from 'lucide-react';
 import { PLUGINS } from '@/platform';
+import { TOOL_ALIASES } from '@/lib/searchAliases';
 
 /**
  * App routes, derived from the plugin registry. Settings is appended here:
@@ -20,13 +21,14 @@ export const allTools = [
     icon: p.icon,
     description: p.description,
     keywords: p.keywords,
+    aliases: TOOL_ALIASES[p.id],
     experimental: p.experimental,
     path: p.route,
     component: p.component,
     fullHeight: p.fullHeight,
   })),
   // Settings manages its own two-column layout, each column scrolling.
-  { featureId: 'settings', label: 'Settings', icon: SettingsIcon, description: '', keywords: [], experimental: false, path: '/settings', component: Settings as ComponentType, fullHeight: true },
+  { featureId: 'settings', label: 'Settings', icon: SettingsIcon, description: '', keywords: ['preferences', 'options', 'config'], aliases: TOOL_ALIASES.settings, experimental: false, path: '/settings', component: Settings as ComponentType, fullHeight: true },
 ];
 
 /** Tool id → route path, including 'settings' (not in TOOL_DEFS). */

@@ -22,6 +22,7 @@ import {
   differenceInMonths, differenceInYears,
   intervalToDuration,
 } from 'date-fns';
+import { useHandedText } from '@/hooks/useHandedText';
 import { useQuickPaste } from '@/hooks/useQuickPaste';
 import { CollapsibleSection } from '@/components/ui/collapsible-section';
 import { cn } from '@/lib/utils';
@@ -482,6 +483,7 @@ export function DateTimeTool() {
   // ⌘V / Ctrl+V fills the date/time input (and exits live mode) when no field
   // is focused. While editing a field, ⌘V pastes normally at the cursor.
   useQuickPaste(handleRawChange);
+  useHandedText('unix-time', (text) => handleRawChange(text.trim()));
 
   const resetToNow = useCallback(() => {
     setIsLive(true);

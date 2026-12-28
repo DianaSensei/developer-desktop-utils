@@ -30,6 +30,9 @@ export interface ClipboardIntent {
   toolId: string;
   /** Query string to open the tool with, e.g. `?tab=jwt` for a tab inside it. */
   search?: string;
+  /** Where the copied text goes when the suggestion is picked (lib/toolHandoff.ts).
+   *  Missing when the tool has no input for it. */
+  target?: string;
   /** Translation key in lib/i18n.ts, not display text. */
   reasonKey: ClipboardReasonKey;
 }
@@ -122,15 +125,15 @@ export function detectClipboardIntent(rawText: string | null | undefined): Clipb
   if (!text || text.length > 8000) return null; // clipboard quá dài không phải thứ để đoán
 
   // JWT is a tab of Encode·Hash·Encrypt (it used to be its own tool).
-  if (isJwt(text)) return { kind: 'jwt', toolId: 'base64', search: '?tab=jwt', reasonKey: 'clipboard.reason.jwt' };
-  if (isJson(text)) return { kind: 'json', toolId: 'json', reasonKey: 'clipboard.reason.json' };
+  if (isJwt(text)) return { kind: 'jwt', toolId: 'base64', search: '?tab=jwt', target: 'base64:jwt', reasonKey: 'clipboard.reason.jwt' };
+  if (isJson(text)) return { kind: 'json', toolId: 'json', target: 'json', reasonKey: 'clipboard.reason.json' };
   if (UUID_RE.test(text)) return { kind: 'uuid', toolId: 'generator', reasonKey: 'clipboard.reason.uuid' };
-  if (isCron(text)) return { kind: 'cron', toolId: 'cron-generator', reasonKey: 'clipboard.reason.cron' };
-  if (isTimestamp(text)) return { kind: 'timestamp', toolId: 'unix-time', reasonKey: 'clipboard.reason.timestamp' };
+  if (isCron(text)) return { kind: 'cron', toolId: 'cron-generator', target: 'cron-generator', reasonKey: 'clipboard.reason.cron' };
+  if (isTimestamp(text)) return { kind: 'timestamp', toolId: 'unix-time', target: 'unix-time', reasonKey: 'clipboard.reason.timestamp' };
   // A copied URL suggests QR Code: the most useful offline action for it.
-  if (URL_RE.test(text)) return { kind: 'url', toolId: 'qrcode', reasonKey: 'clipboard.reason.url' };
-  if (isHex(text)) return { kind: 'hex', toolId: 'base64', reasonKey: 'clipboard.reason.hex' };
-  if (isBase64(text)) return { kind: 'base64', toolId: 'base64', reasonKey: 'clipboard.reason.base64' };
+  if (URL_RE.test(text)) return { kind: 'url', toolId: 'qrcode', target: 'qrcode', reasonKey: 'clipboard.reason.url' };
+  if (isHex(text)) return { kind: 'hex', toolId: 'base64', search: '?tab=encode', target: 'base64:encode', reasonKey: 'clipboard.reason.hex' };
+  if (isBase64(text)) return { kind: 'base64', toolId: 'base64', search: '?tab=encode', target: 'base64:encode', reasonKey: 'clipboard.reason.base64' };
 
   return null;
 }
