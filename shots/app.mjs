@@ -345,6 +345,10 @@ await scene('7e-containers-more', async () => {
   ok(resources.memoryBytes === 256 * 1024 * 1024 && resources.nanoCpus === 5e8, 'the limits');
   const disk = await client.call('container_disk_usage');
   ok(disk.images.count >= 3 && disk.images.bytes > 0, 'disk usage');
+  ok(Object.keys(disk.largestVolumes).length > 0, 'volume sizes');
+  ok(!(await client.call('container_inspect', { containerId: 'redis' })).command.includes(P.redis), 'the password in the command is masked');
+  await client.call('container_connect', { connectionId: 'd' });
+  await go('/installed/url/container-manager'); await sleep(3000); await shot('6-containers-overview');
   await client.call('container_remove_volume', { name: 'demo-data' });
   await client.call('container_remove_network', { name: 'demo-net' });
   ok(!JSON.stringify(await client.call('container_list_volumes')).includes('demo-data'), 'the volume is gone');
