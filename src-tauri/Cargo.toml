@@ -51,7 +51,7 @@ tauri-plugin-notification = "2"
 local-ip-address = "0.6"
 hostname = "0.4"
 netstat2 = "0.11"
-sysinfo = "0.39"
+sysinfo = "0.40"
 axum = "0.8"
 # "sync" makes Engine Send + Sync so mockserver.rs can share one instance.
 rhai = { version = "1", features = ["sync"] }
