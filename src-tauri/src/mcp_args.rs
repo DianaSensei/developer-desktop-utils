@@ -19,17 +19,10 @@ const MAX_DEPTH: usize = 12;
 
 /// The arguments as the tool gets them, or what is wrong with them.
 pub fn check(schema: &Value, args: Value) -> Result<Value, String> {
-    let args = match args {
-        Value::Null => Value::Object(Map::new()),
-        // Some clients send the whole object as JSON text.
-        Value::String(text) => match serde_json::from_str(&text) {
-            Ok(parsed @ Value::Object(_)) => parsed,
-            _ => return Err("The arguments must be a JSON object.".into()),
-        },
-        other => other,
-    };
-    let Value::Object(mut args) = args else {
-        return Err("The arguments must be a JSON object.".into());
+    let mut args = match args {
+        Value::Null => Map::new(),
+        Value::Object(args) => args,
+        _ => return Err("The arguments must be a JSON object.".into()),
     };
     let known = schema.get("properties").and_then(Value::as_object);
     if known.is_none_or(Map::is_empty) {
@@ -296,7 +289,6 @@ mod tests {
             json!({ "keys": ["a", "b"], "db": 2, "force": true }),
         );
         assert_eq!(check(&delete_keys(), json!({ "keys": [1, true] })).unwrap(), json!({ "keys": ["1", "true"] }));
-        assert_eq!(check(&delete_keys(), json!("{\"keys\":[\"a\"]}")).unwrap(), json!({ "keys": ["a"] }));
     }
 
     #[test]
