@@ -42,6 +42,8 @@ await scene('app-5-update-all', { route: '/json', records: old }, async (p, shot
   const all = p.getByRole('button', { name: 'Cập nhật tất cả' }); await all.waitFor({ timeout: 20000 }); await shot('list');
   await all.click(); await p.getByRole('dialog').getByRole('button', { name: 'Cập nhật', exact: true }).waitFor({ timeout: 20000 });
   await p.waitForTimeout(800);
+  const box = await p.getByRole('dialog').getByRole('button', { name: 'Cập nhật', exact: true }).boundingBox();
+  if (!box || box.y + box.height > 780 || box.y < 0) throw new Error(`the button is off the screen: ${JSON.stringify(box)}`);
 });
 await scene('app-5-update-all-dark', { route: '/settings', records: old, theme: 'dark', locale: 'en' }, async (p) => {
   await p.getByRole('button', { name: /Extensions/ }).first().click();
@@ -58,6 +60,16 @@ await scene('app-7-delete-workspace', { route: '/json', store: { 'devtool-worksp
 });
 await scene('app-8-shortcuts', { route: '/settings' }, async (p) => {
   await p.getByRole('button', { name: /Phím tắt/ }).first().click(); await p.waitForTimeout(500);
+  await p.getByText('Mở Cài đặt', { exact: true }).scrollIntoViewIfNeeded(); await p.mouse.move(850, 700); await p.mouse.wheel(0, 700); await p.waitForTimeout(600);
 });
-await scene('app-9-hex', { route: '/base64' }, async (p, shot) => { await p.waitForTimeout(500); });
+await scene('app-9-hex', { route: '/json', clipboard: '48656c6c6f20446576546f6f6c' }, async (p) => {
+  await openPalette(p); await p.getByText('Từ clipboard').first().waitFor(); await p.keyboard.press('Enter');
+  await p.waitForTimeout(1500);
+  const values = await p.locator('textarea').evaluateAll((l) => l.map((x) => x.value));
+  if (!values.includes('Hello DevTool') && !(await p.evaluate(() => document.body.innerText)).includes('Hello DevTool')) throw new Error(`not decoded: ${JSON.stringify(values)}`);
+});
+await scene('app-10-group-last-used', { route: '/data-converter' }, async (p) => {
+  await p.getByRole('link', { name: /API Client/ }).first().click(); await p.waitForTimeout(500);
+  await p.getByRole('link', { name: /JSON & Data/ }).first().click(); await p.waitForURL(/data-converter/);
+});
 await finish();
