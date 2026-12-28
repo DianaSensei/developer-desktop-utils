@@ -168,20 +168,29 @@ export function ExtensionInstallDialog({ urls, marketId, marketIds, title, confi
           </div>
         ) : (
           <div className="space-y-2">
-            {previews.map((item) => (
-              <div key={item.url} className="rounded-lg border p-3 space-y-2">
-                {item.error ? (
-                  <Callout tone="error" size="sm">{item.error}</Callout>
-                ) : (
-                  <ExtensionManifestPreview
-                    manifest={item.manifest!}
-                    sourceUrl={item.url}
-                    targetTriple={targetTriple}
-                    replaced={item.replaced}
-                  />
-                )}
-              </div>
-            ))}
+            {/* Only the previews scroll: an update of everything is taller than
+                the window, and the button below has to stay in reach. */}
+            <div
+              className="max-h-[60vh] space-y-2 overflow-y-auto pr-1"
+              tabIndex={0}
+              role="group"
+              aria-label={title ?? t('settings.extensions.install.title')}
+            >
+              {previews.map((item) => (
+                <div key={item.url} className="rounded-lg border p-3 space-y-2">
+                  {item.error ? (
+                    <Callout tone="error" size="sm">{item.error}</Callout>
+                  ) : (
+                    <ExtensionManifestPreview
+                      manifest={item.manifest!}
+                      sourceUrl={item.url}
+                      targetTriple={targetTriple}
+                      replaced={item.replaced}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
 
             {needsAcknowledgement && (
               <div className="flex items-start gap-2">

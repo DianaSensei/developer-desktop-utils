@@ -247,6 +247,7 @@ describe('CommandPalette — cài đặt và tiện ích', () => {
     const input = await openAt();
     fireEvent.change(input, { target: { value: 'redis' } });
     await screen.findByText(/Look for "redis" in Extensions/);
+    screen.getByText(/installed separately, such as Redis/);
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(screen.getByTestId('section').textContent).toBe('extensions'));
   });

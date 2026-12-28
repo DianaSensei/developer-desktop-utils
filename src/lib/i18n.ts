@@ -218,6 +218,11 @@ export const DICTIONARY = {
   'palette.section.settings': { vi: 'Trong Cài đặt', en: 'In Settings' },
   'palette.section.extensions': { vi: 'Chưa cài', en: 'Not installed' },
   'palette.extensions.find': { vi: 'Tìm "{{query}}" trong Tiện ích', en: 'Look for "{{query}}" in Extensions' },
+  'palette.preview.setting': { vi: 'Mở mục này trong Cài đặt.', en: 'Opens this section of Settings.' },
+  'palette.preview.extensions': {
+    vi: 'Có tool không nằm sẵn trong app mà cài riêng, như Redis, Kafka, RabbitMQ và Containers. Mở Tiện ích để xem và cài.',
+    en: 'Some tools are not part of the app and are installed separately, such as Redis, Kafka, RabbitMQ and Containers. Open Extensions to see and install them.',
+  },
   'palette.workspace.switch': { vi: 'Chuyển sang', en: 'Switch to' },
   'palette.workspace.empty': { vi: 'Chưa có tab nào', en: 'No tabs yet' },
 

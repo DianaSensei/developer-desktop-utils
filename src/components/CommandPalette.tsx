@@ -394,6 +394,10 @@ export function CommandPalette() {
                 />
               ) : activeItem?.kind === 'workspace' ? (
                 <WorkspacePreview ws={activeItem.ws} name={activeItem.name} />
+              ) : activeItem?.kind === 'setting' ? (
+                <PlacePreview icon={SlidersHorizontal} name={activeItem.name} text={t('palette.preview.setting')} />
+              ) : activeItem?.kind === 'extensions' ? (
+                <PlacePreview icon={Puzzle} name={t('settings.section.extensions')} text={t('palette.preview.extensions')} />
               ) : null}
             </div>
           </div>
@@ -649,6 +653,20 @@ function WorkspaceRow({
       </span>
       {count !== null && <span className="shrink-0 text-[11px] text-fg-mute">{t('shell.workspace.tabCount', { n: count })}</span>}
     </button>
+  );
+}
+
+function PlacePreview({ icon: Icon, name, text }: { icon: typeof Puzzle; name: string; text: string }) {
+  return (
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-ctl w-ctl shrink-0 place-items-center rounded-sm border border-line bg-sunk">
+          <Icon className="h-4 w-4 text-acc-ink" />
+        </span>
+        <h3 className="min-w-0 truncate text-sm font-semibold">{name}</h3>
+      </div>
+      <p className="text-dense leading-relaxed text-fg-mute">{text}</p>
+    </div>
   );
 }
 
