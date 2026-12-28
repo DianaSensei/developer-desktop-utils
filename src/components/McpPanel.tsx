@@ -234,12 +234,12 @@ interface McpCall {
   at: number;
   client: string;
   tool: string;
-  outcome: 'ok' | 'error' | 'refused';
+  outcome: 'ok' | 'error' | 'refused' | 'cancelled';
   ms: number;
 }
 
 const SHOWN = 6;
-const TONE: Record<McpCall['outcome'], StatusChipTone> = { ok: 'ok', error: 'bad', refused: 'warn' };
+const TONE: Record<McpCall['outcome'], StatusChipTone> = { ok: 'ok', error: 'bad', refused: 'warn', cancelled: 'warn' };
 
 function RecentCalls({ m }: { m: M }) {
   const locale = useCurrentLocale();

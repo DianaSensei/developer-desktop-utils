@@ -91,8 +91,8 @@ describe('useMcpBridge — Tauri desktop', () => {
   beforeEach(() => {
     capturedCb = undefined;
     unlisten.mockClear();
-    listenMock.mockImplementation((_event: string, cb: CallHandler) => {
-      capturedCb = cb;
+    listenMock.mockImplementation((event: string, cb: CallHandler) => {
+      if (event === 'mcp:call') capturedCb = cb;
       return Promise.resolve(unlisten);
     });
   });
@@ -109,10 +109,10 @@ describe('useMcpBridge — Tauri desktop', () => {
     return invokeMock.mock.calls.find((c) => c[0] === 'mcp_respond' && (c[1] as { id: string }).id === id)?.[1] as { id: string; result: unknown; error: unknown };
   }
 
-  it('registers exactly one mcp:call listener', async () => {
+  it('listens for calls and for cancelled ones, once each', async () => {
     await renderBridge(makeStore(), vi.fn());
-    await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(1));
-    expect(listenMock.mock.calls[0][0]).toBe('mcp:call');
+    await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(2));
+    expect(listenMock.mock.calls.map((c) => c[0])).toEqual(['mcp:cancel', 'mcp:call']);
   });
 
   it('list_collections returns a summarized tree', async () => {
@@ -452,7 +452,7 @@ describe('useMcpBridge — Tauri desktop', () => {
       tests: [], logs: [], error: null,
     });
     const res = await call(store, 'run_request', { requestId: id, environmentId: 'e1' }, runRequest);
-    expect(runRequest).toHaveBeenCalledWith(expect.objectContaining({ id }), {}, undefined, 'e1', { recordHistory: true });
+    expect(runRequest).toHaveBeenCalledWith(expect.objectContaining({ id }), {}, expect.any(AbortSignal), 'e1', { recordHistory: true });
     expect((res.result as { response: { status: number } }).response.status).toBe(200);
   });
 
@@ -531,6 +531,84 @@ describe('useMcpBridge — Tauri desktop', () => {
     expect(response.bodyFullLength).toBe(25_000);
     expect(response.bodyBase64Omitted).toBe(true);
     expect(response).not.toHaveProperty('bodyBase64');
+  });
+
+  it('a long body can be read to its end, with nothing half-hidden at the cut', async () => {
+    const body = `${'x'.repeat(19_995)}SECRET-VALUE${'y'.repeat(30_000)}`;
+    const response = { status: 200, statusText: 'OK', ok: true, headers: [], body, contentType: 'text/plain', timeMs: 1, sizeBytes: 1 };
+    const store = makeStore();
+    const run = vi.fn().mockResolvedValue({ response, tests: [], logs: [], error: null, historyId: 'h1', sensitiveValues: ['SECRET-VALUE'] });
+    const res = (await call(store, 'run_request', { requestId: store.collections[0].items[0].id }, run)).result as { historyId: string; response: { body: string; bodyNextOffset: number } };
+    expect(res.historyId).toBe('h1');
+    expect(res.response.bodyNextOffset).toBe(20_000);
+    expect(res.response.body).not.toContain('SECR');
+
+    const history = [{ id: 'h1', at: 0, method: 'GET' as const, url: '/', status: 200, ok: true, timeMs: 1, response }];
+    const read = async (bodyOffset: number) =>
+      ((await call(makeStore({ history }), 'get_history_entry', { historyId: 'h1', bodyOffset })).result as { response: { body: string; bodyNextOffset?: number } }).response;
+    const second = await read(20_000);
+    const third = await read(second.bodyNextOffset!);
+    expect(body.slice(0, 20_000) + second.body + third.body).toBe(body);
+    expect(third.bodyNextOffset).toBeUndefined();
+  });
+
+  it('create_request fills in what the client left out', async () => {
+    const store = makeStore();
+    const res = await call(store, 'create_request', {
+      collectionId: 'c1',
+      request: { url: '/find?q=1', headers: [{ key: 'X-A', value: '1' }], body: { mode: 'json', raw: '{}' }, auth: { type: 'bearer', token: 'secret-token' } },
+    });
+    const saved = vi.mocked(store.addRequest).mock.calls[0][1];
+    expect(saved.params).toMatchObject([{ key: 'q', value: '1', enabled: true }]);
+    expect(saved.headers).toMatchObject([{ key: 'X-A', enabled: true, id: expect.stringMatching(/.+/) }]);
+    expect(saved.body).toEqual({ mode: 'json', raw: '{}', form: [] });
+    expect(saved.auth.oauth2.grantType).toBe('client_credentials');
+    expect(JSON.stringify(res.result)).not.toContain('secret-token');
+  });
+
+  it('refuses a field that a request does not have, at any depth', async () => {
+    const store = makeStore();
+    const named = async (tool: string, args: Record<string, unknown>) => (await call(store, tool, args)).error;
+    expect(await named('create_request', { collectionId: 'c1', request: { uri: '/x' } })).toContain('"request.uri" is not a field');
+    expect(await named('send_request', { request: { url: '/x', auth: { oauth2: { secret: 's' } } } })).toContain('"request.auth.oauth2.secret"');
+    expect(await named('set_node_auth', { collectionId: 'c1', auth: { bearer: 't' } })).toContain('"auth.bearer"');
+    expect(store.addRequest).not.toHaveBeenCalled();
+    expect(store.setNodeAuth).not.toHaveBeenCalled();
+    expect(await named('create_request', { collectionId: 'c1', request: { body: { mode: 'graphql', graphql: { query: '{a}' } } } })).toBeNull();
+  });
+
+  it('update_request takes back what get_request gave, and cannot change the id', async () => {
+    const store = makeStore();
+    const id = store.collections[0].items[0].id;
+    const read = (await call(store, 'get_request', { requestId: id })).result as ApiRequest;
+    await call(store, 'update_request', { requestId: id, patch: { ...read, id: 'other', name: 'Renamed' } });
+    const patch = vi.mocked(store.updateRequest).mock.calls[0][1];
+    expect(patch).toMatchObject({ name: 'Renamed' });
+    expect(patch).not.toHaveProperty('id');
+  });
+
+  it('a stored secret cannot be made visible by taking its mark off', async () => {
+    const environments: Environment[] = [{ id: 'e1', name: 'Prod', collectionId: null, variables: [{ id: 'v1', key: 'KEY', value: 'real-secret', enabled: true, secret: true }] }];
+    const store = makeStore({ environments });
+    const mask = '••••••••';
+    for (const [tool, args] of [
+      ['set_environment_variable', { environmentId: 'e1', key: 'KEY', secret: false }],
+      ['set_environment_variable', { environmentId: 'e1', key: 'KEY', value: mask, secret: false }],
+      ['update_environment', { environmentId: 'e1', patch: { variables: [{ key: 'KEY', value: mask, secret: false }] } }],
+    ] as const) {
+      const res = await call(store, tool, args as Record<string, unknown>);
+      expect(res.error).toContain('Nothing was changed');
+      expect(JSON.stringify(res)).not.toContain('real-secret');
+    }
+    expect(store.updateEnvironment).not.toHaveBeenCalled();
+
+    // Left out, the mark stays. With a new value it can go.
+    await call(store, 'update_environment', { environmentId: 'e1', patch: { variables: [{ key: 'KEY', value: mask }] } });
+    expect(store.updateEnvironment).toHaveBeenLastCalledWith('e1', { variables: [expect.objectContaining({ value: 'real-secret', secret: true })] });
+    await call(store, 'set_environment_variable', { environmentId: 'e1', key: 'KEY', enabled: false });
+    expect(store.updateEnvironment).toHaveBeenLastCalledWith('e1', { variables: [expect.objectContaining({ value: 'real-secret', secret: true, enabled: false })] });
+    const plain = await call(store, 'set_environment_variable', { environmentId: 'e1', key: 'KEY', value: 'open', secret: false });
+    expect(plain.result).toMatchObject({ variable: { value: 'open', secret: false } });
   });
 
   it('an unknown tool name is left alone rather than answered — another bridge may own it', async () => {
@@ -622,6 +700,6 @@ describe('useMcpBridge — Tauri desktop', () => {
     const { unmount } = await renderBridge(makeStore(), vi.fn());
     await waitFor(() => expect(capturedCb).toBeDefined());
     unmount();
-    expect(unlisten).toHaveBeenCalledTimes(1);
+    expect(unlisten).toHaveBeenCalledTimes(2);
   });
 });

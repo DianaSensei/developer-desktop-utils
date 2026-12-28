@@ -3,7 +3,7 @@
 Lets an AI client (Claude Code, Claude Desktop, Cursor, VS Code, Codex, …) work
 with DevTool's tools: send API requests and run collections, drive the mock
 server, look into Redis, Kafka, RabbitMQ and containers through the plugins,
-and use the encoding, JSON, JWT, data, time and port tools.
+and use the encoding, JSON, JWT, data, time, cron, DNS and port tools.
 
 **Opening DevTool is all it takes.** Every tool answers while the app is open,
 whatever is on its screen, and on a Mac also while its window is closed. When
@@ -46,21 +46,28 @@ All of this is in **Settings → MCP**:
 - **Each tool has a level:** off, read only, or full. Read only lets a client
   look but not change, delete or send anything. A tool starts at full.
 - **Recent calls** lists the last 100 calls since the app was opened: when,
-  which client, which tool, and how it ended. Arguments and results are not
+  which client, which tool, and how it ended, or that the client cancelled it. Arguments and results are not
   kept.
 
 The levels are enforced in the app before a call reaches a tool
 (`src-tauri/src/mcp_policy.rs`). A client can see its access and lower it
 (`devtool_mcp_limit_tool`), never raise it.
 
-Every tool also tells the client whether it only reads, or can overwrite and
-delete (MCP's `readOnlyHint` and `destructiveHint`). Clients use that to decide
-when to ask you first.
+Every tool also tells the client whether it only reads, can overwrite and
+delete, can be repeated without harm, and reaches other systems (MCP's
+`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`).
+Clients use that to decide when to ask you first.
+
+**A call that is not right does not run.** Arguments are checked in the app
+before a tool gets them: an unknown or misspelt name, a wrong type or a missing
+value is refused with what to change. So a call with `conectionId` does not end
+up on the connection you have open. DevTool takes 600 calls a minute and 64 at
+once, so a client in a loop cannot flood it, and refuses calls from web pages.
 
 **Credentials stay in the app.** The API Client's Vault is not reachable over
 MCP. A secret variable, and a password, token or key typed into a request,
 comes back as `••••••••`; a client that sends the dots back keeps what is
-stored. Values that a server echoes in a response are scrubbed like in History.
+stored, and can take the secret mark off a variable only with a new value. Values that a server echoes in a response are scrubbed like in History.
 Redis and RabbitMQ connections say whether there is a password, not which.
 
 ## How it works
@@ -80,6 +87,12 @@ event. The bridge that owns the tool answers with `mcp_respond`:
   this answers only while it is open, and Settings says so.
 - `McpManageBridge.tsx`: the `devtool_mcp_*` tools, and passing the settings on
   to Rust.
+
+The server speaks MCP 2026-07-28 (`server/discover`, `subscriptions/listen`) and
+the versions before it that open a session with `initialize`. When a client
+cancels a call, the app stops working on it. A long call, such as
+`run_collection`, reports how far it is, and each report gives it two more
+minutes, up to half an hour; without any report a call ends after two minutes.
 
 The two processes find each other through `<app data>/mcp-bridge.json` (port and
 a random token, readable by you only), which the server reads on every call, so
@@ -140,10 +153,10 @@ Requests & running:
 | `create_request` | Add a new request to a collection/folder. |
 | `search_requests` | Find saved requests by name, URL, method or folder. |
 | `send_request` | Send a request without saving it (it still lands in History). |
-| `run_collection` | Run a collection or folder in order, like one Runner iteration: one row per request, for at most 105 seconds. |
+| `run_collection` | Run a collection or folder in order, like one Runner iteration: one row per request. Reports progress, and stops after `maxSeconds` (105 unless the client asks for more, at most 1,500). |
 | `import_requests` | Import a cURL command, Postman collection or environment, OpenAPI spec or Bruno request from its text. Scripts are left out; import the file in the app to review and keep them. |
-| `list_history` / `get_history_entry` | What was sent lately, and one of those with its response. |
-| `run_request` | Actually send a request — pre-request script → send → post-response script → tests/assertions → History. Response bodies over 20,000 chars come back truncated (`bodyTruncated`/`bodyFullLength`); binary responses omit the base64 payload (`bodyBase64Omitted`); console logs are capped at 200 entries (`logsTruncated`/`logsFullCount`) with each entry cut at 2,000 chars — all since raw/unbounded output isn't useful to an MCP client and is expensive in tokens. |
+| `list_history` / `get_history_entry` | What was sent lately, and one of those with its response. `bodyOffset` reads on in a long body. |
+| `run_request` | Actually send a request — pre-request script → send → post-response script → tests/assertions → History. Response bodies over 20,000 chars come back in parts (`bodyTruncated`/`bodyFullLength`): `get_history_entry` with the answer's `historyId` and `bodyNextOffset` reads on; binary responses omit the base64 payload (`bodyBase64Omitted`); console logs are capped at 200 entries (`logsTruncated`/`logsFullCount`) with each entry cut at 2,000 chars — all since raw/unbounded output isn't useful to an MCP client and is expensive in tokens. |
 
 Folders & tree structure:
 
@@ -215,6 +228,8 @@ Tools without state:
 | `jwt_verify` / `jwt_sign` | Verify a JWT with a key, or make one. |
 | `data_convert` | Convert between JSON, YAML, TOML, XML and .properties. |
 | `time_convert` | Convert between Unix time, UTC and a time zone. |
+| `cron_next_runs` | When a Linux, Spring or Quartz cron expression runs next. |
+| `dns_lookup` | DNS records of a public name, asked at Cloudflare, Google, Quad9 or AdGuard. |
 | `list_ports` | Which programs listen on which ports, or who uses one port. |
 
 About MCP itself:

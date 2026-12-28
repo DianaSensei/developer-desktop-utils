@@ -6,6 +6,17 @@ the app.
 
 ## Unreleased
 
+### AI clients: fewer mistakes, longer work, newer MCP
+
+- **A call that is not right does not run.** A misspelt or missing argument is refused with what to change. Before, it was ignored, and a tool could act on the connection you had open instead of the one meant.
+- **Secrets are harder to get out:** a client can no longer make a stored secret visible by taking its secret mark off.
+- **Cancel works.** When you stop a call in the AI app, DevTool stops the request or the collection run too, and Recent calls shows it as cancelled.
+- **Long work is possible.** Running a collection reports its progress and can go on for up to 25 minutes when the AI app waits that long. It no longer holds up other calls.
+- **Long responses can be read to the end,** not only their first 20,000 characters.
+- **New tools:** when a cron expression runs next, and DNS records of a public name.
+- **MCP 2026-07-28** is supported beside the versions before it, so new clients learn about tools that you turn on or install without a restart.
+- **Fixed:** the MCP server that an AI app starts could stay behind for minutes when that app closed during a call.
+
 ### AI clients can use DevTool as soon as it is open
 
 - **Opening the app is all it takes.** Every tool answers Claude Code, Claude Desktop, Cursor and other MCP clients while DevTool is open, whatever is on screen. Before, most tools answered only while they were the one on screen, and with "Background MCP bridge" on the plugins did not answer at all. That setting is gone.

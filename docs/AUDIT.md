@@ -127,6 +127,9 @@ not in Rust: any webview code can call `artifact_installer_install`.
   that file can call the tools the app has registered, up to the level the user
   set per tool (`mcp_policy.rs`, checked in Rust before the webview sees a
   call). Tools answer whenever the app is open. The user can turn all of it off.
+  Requests with an `Origin`, or a `Host` other than loopback, are refused, and
+  calls are limited to 600 a minute and 64 at once. Arguments are checked
+  against the tool's schema (`mcp_args.rs`) before the webview sees them.
 - **Mock server** (`mockserver.rs`): binds where the user chooses
   (loopback by default, any address on request, including from an MCP
   client via `mock_set_bind`). Rhai scripts run with operation, depth,

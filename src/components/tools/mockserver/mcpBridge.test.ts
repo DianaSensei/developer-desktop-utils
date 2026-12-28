@@ -78,8 +78,8 @@ describe('useMcpBridge (Mock Server) — Tauri desktop', () => {
   beforeEach(() => {
     capturedCb = undefined;
     unlisten.mockClear();
-    listenMock.mockImplementation((_event: string, cb: CallHandler) => {
-      capturedCb = cb;
+    listenMock.mockImplementation((event: string, cb: CallHandler) => {
+      if (event === 'mcp:call') capturedCb = cb;
       return Promise.resolve(unlisten);
     });
   });
@@ -96,10 +96,10 @@ describe('useMcpBridge (Mock Server) — Tauri desktop', () => {
     return invokeMock.mock.calls.find((c) => c[0] === 'mcp_respond' && (c[1] as { id: string }).id === id)?.[1] as { id: string; result: unknown; error: unknown };
   }
 
-  it('registers exactly one mcp:call listener', async () => {
+  it('listens for calls and for cancelled ones, once each', async () => {
     await renderBridge(makeState());
-    await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(1));
-    expect(listenMock.mock.calls[0][0]).toBe('mcp:call');
+    await waitFor(() => expect(listenMock).toHaveBeenCalledTimes(2));
+    expect(listenMock.mock.calls.map((c) => c[0])).toEqual(['mcp:cancel', 'mcp:call']);
   });
 
   it('an mcp:call for a tool this bridge does not own is left unanswered', async () => {
@@ -145,11 +145,20 @@ describe('useMcpBridge (Mock Server) — Tauri desktop', () => {
     expect((res.result as Stub).id).toBe('new-stub-id');
   });
 
+  it('mock_add_stub completes rows, and does not take an id', async () => {
+    const state = makeState();
+    await call(state, 'mock_add_stub', { stub: { id: 's1', headers: [{ key: 'X-A', value: '1' }], matchers: [{ target: 'query', op: 'exists', key: 'q' }] } });
+    expect(state.addStub).toHaveBeenCalledWith({
+      headers: [{ id: expect.stringMatching(/.+/), key: 'X-A', value: '1', enabled: true }],
+      matchers: [{ id: expect.stringMatching(/.+/), target: 'query', op: 'exists', key: 'q', value: '' }],
+    });
+  });
+
   it('mock_update_stub patches an existing stub and errors on an unknown id', async () => {
     const state = makeState();
     const ok = await call(state, 'mock_update_stub', { stubId: 's1', patch: { name: 'Renamed' } });
     expect(state.updateStub).toHaveBeenCalledWith('s1', { name: 'Renamed' });
-    expect(ok.result).toEqual({ ok: true });
+    expect(ok.result).toMatchObject({ ok: true, stub: { id: 's1', name: 'Renamed' } });
 
     const bad = await call(state, 'mock_update_stub', { stubId: 'missing', patch: {} });
     expect(bad.error).toMatch(/No stub with id/);
@@ -247,6 +256,6 @@ describe('useMcpBridge (Mock Server) — Tauri desktop', () => {
     const { unmount } = await renderBridge(makeState());
     await waitFor(() => expect(capturedCb).toBeDefined());
     unmount();
-    expect(unlisten).toHaveBeenCalledTimes(1);
+    expect(unlisten).toHaveBeenCalledTimes(2);
   });
 });

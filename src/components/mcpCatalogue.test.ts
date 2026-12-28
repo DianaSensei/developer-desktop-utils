@@ -33,6 +33,23 @@ describe('built-in MCP catalogue', () => {
     }
   });
 
+  it('says what every object argument may hold, so that a misspelt field is refused', () => {
+    const open: string[] = [];
+    const walk = (schema: unknown, at: string) => {
+      if (!schema || typeof schema !== 'object') return;
+      const s = schema as { type?: unknown; properties?: Record<string, unknown>; items?: unknown; additionalProperties?: unknown };
+      if (s.type === 'object' && s.additionalProperties === undefined) open.push(at);
+      for (const [name, inner] of Object.entries(s.properties ?? {})) walk(inner, `${at}.${name}`);
+      walk(s.items, `${at}[]`);
+    };
+    // The top level is closed in Rust, for plugins too.
+    for (const tool of all) for (const [name, inner] of Object.entries(tool.inputSchema.properties ?? {})) walk(inner, `${tool.name}.${name}`);
+    // Claims are the caller's own, and the others are checked by their handlers.
+    expect(open.sort()).toEqual([
+      'create_request.request', 'jwt_sign.payload', 'mock_update_stub.patch', 'send_request.request', 'set_node_auth.auth',
+    ]);
+  });
+
   it('read-only access never covers a tool whose name says that it changes something', () => {
     const changes = /(^|_)(add|create|update|set|delete|rename|clone|duplicate|move|copy|import|run|send|start|stop|clear|limit)(_|$)/;
     const reads = all.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name);

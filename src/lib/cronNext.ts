@@ -65,6 +65,7 @@ function parseSet(field: string, min: number, max: number, alias: (s: string) =>
       hi = stepStr === undefined ? lo : max;
     }
     if (Number.isNaN(lo) || Number.isNaN(hi)) throw new Unsupported(part);
+    if (Math.min(lo, hi) < min || Math.max(lo, hi) > max) throw new Unsupported(part);
     if (wrap && hi < lo) hi += wrap;
     for (let v = lo; v <= hi; v += step) out.add(v);
   }
