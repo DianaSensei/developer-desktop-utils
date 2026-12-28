@@ -149,6 +149,12 @@ class Client {
     if (!e || !re.test(e.message)) throw new Error(`${name} should have been refused with ${re}: ${e?.message}`);
   }
 }
+// A client on 2026-07-28: no session, and it names itself with every request.
+class Modern extends Client {
+  constructor(command) { super(command, [], 'modern'); this.progress = []; this.p.stdout.on('data', (d) => { for (const l of String(d).split('\n')) if (l.includes('notifications/progress')) this.progress.push(JSON.parse(l).params); }); }
+  meta(more = {}) { return { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {}, 'io.modelcontextprotocol/clientInfo': { name: this.name, version: '1' }, ...more } }; }
+  ask(method, params) { return super.ask(method, { ...params, ...this.meta({ progressToken: `p${this.n}` }) }); }
+}
 const ok = (cond, what) => { if (!cond) throw new Error(`not so: ${what}`); };
 const has = (re) => async () => re.test(await text());
 const mcpSettings = async () => { await go('/settings'); await js("[...document.querySelectorAll('button, a')].find((x) => x.textContent.trim() === 'MCP cho AI').click()"); await until(has(/ứng dụng AI trên máy này/iu), 'the MCP settings', 15000); await sleep(500); };
@@ -185,7 +191,7 @@ client ??= await new Client(server).start();
 await scene('2-every-tool-listed-with-none-on-screen', async () => {
   let names = [];
   await until(async () => { names = (await client.tools()).map((t) => t.name); return ['redis_', 'kafka_', 'rabbit_', 'container_'].every((p) => names.some((n) => n.startsWith(p))); }, 'the plugins to register', 30000);
-  console.log(names.length, names.join(' '));
+  console.log(names.length, names.join(' ')); console.log('  list size', JSON.stringify(await client.tools()).length);
   for (const n of ['send_request', 'run_collection', 'mock_status', 'codec_encode', 'data_convert', 'redis_scan_keys', 'kafka_fetch_messages', 'rabbit_peek_messages', 'container_logs', 'devtool_mcp_status']) ok(names.includes(n), n);
   ok(new Set(names).size === names.length, 'no tool twice');
   const t = Object.fromEntries((await client.tools()).map((x) => [x.name, x.annotations]));
@@ -263,6 +269,106 @@ await scene('7-api-client', async () => {
   const run = JSON.stringify(await client.call('run_collection', { collectionId: made.id }));
   ok((run.match(/200/g) ?? []).length >= 2, 'both requests ran');
   local.close();
+});
+await scene('7b-wrong-arguments', async () => {
+  await client.refused('redis_delete_keys', { keys: ['order:1'], conectionId: 'other' }, /Nothing was run.*conectionId.*connectionId/s);
+  await client.refused('redis_get_key', {}, /"key" is required/);
+  await client.refused('redis_update_connection', { connectionId: 'r', patch: { hots: 'x' } }, /patch\.hots.*host/s);
+  await client.refused('send_request', { request: { url: 'http://localhost:1', haeders: [] } }, /request\.haeders/);
+  ok((await client.call('redis_get_key', { key: 'order:1' })).value === 'paid', 'nothing was deleted');
+  ok((await client.call('redis_scan_keys', { limit: '1' })).keys.length >= 1, 'a number sent as text');
+  const { port, token } = JSON.parse(fs.readFileSync(file('mcp-bridge.json'), 'utf8'));
+  const page = await fetch(`http://127.0.0.1:${port}/tools`, { headers: { authorization: `Bearer ${token}`, origin: 'https://example.com' } });
+  ok(page.status === 403, 'a web page is refused');
+});
+await scene('7c-secrets', async () => {
+  const { id } = await client.call('add_environment', { name: 'Demo env', variables: [{ key: 'KEY', value: 'demo-secret-value', secret: true }] });
+  await client.refused('set_environment_variable', { environmentId: id, key: 'KEY', secret: false }, /secret/);
+  ok(!JSON.stringify(await client.call('get_environment', { environmentId: id })).includes('demo-secret-value'), 'still masked');
+  // The host is 127.0.0.1 instead of localhost: another address, same server.
+  const moved = await client.call('redis_update_connection', { connectionId: 'r', patch: { host: '127.0.0.1' } });
+  ok(moved.hasPassword === false && /removed/.test(moved.note), 'the password did not go along');
+  await client.refused('redis_scan_keys', {}, /NOAUTH|auth/i);
+  await client.call('redis_update_connection', { connectionId: 'r', patch: { host: 'localhost', password: P.redis } });
+  ok((await client.call('redis_scan_keys', { pattern: 'order:*' })).keys.length === 2, 'back in');
+  await client.refused('redis_command', { command: ['EVAL', "return redis.call('FLUSHALL')", '0'] }, /not available/);
+  ok((await client.call('redis_command', { commands: [['SET', 'tmp:1', 'a'], ['APPEND', 'tmp:1', 'b'], ['DEL', 'tmp:1']] })).replies.length === 3, 'three commands');
+});
+await scene('7d-long-work-and-cancel', async () => {
+  const http = await import('node:http');
+  let gone = 0;
+  const local = http.createServer((q, r) => {
+    if (q.url.startsWith('/hang')) { r.on('close', () => { gone++; }); return; }
+    if (q.url.startsWith('/long')) { r.end('x'.repeat(50000)); return; }
+    setTimeout(() => r.end('{}'), 700);
+  }).listen(8124);
+  const modern = new Modern(server);
+  const made = await client.call('add_collection', { name: 'Slow' });
+  for (const n of [1, 2, 3]) await client.call('create_request', { collectionId: made.id, request: { name: `Step ${n}`, url: `http://localhost:8124/slow?n=${n}` } });
+  const run = modern.call('run_collection', { collectionId: made.id });
+  // A change is not held up by the run.
+  const from = Date.now();
+  await client.call('add_folder', { collectionId: made.id, name: 'Meanwhile' });
+  ok(Date.now() - from < 700, 'not held up');
+  ok((await run).ran === 3, 'ran');
+  console.log('  progress', JSON.stringify(modern.progress));
+  ok(modern.progress.length === 3 && modern.progress[2].progress === 3, 'three reports');
+  const long = await client.call('send_request', { request: { url: 'http://localhost:8124/long' } });
+  let body = long.response.body, next = long.response.bodyNextOffset;
+  while (next) { const { response } = await client.call('get_history_entry', { historyId: long.historyId, bodyOffset: next }); body += response.body; next = response.bodyNextOffset; }
+  ok(body.length === 50000, 'the whole body');
+  void modern.call('send_request', { request: { url: 'http://localhost:8124/hang' } }).catch(() => {});
+  await sleep(1500);
+  modern.send({ method: 'notifications/cancelled', params: { requestId: modern.n, ...modern.meta() } });
+  await until(async () => gone === 1, 'the request to end', 5000);
+  await mcpSettings(); await scrollTo('AI vừa gọi'); await sleep(500);
+  await until(has(/Đã huỷ/), 'the cancelled call in the list', 5000);
+  await shot('5-cancelled');
+  // Told of a tool that was turned off, since it asked for that.
+  modern.changed = 0;
+  void modern.ask('subscriptions/listen', { notifications: { toolsListChanged: true } }).catch(() => {});
+  await sleep(4000);
+  await level('Kafka Explorer', 'Tắt');
+  await until(async () => modern.changed > 0, 'the changed list', 10000);
+  await level('Kafka Explorer', 'Đầy đủ');
+  modern.p.stdin.end(); await sleep(500);
+  ok(modern.p.exitCode === 0, 'the server ended with its client');
+  local.close(); local.closeAllConnections();
+});
+await scene('7e-containers-more', async () => {
+  const modern = new Modern(server);
+  ok((await modern.call('container_pull_image', { image: 'hello-world' })).tag === 'latest', 'pulled');
+  await client.refused('container_pull_image', { image: 'localhost:1/none' }, /./);
+  console.log('  progress', JSON.stringify(modern.progress));
+  await client.call('container_set_limits', { containerId: 'redis', memoryMb: 256, memoryAndSwapMb: 256, cpus: 0.5 });
+  const { resources } = await client.call('container_inspect', { containerId: 'redis' });
+  ok(resources.memoryBytes === 256 * 1024 * 1024 && resources.nanoCpus === 5e8, 'the limits');
+  const disk = await client.call('container_disk_usage');
+  ok(disk.images.count >= 3 && disk.images.bytes > 0, 'disk usage');
+  await client.call('container_remove_volume', { name: 'demo-data' });
+  await client.call('container_remove_network', { name: 'demo-net' });
+  ok(!JSON.stringify(await client.call('container_list_volumes')).includes('demo-data'), 'the volume is gone');
+  ok((await client.call('container_prune', { what: 'unusedImages' })).deleted > 0, 'pruned');
+  ok((await client.call('container_list')).length === 3, 'the containers are all there');
+  modern.p.kill();
+});
+await scene('7f-rabbit-request', async () => {
+  await client.call('rabbit_create_queue', { queue: 'rpc' });
+  const api = (at, body) => fetch(`http://localhost:15672/api/${at}`, { method: 'POST', headers: { authorization: `Basic ${Buffer.from(`demo:${P.rabbit}`).toString('base64')}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  let on = true;
+  const service = (async () => { while (on) {
+    const got = await api('queues/%2F/rpc/get', { count: 1, ackmode: 'ack_requeue_false', encoding: 'auto' });
+    for (const m of got) console.log('  answered', JSON.stringify(await api('exchanges/%2F/amq.default/publish', { routing_key: m.properties.reply_to, payload: `pong ${m.payload}`, payload_encoding: 'string', properties: { correlation_id: m.properties.correlation_id } })));
+    await sleep(200);
+  } })();
+  try { ok((await client.call('rabbit_request', { routingKey: 'rpc', payload: 'ping' })).payload === 'pong ping', 'the reply'); } finally { on = false; await service; }
+  await client.refused('rabbit_request', { routingKey: 'nobody', payload: 'x', timeoutMs: 1000 }, /./);
+  const o = await client.call('rabbit_overview');
+  ok(o.nodes.length === 1 && o.nodes[0].alarms.length === 0, 'the node');
+});
+await scene('7g-small-tools', async () => {
+  ok((await client.call('cron_next_runs', { expression: '*/15 * * * *' })).runs.length === 5, 'cron');
+  ok((await client.call('dns_lookup', { name: 'example.com' })).answers.length > 0, 'dns');
 });
 await scene('8-hand-over', async () => {
   // Opening and closing the screen passes the tools from one listener to the
