@@ -16,6 +16,7 @@ the app.
 - **Update all extensions at once.** Settings → Extensions opens on what has a new version, and one confirmation covers all of them, still showing what each one asks for.
 - **Deleting a workspace with tabs asks first.**
 - **Keyboard Shortcuts** lists the keys of the API Client and the Text Editor in full, in your language.
+- **Errors from an extension say what went wrong,** without the technical words that DevTool put in front of them.
 - **Fixed:** decoding hex without spaces, such as `68656c6c6f`, gave an error.
 
 ### AI clients: fewer mistakes, longer work, newer MCP
