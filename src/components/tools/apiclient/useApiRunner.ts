@@ -103,12 +103,12 @@ export function useApiRunner(store: ApiStore, scriptTimeoutMs: number) {
         store.setCollectionVariables(owningCollectionId, rows);
       }
     }
-    if (!recordHistory) return;
+    if (!recordHistory) return undefined;
     // Values that must never be persisted in plaintext if the server happened
     // to echo them back in the response (see redactText in store.ts). Secret-
     // flagged environment variables get the same treatment as vault values.
     const sensitiveValues = sensitiveValuesFor(store.vaultVars, collectionEnv, globalEnv);
-    store.addHistory({
+    return store.addHistory({
       method: req.method, url: req.url,
       status: result.response?.status ?? 0,
       ok: result.response?.ok ?? false,
@@ -169,8 +169,8 @@ export function useApiRunner(store: ApiStore, scriptTimeoutMs: number) {
       collectionVars = Object.fromEntries(pendingRows.filter((v) => v.enabled && v.key).map((v) => [v.key, v.value]));
     }
     const result = await executeRequest(req, collectionEnv, globalEnv, signal, store.getInherited(req.id), jar, dataVars, scriptTimeoutRef.current, store.vaultVars, collectionVars);
-    persistResult(req, collectionEnv, globalEnv, result, options.recordHistory ?? false);
-    return { ...result, sensitiveValues: sensitiveValuesFor(store.vaultVars, collectionEnv, globalEnv) };
+    const historyId = persistResult(req, collectionEnv, globalEnv, result, options.recordHistory ?? false);
+    return { ...result, historyId, sensitiveValues: sensitiveValuesFor(store.vaultVars, collectionEnv, globalEnv) };
   }, [persistResult]);
 
   return { runRequest, persistResult, scriptTimeoutRef };

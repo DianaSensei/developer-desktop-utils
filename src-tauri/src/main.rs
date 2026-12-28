@@ -15,6 +15,7 @@ mod editor_search;
 mod editor_fs;
 mod netinfo;
 mod files;
+mod mcp_args;
 mod mcp_bridge;
 mod mcp_clients;
 #[cfg(unix)]
@@ -182,6 +183,7 @@ fn main() {
             ports::list_listening_ports,
             files::read_file_data_url,
             mcp_bridge::mcp_respond,
+            mcp_bridge::mcp_progress,
             mcp_bridge::mcp_sidecar_path,
             mcp_bridge::mcp_register_tools,
             mcp_bridge::mcp_unregister_tools,

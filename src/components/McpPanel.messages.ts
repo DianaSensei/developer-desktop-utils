@@ -48,6 +48,7 @@ export default defineMessages({
   ok: { vi: 'Xong', en: 'Done' },
   error: { vi: 'Lỗi', en: 'Error' },
   refused: { vi: 'Bị chặn', en: 'Refused' },
+  cancelled: { vi: 'Đã huỷ', en: 'Cancelled' },
 
   can_api_client: { vi: 'Xem, sửa, import và gửi request, chạy cả collection, đọc lịch sử.', en: 'Browse, edit, import and send requests, run a collection, read History.' },
   can_mock_server: { vi: 'Xem và sửa stub, bật tắt server, đọc log request.', en: 'Browse and edit stubs, start and stop the server, read its request log.' },
@@ -55,7 +56,7 @@ export default defineMessages({
   can_jwt: { vi: 'Đọc, kiểm tra và ký JWT.', en: 'Decode, verify and sign JWTs.' },
   can_json: { vi: 'Format, thu gọn và kiểm tra JSON.', en: 'Format, minify and validate JSON.' },
   can_data_converter: { vi: 'Đổi qua lại giữa JSON, YAML, TOML, XML và .properties.', en: 'Convert between JSON, YAML, TOML, XML and .properties.' },
-  can_unix_time: { vi: 'Đổi thời gian giữa Unix, UTC và múi giờ.', en: 'Convert times between Unix, UTC and time zones.' },
-  can_network: { vi: 'Xem cổng nào đang mở và chương trình nào dùng nó.', en: 'See which ports are open and which program uses them.' },
+  can_unix_time: { vi: 'Đổi thời gian giữa Unix, UTC và múi giờ, xem lịch cron chạy lúc nào.', en: 'Convert times between Unix, UTC and time zones, and see when a cron expression runs.' },
+  can_network: { vi: 'Xem cổng nào đang mở và chương trình nào dùng nó, tra DNS của một tên miền công khai.', en: 'See which ports are open and which program uses them, and look up the DNS records of a public name.' },
   can_plugin: { vi: 'Plugin đã cài.', en: 'Installed plugin.' },
 });

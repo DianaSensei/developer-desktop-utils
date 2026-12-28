@@ -131,6 +131,14 @@ trả lời hai lần. Mỗi `mcp_register_tools` phải đi kèm đúng một
 Khai `annotations` (`readOnlyHint`, `destructiveHint`) cho từng tool: mức
 "Chỉ đọc" trong Settings → MCP dựa vào đó. App cũ bỏ qua export này.
 
+- `inputSchema` phải kể đủ mọi tham số mà tool đọc: app từ chối tham số lạ, sai
+  kiểu hoặc thiếu trước khi plugin nghe thấy lời gọi. Với object lồng bên trong,
+  thêm `additionalProperties: false` để tên trường gõ sai cũng bị từ chối.
+- Nghe thêm `mcp:cancel` (`{ id }`): client đã bỏ lời gọi đó, hãy dừng việc.
+- Việc lâu thì gọi `mcp_progress` (`{ id, progress, total, message }`), số phải
+  tăng dần; mỗi lần báo cho thêm 2 phút, tối đa 30 phút. App cũ không có lệnh
+  này nên bỏ qua lỗi của nó.
+
 **Dùng React DÙNG CHUNG của app** — không tự bundle `react`/`react-dom`.
 Một bundle mang theo bản React riêng sẽ vỡ hook ("Invalid hook call" kinh
 điển, vì hook đọc trạng thái nội bộ gắn với ĐÚNG một instance React). App

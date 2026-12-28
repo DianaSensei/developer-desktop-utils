@@ -78,9 +78,8 @@ trash = "5"
 # Accept-Encoding sent, like `curl --compressed`) and the OS certificate store
 # (so a corporate root CA works as it does for curl), on top of bundled roots.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots", "http2", "gzip", "brotli", "deflate"] }
-
-[dev-dependencies]
-# Streams a body without Content-Length in artifact_installer.rs tests.
+# Streams a call's progress and answer (src/mcp_bridge.rs); already in the tree
+# through axum.
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [features]

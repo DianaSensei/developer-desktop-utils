@@ -1123,6 +1123,14 @@ changing it:
 - **Every tool needs hints** (`withHints`): `reads` is what a read-only tool may
   still do, so a tool that changes anything, or sends anything, must not be in
   it. What is in neither list counts as destructive.
+- **`inputSchema` is enforced** (`mcp_args.rs`): it has to name every argument
+  the handler reads, and nested objects need `additionalProperties: false`, or
+  `refuseUnknown()` in the handler when listing the fields would make the
+  catalogue long.
+- **A handler gets `{ signal, progress }`** as its second argument. Pass the
+  signal on to whatever takes time, and report progress from anything that can
+  take more than two minutes. Name such tools in `serial.long`, so that they do
+  not hold up the others.
 - **Credentials do not go out.** Mask them (`apiclient/mcpSecrets.ts`) and put
   the stored value back when the mask is written.
 - **The config files of other apps** are edited only on the user's click

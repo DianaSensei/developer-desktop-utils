@@ -18,11 +18,12 @@
 import { useEffect, useRef } from 'react';
 import { usePluginSdkFor } from '@/platform';
 import { isTauri } from '@/lib/platform';
-import { startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
+import { refuseUnknown, startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
+import { REDACTED_PLACEHOLDER } from './redact';
 import { redactText, type ApiStore } from './store';
-import type { ApiRequest, Auth, Environment, HistoryEntry, KeyValue, LogEntry, RequestBody, RequestScript, RequestSettings, TreeItem } from './types';
+import type { ApiRequest, Assertion, Auth, Environment, HistoryEntry, KeyValue, LogEntry, RequestBody, RequestScript, RequestSettings, TreeItem } from './types';
 import { API_CLIENT_MCP_TOOLS } from './mcpTools';
-import { newAuth, newEnvironment, newRequest, uid } from './types';
+import { newAssertion, newAuth, newEnvironment, newRequest, uid } from './types';
 import { keepAuth, keepRows, maskNode, maskRequest, maskRows } from './mcpSecrets';
 import { runInOrder } from './mcpRun';
 import { searchRequests } from './quickOpen';
@@ -37,7 +38,7 @@ export type RunRequestFn = (
   signal?: AbortSignal,
   envId?: string | null,
   options?: { recordHistory?: boolean },
-) => Promise<ExecResult & { sensitiveValues?: string[] }>;
+) => Promise<ExecResult & { sensitiveValues?: string[]; historyId?: string }>;
 
 /** Every string in a JSON-shaped value, with sensitive literals replaced. */
 function redactStrings<T>(value: T, sensitiveValues: string[] = []): T {
@@ -164,12 +165,42 @@ function mergeBody(current: RequestBody, patch: unknown): RequestBody {
   return {
     ...current,
     ...p,
+    ...(p.form ? { form: fillRows(p.form) } : {}),
     ...(p.graphql ? { graphql: { ...(current.graphql ?? { query: '', variables: '' }), ...p.graphql } } : {}),
   };
 }
 
 function mergeSettings(current: RequestSettings, patch: unknown): RequestSettings {
   return { ...current, ...((patch ?? {}) as Partial<RequestSettings>) };
+}
+
+/** Rows as the app stores them. A client may leave out what it has no opinion
+ *  on; without an id two rows would be edited as one. */
+function fillRows(rows: Partial<KeyValue>[]): KeyValue[] {
+  return rows.map((r) => ({ ...r, id: r.id || uid(), key: r.key ?? '', value: r.value ?? '', enabled: r.enabled ?? true }));
+}
+
+const fillAssertions = (rows: Partial<Assertion>[]): Assertion[] => rows.map((r) => ({ ...newAssertion(), ...r, id: r.id || uid() }));
+
+const BODY_EXTRAS = ['graphql', 'fileName', 'fileType', 'fileContent'].map((f) => `request.body.${f}`);
+
+/** A new request from the fields a client gave, each part complete. */
+function requestFrom(fields: unknown): ApiRequest {
+  const given = (fields ?? {}) as Partial<ApiRequest>;
+  const blank = newRequest();
+  refuseUnknown(given, blank, 'request', BODY_EXTRAS);
+  return newRequest({
+    ...given,
+    // The params table is what gets sent, so the query in the URL goes there.
+    params: given.params ? fillRows(given.params) : paramsFromUrl(given.url ?? '', []),
+    pathParams: fillRows(given.pathParams ?? []),
+    headers: fillRows(given.headers ?? []),
+    body: mergeBody(blank.body, given.body),
+    auth: mergeAuth(undefined, given.auth),
+    script: mergeScript(undefined, given.script),
+    assertions: fillAssertions(given.assertions ?? []),
+    settings: mergeSettings(blank.settings, given.settings),
+  });
 }
 
 function summarizeItems(items: TreeItem[]): unknown[] {
@@ -188,14 +219,16 @@ function summarizeItems(items: TreeItem[]): unknown[] {
 // bulk fields the caller didn't ask for.
 const MAX_RESPONSE_BODY_CHARS = 20_000;
 
-function summarizeResponseForMcp(response: ExecResult['response']): unknown {
+function summarizeResponseForMcp(response: ExecResult['response'], offset = 0): unknown {
   if (!response) return response;
   const { bodyBase64: _bodyBase64, body, ...rest } = response;
-  const truncated = body.length > MAX_RESPONSE_BODY_CHARS;
+  const end = offset + MAX_RESPONSE_BODY_CHARS;
+  const more = body.length > end;
   return {
     ...rest,
-    body: truncated ? body.slice(0, MAX_RESPONSE_BODY_CHARS) : body,
-    ...(truncated ? { bodyTruncated: true, bodyFullLength: body.length } : {}),
+    body: body.slice(offset, end),
+    ...(more || offset > 0 ? { bodyTruncated: true, bodyFullLength: body.length } : {}),
+    ...(more ? { bodyNextOffset: end } : {}),
     ...(response.binary ? { bodyBase64Omitted: true } : {}),
   };
 }
@@ -220,19 +253,21 @@ function summarizeLogsForMcp(allLogs: LogEntry[]): { logs: LogEntry[]; logsTrunc
 }
 
 function summarizeRun(raw: Awaited<ReturnType<RunRequestFn>>): unknown {
-  const { sensitiveValues, ...result } = raw;
   // Vault and secret-variable values never leave the app: the server can
   // echo them back (the final URL with an API key, a debug body), so the
-  // result gets the same scrub as History.
-  return redactStrings(
-    {
-      response: summarizeResponseForMcp(result.response),
-      tests: result.tests,
-      ...summarizeLogsForMcp(result.logs),
-      error: result.error,
-    },
-    sensitiveValues,
+  // result gets the same scrub as History. Before anything is cut short: half
+  // a secret would no longer be recognised.
+  const { response, tests, logs, error } = redactStrings(
+    { response: raw.response && { ...raw.response, bodyBase64: undefined }, tests: raw.tests, logs: raw.logs, error: raw.error },
+    raw.sensitiveValues,
   );
+  return {
+    ...(raw.historyId ? { historyId: raw.historyId } : {}),
+    response: summarizeResponseForMcp(response),
+    tests,
+    ...summarizeLogsForMcp(logs),
+    error,
+  };
 }
 
 function summarizeHistory(e: HistoryEntry) {
@@ -282,8 +317,13 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
     update_environment: async (args) => {
       const id = requireString(args.environmentId, 'environmentId');
       const env = requireEnvironment(store, id);
-      const patch = { ...((args.patch ?? {}) as Partial<Environment>) };
-      if (patch.variables) patch.variables = keepRows(patch.variables, env.variables);
+      const { name, collectionId, variables } = (args.patch ?? {}) as Partial<Environment>;
+      if (collectionId) requireCollection(store, collectionId);
+      const patch: Partial<Environment> = {
+        ...(name === undefined ? {} : { name }),
+        ...(collectionId === undefined ? {} : { collectionId }),
+        ...(variables === undefined ? {} : { variables: keepRows(fillRows(variables), env.variables) }),
+      };
       store.updateEnvironment(id, patch);
       return { ok: true };
     },
@@ -298,12 +338,14 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       const idx = env.variables.findIndex((v) => v.key === key);
       const variables = [...env.variables];
       if (idx >= 0) {
-        variables[idx] = {
-          ...variables[idx],
-          ...(typeof args.value === 'string' ? { value: keepRows([{ ...variables[idx], value: args.value }], [variables[idx]])[0].value } : {}),
+        const stored = variables[idx];
+        // Without a new value it is as if the client had sent the mask.
+        [variables[idx]] = keepRows([{
+          ...stored,
+          value: typeof args.value === 'string' ? args.value : stored.secret ? REDACTED_PLACEHOLDER : stored.value,
           ...(typeof args.enabled === 'boolean' ? { enabled: args.enabled } : {}),
           ...(typeof args.secret === 'boolean' ? { secret: args.secret } : {}),
-        };
+        }], [stored]);
       } else {
         variables.push({
           id: uid(),
@@ -352,14 +394,18 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
     update_request: async (args) => {
       const id = requireString(args.requestId, 'requestId');
       const { request } = findRequestWithCollection(store, id);
-      const patch = (args.patch ?? {}) as Partial<ApiRequest>;
+      // `id` and `type` come along when a client sends back what it read.
+      const { id: _id, type: _type, ...patch } = (args.patch ?? {}) as Partial<ApiRequest>;
       const merged: Partial<ApiRequest> = { ...patch };
+      if (patch.params) merged.params = fillRows(patch.params);
+      if (patch.pathParams) merged.pathParams = fillRows(patch.pathParams);
+      if (patch.assertions) merged.assertions = fillAssertions(patch.assertions);
       // The params table is what gets sent; the address bar keeps it in step
       // with the URL, so a URL patch has to as well.
       if (typeof patch.url === 'string' && !('params' in patch)) merged.params = paramsFromUrl(patch.url, request.params);
       if ('script' in patch) merged.script = mergeScript(request.script, patch.script);
       if ('auth' in patch) merged.auth = mergeAuth(request.auth, patch.auth);
-      if (patch.headers) merged.headers = keepRows(patch.headers, request.headers);
+      if (patch.headers) merged.headers = keepRows(fillRows(patch.headers), request.headers);
       if ('body' in patch) merged.body = mergeBody(request.body, patch.body);
       if ('settings' in patch) merged.settings = mergeSettings(request.settings, patch.settings);
       store.updateRequest(id, merged);
@@ -372,39 +418,44 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       requireCollection(store, collectionId);
       const folderId = typeof args.folderId === 'string' ? args.folderId : undefined;
       if (folderId) requireFolder(store, collectionId, folderId);
-      const req = newRequest((args.request ?? {}) as Partial<ApiRequest>);
+      const req = requestFrom(args.request);
       store.addRequest(collectionId, req, folderId);
       return maskRequest(req);
     },
 
-    run_request: async (args) => {
+    run_request: async (args, { signal }) => {
       const id = requireString(args.requestId, 'requestId');
       const { request } = findRequestWithCollection(store, id);
       // Recorded in History like a Send, as the tool description says.
-      return summarizeRun(await runRequest(request, {}, undefined, envIdArg(args), { recordHistory: true }));
+      return summarizeRun(await runRequest(request, {}, signal, envIdArg(args), { recordHistory: true }));
     },
 
     // A request that is not saved anywhere but History.
-    send_request: async (args) => {
-      const request = newRequest((args.request ?? {}) as Partial<ApiRequest>);
+    send_request: async (args, { signal }) => {
+      const request = requestFrom(args.request);
       if (!request.url.trim()) throw new Error('"request.url" is required');
-      if (!('params' in ((args.request ?? {}) as object))) request.params = paramsFromUrl(request.url, []);
-      return summarizeRun(await runRequest(request, {}, undefined, envIdArg(args), { recordHistory: true }));
+      return summarizeRun(await runRequest(request, {}, signal, envIdArg(args), { recordHistory: true }));
     },
 
-    run_collection: async (args) => {
+    run_collection: async (args, { signal, progress }) => {
       const collectionId = requireString(args.collectionId, 'collectionId');
       const requests = requestsUnder(store, collectionId, typeof args.folderId === 'string' ? args.folderId : undefined);
       if (requests.length === 0) throw new Error('There are no requests to run there.');
       const sensitive = new Set<string>();
       const report = await runInOrder(
         requests,
-        async (request, signal) => {
-          const result = await runRequest(request, {}, signal, envIdArg(args));
+        async (request, stop) => {
+          const result = await runRequest(request, {}, stop, envIdArg(args));
           for (const v of result.sensitiveValues ?? []) sensitive.add(v);
           return result;
         },
-        { stopOnFailure: args.stopOnFailure === true },
+        {
+          stopOnFailure: args.stopOnFailure === true,
+          ...(typeof args.maxSeconds === 'number' ? { timeLimitMs: args.maxSeconds * 1000 } : {}),
+          signal,
+          // A script can jump back, so more requests may run than there are.
+          onStep: (done, row) => progress(done, Math.max(done, requests.length), `${row.name}: ${row.ok ? 'ok' : 'failed'}`),
+        },
       );
       return redactStrings(report, [...sensitive]);
     },
@@ -448,7 +499,7 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       return {
         ...summarizeHistory(entry),
         request: entry.request && maskRequest(entry.request),
-        response: summarizeResponseForMcp(entry.response ?? null),
+        response: summarizeResponseForMcp(entry.response ?? null, typeof args.bodyOffset === 'number' ? args.bodyOffset : 0),
         tests: entry.tests ?? [],
         ...summarizeLogsForMcp(entry.logs ?? []),
       };
@@ -543,7 +594,7 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
     set_collection_variables: async (args) => {
       const collectionId = requireString(args.collectionId, 'collectionId');
       const stored = requireCollection(store, collectionId).variables ?? [];
-      store.setCollectionVariables(collectionId, keepRows((args.variables ?? []) as KeyValue[], stored));
+      store.setCollectionVariables(collectionId, keepRows(fillRows((args.variables ?? []) as KeyValue[]), stored));
       return { ok: true };
     },
 
@@ -569,6 +620,7 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       const collectionId = requireString(args.collectionId, 'collectionId');
       const nodeId = typeof args.nodeId === 'string' ? args.nodeId : null;
       const node = requireNode(store, collectionId, nodeId);
+      refuseUnknown(args.auth, newAuth(), 'auth');
       store.setNodeAuth(collectionId, nodeId, mergeAuth(node.auth, args.auth));
       return { ok: true };
     },
@@ -577,7 +629,7 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       const collectionId = requireString(args.collectionId, 'collectionId');
       const nodeId = typeof args.nodeId === 'string' ? args.nodeId : null;
       const node = requireNode(store, collectionId, nodeId);
-      store.setNodeHeaders(collectionId, nodeId, keepRows((args.headers ?? []) as KeyValue[], node.headers ?? []));
+      store.setNodeHeaders(collectionId, nodeId, keepRows(fillRows((args.headers ?? []) as KeyValue[]), node.headers ?? []));
       return { ok: true };
     },
 
@@ -589,7 +641,7 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       // One write: an add followed by updates in the same tick could undo
       // the add (it read the environments from this render).
       const name = typeof args.name === 'string' && args.name ? args.name : undefined;
-      const variables = Array.isArray(args.variables) ? (args.variables as KeyValue[]) : [];
+      const variables = fillRows((args.variables ?? []) as KeyValue[]);
       if (name === undefined && variables.length === 0) return { id: store.addEnvironment(collectionId) };
       const id = store.importEnvironment(newEnvironment(name ?? 'New Environment', collectionId, variables));
       return { id };
@@ -613,7 +665,7 @@ export function buildHandlers(store: ApiStore, runRequest: RunRequestFn): Record
       const name = requireString(args.name, 'name');
       const collectionId = (typeof args.collectionId === 'string' ? args.collectionId : null);
       if (collectionId) requireCollection(store, collectionId);
-      const env = newEnvironment(name, collectionId, (args.variables ?? []) as KeyValue[]);
+      const env = newEnvironment(name, collectionId, fillRows((args.variables ?? []) as KeyValue[]));
       const id = store.importEnvironment(env);
       return { id };
     },
@@ -634,7 +686,7 @@ export function useMcpBridge(store: ApiStore, runRequest: RunRequestFn): void {
       tools: { [sdk.id]: API_CLIENT_MCP_TOOLS },
       handlers: () => handlersRef.current,
       io: sdk.native,
-      serial: true,
+      serial: { long: ['run_request', 'send_request', 'run_collection'] },
     });
   }, [sdk]);
 }

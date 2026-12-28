@@ -2,6 +2,7 @@
 // them. Kept in sync by hand with the handlers in ./tools/*McpBridge.ts and
 // ./mcpUtilityHandlers.ts; mcpCatalogue.test.ts checks the names.
 import { withHints, type McpToolDef } from '@/lib/mcpBridge';
+import { DNS_RECORD_TYPES, DOH_PROVIDERS } from '@/lib/network';
 
 const CODEC_TOOLS: McpToolDef[] = [
   {
@@ -193,6 +194,19 @@ const TIME_TOOLS: McpToolDef[] = [
     description: 'Convert a time to UTC, a time zone and Unix seconds/milliseconds. `time` is a Unix timestamp (s, ms, µs or ns, told apart by size), an ISO/RFC 3339 string, a date, or a clock time today; leave it out for now. `timeZone` is an IANA name such as "Asia/Ho_Chi_Minh" and also says how to read a time that names no zone; it defaults to this computer\'s zone.',
     inputSchema: { type: 'object', properties: { time: { type: 'string' }, timeZone: { type: 'string' } } },
   },
+  {
+    name: 'cron_next_runs',
+    description: 'Work out when a cron expression runs next, in this computer\'s time zone. `flavor` says how to read it: linux (5 fields), spring (6, seconds first, days 0-7 with 0 and 7 = Sunday) or quartz (6 or 7, seconds first, days 1-7 with 1 = Sunday). Without it 5 fields are read as linux, 6 as spring and 7 as quartz.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        expression: { type: 'string', description: 'For example "*/15 9-17 * * MON-FRI"' },
+        flavor: { type: 'string', enum: ['linux', 'spring', 'quartz'] },
+        count: { type: 'integer', minimum: 1, maximum: 50, default: 5 },
+      },
+      required: ['expression'],
+    },
+  },
 ];
 
 const NETWORK_TOOLS: McpToolDef[] = [
@@ -201,9 +215,22 @@ const NETWORK_TOOLS: McpToolDef[] = [
     description: 'List the ports that programs on this computer listen on, with process name, pid, project folder, framework and command. Pass `port` to see who uses one port.',
     inputSchema: { type: 'object', properties: { port: { type: 'integer', minimum: 1, maximum: 65535 } } },
   },
+  {
+    name: 'dns_lookup',
+    description: 'Look up the DNS records of a name at a public resolver over HTTPS, past this computer\'s own cache and hosts file. The name goes to that resolver, so do not use it for internal host names. `type` "ALL" asks for all common types; "PTR" takes a name such as 8.8.8.8.in-addr.arpa.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        type: { type: 'string', enum: [...DNS_RECORD_TYPES, 'ALL'], default: 'A' },
+        resolver: { type: 'string', enum: DOH_PROVIDERS.map((p) => p.id), default: 'cloudflare' },
+      },
+      required: ['name'],
+    },
+  },
 ];
 
-const readOnly = (tools: McpToolDef[]) => withHints(tools, { reads: tools.map((t) => t.name), adds: [] });
+const readOnly = (tools: McpToolDef[]) => withHints(tools, { reads: tools.map((t) => t.name), adds: [], outside: ['dns_lookup'] });
 
 export const UTILITY_MCP_TOOLS: Record<string, McpToolDef[]> = {
   base64: readOnly(CODEC_TOOLS),

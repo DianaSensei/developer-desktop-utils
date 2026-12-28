@@ -874,8 +874,9 @@ export function useApiStore() {
   // — history —
 
   const addHistory = useCallback((entry: Omit<HistoryEntry, 'id' | 'at'>, sensitiveValues: string[] = []) => {
-    const lean = trimHistoryEntry(entry, sensitiveValues);
-    setHistory((prev) => [{ ...lean, id: uid(), at: Date.now() }, ...prev].slice(0, MAX_HISTORY));
+    const lean = { ...trimHistoryEntry(entry, sensitiveValues), id: uid(), at: Date.now() };
+    setHistory((prev) => [lean, ...prev].slice(0, MAX_HISTORY));
+    return lean.id;
   }, [setHistory]);
 
   const clearHistory = useCallback(() => setHistory([]), [setHistory]);

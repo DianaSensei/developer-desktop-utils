@@ -38,12 +38,20 @@ export function maskRows(rows: KeyValue[]): KeyValue[] {
   return rows.map((r) => (r.secret || SECRET_HEADERS.has(r.key.trim().toLowerCase()) ? { ...r, value: mask(r.value) } : r));
 }
 
-/** By row id, or by name for a client that made the rows anew. */
+/**
+ * By row id, or by name for a client that made the rows anew. A row that was
+ * secret stays secret unless the client says otherwise, and it can only say so
+ * with a new value: taking the mark off a kept value would show it.
+ */
 export function keepRows(rows: KeyValue[], stored: KeyValue[]): KeyValue[] {
   return rows.map((r) => {
-    if (r.value !== MASK) return r;
     const old = stored.find((s) => s.id === r.id && s.key === r.key) ?? stored.find((s) => s.key === r.key);
-    return { ...r, value: old?.value ?? '' };
+    const kept = r.value === MASK;
+    if (old?.secret && kept && r.secret === false) {
+      throw new Error(`"${r.key}" is a secret, so its stored value cannot be shown. Pass a new value to make it a plain variable, or ask the user to change it in DevTool. Nothing was changed.`);
+    }
+    const secret = r.secret ?? old?.secret;
+    return { ...r, value: kept ? old?.value ?? '' : r.value, ...(secret === undefined ? {} : { secret }) };
   });
 }
 

@@ -12,9 +12,10 @@
 import { useEffect, useRef } from 'react';
 import { usePluginSdkFor } from '@/platform';
 import { isTauri } from '@/lib/platform';
-import { startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
+import { refuseUnknown, startMcpBridge, type McpToolHandler } from '@/lib/mcpBridge';
 import type { MockServerState } from './useMockServer';
-import type { MockConfig, RequestLogEntry, Stub } from './types';
+import { newKeyValue } from '../apiclient/types';
+import { newMatcher, newStub, type MockConfig, type RequestLogEntry, type Stub } from './types';
 import { MOCK_SERVER_MCP_TOOLS } from './mcpTools';
 
 function requireString(v: unknown, name: string): string {
@@ -32,6 +33,15 @@ function requireStub(config: MockConfig, id: string): Stub {
 // table at a glance. Use mock_get_stub for one stub's full definition.
 function summarizeStub(s: Stub) {
   return { id: s.id, enabled: s.enabled, name: s.name, method: s.method, path: s.path, mode: s.mode, status: s.status };
+}
+
+/** Rows as the app stores them: without an id two would be edited as one. */
+function stubPatch(given: unknown): Partial<Stub> {
+  refuseUnknown(given, newStub(), 'stub');
+  const { id: _id, ...patch } = (given ?? {}) as Partial<Stub>;
+  if (patch.matchers) patch.matchers = patch.matchers.map((m) => ({ ...newMatcher(), ...m }));
+  if (patch.headers) patch.headers = patch.headers.map((h) => ({ ...newKeyValue(), ...h }));
+  return patch;
 }
 
 // Request/response bodies logged from real traffic can be arbitrarily large
@@ -73,13 +83,14 @@ export function buildHandlers(state: MockServerState): Record<string, McpToolHan
 
     mock_get_stub: async (args) => requireStub(state.config, requireString(args.stubId, 'stubId')),
 
-    mock_add_stub: async (args) => state.addStub((args.stub ?? {}) as Partial<Stub>),
+    mock_add_stub: async (args) => state.addStub(stubPatch(args.stub)),
 
     mock_update_stub: async (args) => {
       const id = requireString(args.stubId, 'stubId');
       requireStub(state.config, id);
-      state.updateStub(id, (args.patch ?? {}) as Partial<Stub>);
-      return { ok: true };
+      const patch = stubPatch(args.patch);
+      state.updateStub(id, patch);
+      return { ok: true, stub: summarizeStub({ ...requireStub(state.config, id), ...patch }) };
     },
 
     mock_duplicate_stub: async (args) => {
@@ -122,7 +133,7 @@ export function buildHandlers(state: MockServerState): Record<string, McpToolHan
       if (typeof args.host === 'string') patch.host = args.host;
       if (typeof args.port === 'number') patch.port = args.port;
       state.updateConfig(patch);
-      return { ok: true };
+      return { ok: true, ...(state.status.running ? { note: 'The running server keeps its old address until mock_stop and mock_start.' } : {}) };
     },
 
     mock_start: async () => state.start(),

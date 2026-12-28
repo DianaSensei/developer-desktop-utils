@@ -2,7 +2,8 @@
 // tools' code is loaded with the first call, not with the app.
 
 import type { McpToolHandler } from '@/lib/mcpBridge';
-import { listListeningPorts } from '@/lib/network';
+import { nextCronRuns, type CronFlavor } from '@/lib/cronNext';
+import { DOH_PROVIDERS, listListeningPorts, queryAllRecords, queryDns } from '@/lib/network';
 
 const FORMATS = ['json', 'yaml', 'toml', 'xml', 'properties'] as const;
 type Format = (typeof FORMATS)[number];
@@ -49,6 +50,40 @@ export const utilityHandlers: Record<string, McpToolHandler> = {
       weekday: new Intl.DateTimeFormat('en', { weekday: 'long', timeZone }).format(date),
       unixSeconds: Math.floor(date.getTime() / 1000),
       unixMilliseconds: date.getTime(),
+    };
+  },
+
+  cron_next_runs: async (args) => {
+    const expression = String(args.expression ?? '').trim();
+    const parts = expression.split(/\s+/);
+    const flavor = (args.flavor ?? { 5: 'linux', 6: 'spring', 7: 'quartz' }[parts.length]) as CronFlavor | undefined;
+    const allowed = { linux: [5], spring: [6], quartz: [6, 7] };
+    if (!flavor || !allowed[flavor].includes(parts.length)) {
+      throw new Error(`"${expression}" has ${parts.length} fields. Linux cron has 5, Spring 6 (seconds first), Quartz 6 or 7 (seconds first, year last).`);
+    }
+    const [seconds, minute, hour, dayOfMonth, month, dayOfWeek, year = ''] = flavor === 'linux' ? ['0', ...parts] : parts;
+    const found = nextCronRuns(flavor, { seconds, minute, hour, dayOfMonth, month, dayOfWeek, year }, new Date(), typeof args.count === 'number' ? args.count : 5);
+    if ('unsupported' in found) throw new Error(`"${found.unsupported}" is wrong here, or a form that DevTool cannot work out (W, LW, L-n).`);
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const { formatRFC3339InTz } = await import('./tools/DateTimeTool');
+    return {
+      flavor,
+      timeZone,
+      runs: found.runs.map((run) => formatRFC3339InTz(run, timeZone)),
+      ...(found.runs.length === 0 ? { note: found.searchedYears === null ? 'It never runs again.' : `It does not run in the next ${found.searchedYears} years.` } : {}),
+    };
+  },
+
+  dns_lookup: async (args, { signal }) => {
+    const name = String(args.name ?? '').trim();
+    if (!name) throw new Error('"name" is required');
+    const type = typeof args.type === 'string' ? args.type : 'A';
+    const provider = DOH_PROVIDERS.find((p) => p.id === args.resolver) ?? DOH_PROVIDERS[0];
+    const result = type === 'ALL' ? await queryAllRecords(name, provider, signal) : await queryDns(name, type, provider, false, signal);
+    return {
+      resolver: provider.label,
+      status: result.statusName,
+      answers: result.answers.map((a) => ({ name: a.name, type: a.typeName, ttl: a.ttl, data: a.data })),
     };
   },
 

@@ -32,6 +32,17 @@ describe('run_collection', () => {
     expect(jumped.results.map((r) => r.name)).toEqual(['Login', 'Logout']);
   });
 
+  it('reports each step, and ends when the client gave up', async () => {
+    const steps: string[] = [];
+    await runInOrder(requests, async () => answer(), { onStep: (done, row) => steps.push(`${done} ${row.name}`) });
+    expect(steps).toEqual(['1 Login', '2 List', '3 Logout']);
+
+    const client = new AbortController();
+    const run = vi.fn(async () => { client.abort(); return answer(); });
+    await expect(runInOrder(requests, run, { signal: client.signal })).rejects.toThrow();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('answers with what it has when time runs out', async () => {
     const report = await runInOrder(
       requests,

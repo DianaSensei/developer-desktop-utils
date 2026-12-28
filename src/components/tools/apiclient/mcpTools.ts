@@ -1,24 +1,76 @@
 // The API Client's MCP tools, registered by ./mcpBridge.ts. Kept in sync by
 // hand with `buildHandlers()` there; mcpCatalogue.test.ts checks the names.
 import { withHints, type McpToolDef } from '@/lib/mcpBridge';
+import { ASSERT_OPERATORS, HTTP_METHODS } from './types';
 
 const whereSchema = { type: 'string', enum: ['before', 'after', 'inside'], default: 'inside' };
 
-function kvArraySchema() {
-  return {
+const text = { type: 'string' };
+const flag = { type: 'boolean' };
+/** Every field optional, and no others: a field that DevTool does not know
+ *  would otherwise be stored and never used. */
+const fields = (properties: Record<string, unknown>) => ({ type: 'object', properties, additionalProperties: false });
+const rowsOf = (properties: Record<string, unknown>) => ({
+  type: 'array',
+  items: { ...fields({ id: text, key: text, value: text, enabled: { ...flag, default: true }, ...properties }), required: ['key'] },
+});
+
+const rows = rowsOf({});
+const variableRows = rowsOf({ secret: { ...flag, description: 'Its value is never shown to you. Taking the mark off needs a new value.' } });
+/** What the app may have kept on any row, so that rows read with a get tool
+ *  can be sent back as they are. */
+const fileFields = { kind: { type: 'string', enum: ['text', 'file'] }, contentType: text, fileName: text, fileType: text, fileContent: { ...text, description: 'Base64' } };
+
+const scriptSchema = fields({ req: { ...text, description: 'Pre-request script' }, res: { ...text, description: 'Post-response script' } });
+
+const requestFields = {
+  name: text,
+  method: { type: 'string', enum: HTTP_METHODS },
+  url: text,
+  params: rows,
+  pathParams: rows,
+  headers: rowsOf({ secret: flag }),
+  body: fields({
+    mode: { type: 'string', enum: ['none', 'json', 'xml', 'text', 'sparql', 'graphql', 'multipart', 'urlencoded', 'file'] },
+    raw: { ...text, description: 'Body of the modes json, xml, text and sparql' },
+    form: rowsOf(fileFields),
+    graphql: fields({ query: text, variables: text }),
+    fileName: text, fileType: text, fileContent: fileFields.fileContent,
+  }),
+  auth: fields({
+    type: { type: 'string', enum: ['none', 'inherit', 'bearer', 'basic', 'digest', 'apikey', 'oauth2'] },
+    token: text, username: text, password: text,
+    apiKey: fields({ key: text, value: text, placement: { type: 'string', enum: ['header', 'query'] } }),
+    oauth2: fields({
+      grantType: { type: 'string', enum: ['client_credentials', 'password'] },
+      tokenUrl: text, clientId: text, clientSecret: text, scope: text, username: text, password: text,
+    }),
+  }),
+  script: scriptSchema,
+  assertions: {
     type: 'array',
     items: {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        key: { type: 'string' },
-        value: { type: 'string' },
-        enabled: { type: 'boolean' },
-      },
-      required: ['id', 'key', 'value', 'enabled'],
+      ...fields({ id: text, expr: { ...text, description: 'For example res.status or res.body.id' }, operator: { type: 'string', enum: ASSERT_OPERATORS }, value: text, enabled: flag }),
+      required: ['expr', 'operator'],
     },
-  };
-}
+  },
+  tests: text,
+  settings: fields({
+    encodeUrl: flag, followRedirects: flag, maxRedirects: { type: 'integer', minimum: 0 },
+    timeout: { type: 'integer', minimum: 0, description: 'Milliseconds, 0 for none' },
+    tags: { type: 'array', items: text }, verifyTls: flag, transport: { type: 'string', enum: ['standard', 'native', 'curl'] },
+  }),
+};
+/** Every schema is sent to every client in every session, so the long one is
+ *  there once. The handlers check the fields of these (`refuseUnknown`). */
+const sameAs = (tool: string) => `Fields as in ${tool}`;
+const requestSchema = {
+  type: 'object',
+  properties: { name: text, method: requestFields.method, url: text, headers: rows },
+  description: `${sameAs('update_request')}; the common ones are listed here.`,
+};
+/** `id` and `type` are part of what get_request returns and change nothing. */
+const requestPatch = fields({ id: text, type: text, ...requestFields });
 
 function nullableString() {
   return { type: ['string', 'null'] };
@@ -42,10 +94,10 @@ const TOOLS: McpToolDef[] = [
         },
         {
             "name": "update_request",
-            "description": "Patch a request in place. `patch` is a partial ApiRequest — only included top-level fields change (e.g. { \"url\", \"method\" }). For the nested object fields — script ({req, res}, auth, body, settings — you may pass either the full object or just the part you're changing: patch.script = { \"req\": \"...\" } alone updates only the pre-request script and leaves the post-response script (res) untouched, same for auth.apiKey/.oauth2 and body.graphql. Array fields (params/headers/pathParams/assertions) still fully replace — pass every row you want kept.",
+            "description": "Patch a request in place. `patch` is a partial ApiRequest — only included top-level fields change (e.g. { \"url\", \"method\" }). For the nested object fields — script, auth, body, settings — you may pass either the full object or just the part you're changing: patch.script = { \"req\": \"...\" } alone updates only the pre-request script and leaves the post-response script (res) untouched, same for auth.apiKey/.oauth2 and body.graphql. Array fields (params/headers/pathParams/assertions) still fully replace — pass every row you want kept.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "requestId": { "type": "string" }, "patch": { "type": "object" } },
+                "properties": { "requestId": { "type": "string" }, "patch": requestPatch },
                 "required": ["requestId", "patch"]
             }
         },
@@ -54,13 +106,13 @@ const TOOLS: McpToolDef[] = [
             "description": "Create a new request in a collection (optionally inside a folder) and return it. `request` is a partial ApiRequest used as the initial values.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "collectionId": { "type": "string" }, "folderId": { "type": "string" }, "request": { "type": "object" } },
+                "properties": { "collectionId": { "type": "string" }, "folderId": { "type": "string" }, "request": requestSchema },
                 "required": ["collectionId"]
             }
         },
         {
             "name": "run_request",
-            "description": "Send a request through DevTool (same engine as Send): pre-request script → send → post-response script → tests/assertions → History. Returns response (body capped), tests, logs, and any error. Pass environmentId to override the active environment (null = \"No Environment\").",
+            "description": "Send a request through DevTool (same engine as Send): pre-request script → send → post-response script → tests/assertions → History. Returns response, tests, logs, and any error. A long body is cut off at bodyNextOffset: read on with get_history_entry and the historyId. Pass environmentId to override the active environment (null = \"No Environment\").",
             "inputSchema": {
                 "type": "object",
                 "properties": { "requestId": { "type": "string" }, "environmentId": nullableString() },
@@ -72,20 +124,21 @@ const TOOLS: McpToolDef[] = [
             "description": "Send a request without saving it to a collection (it still lands in History). `request` is a partial ApiRequest: { \"method\", \"url\", \"headers\", \"body\", \"auth\", ... }; {{variables}} of the active global environment work. Returns the same as run_request.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "request": { "type": "object" }, "environmentId": nullableString() },
+                "properties": { "request": { ...requestSchema, "required": ["url"] }, "environmentId": nullableString() },
                 "required": ["request"]
             }
         },
         {
             "name": "run_collection",
-            "description": "Run every request of a collection, or of one folder in it, in order, like one iteration of the Runner: scripts and setNextRequest included, variables carried from one request to the next. Returns one row per request (status, ms, failed tests, error) without bodies. Runs for at most 105 seconds.",
+            "description": "Run every request of a collection, or of one folder in it, in order, like one iteration of the Runner: scripts and setNextRequest included, variables carried from one request to the next. Returns one row per request (status, ms, failed tests, error) without bodies. Reports progress after each one. Stops after maxSeconds.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "collectionId": { "type": "string" },
                     "folderId": { "type": "string" },
                     "environmentId": nullableString(),
-                    "stopOnFailure": { "type": "boolean", "default": false }
+                    "stopOnFailure": { "type": "boolean", "default": false },
+                    "maxSeconds": { "type": "integer", "minimum": 1, "maximum": 1500, "default": 105, "description": "Raise it only if you wait longer than two minutes for a tool." }
                 },
                 "required": ["collectionId"]
             }
@@ -115,8 +168,8 @@ const TOOLS: McpToolDef[] = [
         },
         {
             "name": "get_history_entry",
-            "description": "Get one sent request from list_history with its response (body capped), tests and logs.",
-            "inputSchema": { "type": "object", "properties": { "historyId": { "type": "string" } }, "required": ["historyId"] }
+            "description": "Get one sent request from list_history with its response, tests and logs. The body comes in parts of 20,000 characters: pass bodyNextOffset as `bodyOffset` for the next one (History keeps the first 256 KB).",
+            "inputSchema": { "type": "object", "properties": { "historyId": { "type": "string" }, "bodyOffset": { "type": "integer", "minimum": 0, "default": 0 } }, "required": ["historyId"] }
         },
         {
             "name": "add_folder",
@@ -185,7 +238,7 @@ const TOOLS: McpToolDef[] = [
             "description": "Replace a collection's Collection Variables (shared defaults available to every request in it, regardless of active environment). Pass the full array you want it to end up with.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "collectionId": { "type": "string" }, "variables": kvArraySchema() },
+                "properties": { "collectionId": { "type": "string" }, "variables": variableRows },
                 "required": ["collectionId", "variables"]
             }
         },
@@ -197,10 +250,7 @@ const TOOLS: McpToolDef[] = [
                 "properties": {
                     "collectionId": { "type": "string" },
                     "nodeId": nullableString(),
-                    "script": {
-                        "type": "object",
-                        "properties": { "req": { "type": "string" }, "res": { "type": "string" } }
-                    }
+                    "script": scriptSchema
                 },
                 "required": ["collectionId", "script"]
             }
@@ -210,7 +260,7 @@ const TOOLS: McpToolDef[] = [
             "description": "Set the auth inherited by requests with auth.type=\"inherit\" under a collection/folder. nodeId=null (or omitted) = collection root; a folder id = that folder. `auth` may be the full Auth object or just the fields you're changing (including a nested partial apiKey/oauth2) — merges onto the node's existing auth rather than replacing it outright. A request's own auth is set via update_request's patch.auth instead.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "collectionId": { "type": "string" }, "nodeId": nullableString(), "auth": { "type": "object" } },
+                "properties": { "collectionId": { "type": "string" }, "nodeId": nullableString(), "auth": { "type": "object", "description": `${sameAs("update_request")}, patch.auth` } },
                 "required": ["collectionId", "auth"]
             }
         },
@@ -219,7 +269,7 @@ const TOOLS: McpToolDef[] = [
             "description": "Set the headers added to every request under a collection/folder (a request's own header of the same name overrides it). nodeId=null (or omitted) = collection root; a folder id = that folder. A request's own headers are set via update_request's patch.headers instead.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "collectionId": { "type": "string" }, "nodeId": nullableString(), "headers": kvArraySchema() },
+                "properties": { "collectionId": { "type": "string" }, "nodeId": nullableString(), "headers": rowsOf({ "secret": flag }) },
                 "required": ["collectionId", "headers"]
             }
         },
@@ -238,7 +288,7 @@ const TOOLS: McpToolDef[] = [
             "description": "Patch an environment. `patch` is a partial Environment object — { \"variables\": [...] } replaces the ENTIRE variables array (pass every row you want kept, not just changed ones), { \"name\": ... } renames it, { \"collectionId\": ... } moves it between global (null) and a collection's scope. To add/edit/remove one or a few variables without resending the rest, use set_environment_variable / delete_environment_variable instead.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "environmentId": { "type": "string" }, "patch": { "type": "object" } },
+                "properties": { "environmentId": { "type": "string" }, "patch": fields({ "id": text, "name": text, "collectionId": nullableString(), "variables": variableRows }) },
                 "required": ["environmentId", "patch"]
             }
         },
@@ -284,7 +334,7 @@ const TOOLS: McpToolDef[] = [
             "description": "Create a new environment and return its id. Omit collectionId for a global environment (available everywhere); pass one to scope it to that collection (Bruno-style — only available while working inside that collection). A collection can have any number of scoped environments (e.g. \"Local\"/\"Staging\"/\"Prod\"), same as the global list.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "collectionId": { "type": "string" }, "name": { "type": "string" }, "variables": kvArraySchema() }
+                "properties": { "collectionId": { "type": "string" }, "name": { "type": "string" }, "variables": variableRows }
             }
         },
         {
@@ -302,7 +352,7 @@ const TOOLS: McpToolDef[] = [
             "description": "Create an environment with a name, scope, and full variable set in one call (e.g. importing one from another tool). Returns the new id.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "name": { "type": "string" }, "collectionId": nullableString(), "variables": kvArraySchema() },
+                "properties": { "name": { "type": "string" }, "collectionId": nullableString(), "variables": variableRows },
                 "required": ["name"]
             }
         },
@@ -319,4 +369,9 @@ export const API_CLIENT_MCP_TOOLS = withHints(TOOLS, {
     'add_collection', 'rename_collection', 'clone_collection', 'add_environment', 'duplicate_environment',
     'import_environment', 'set_active_environment',
   ],
+  repeatable: [
+    'update_request', 'rename_item', 'rename_collection', 'set_collection_variables', 'set_node_script', 'set_node_auth',
+    'set_node_headers', 'update_environment', 'set_environment_variable', 'delete_environment_variable', 'set_active_environment',
+  ],
+  outside: ['run_request', 'send_request', 'run_collection', 'list_history', 'get_history_entry'],
 });

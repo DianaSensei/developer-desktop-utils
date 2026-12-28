@@ -5,9 +5,12 @@ import type { ExecResult } from './engine';
 import { describeJump, MAX_STEPS_PER_ITERATION, nextStepIndex } from './runnerFlow';
 import type { ApiRequest } from './types';
 
-/** Under the bridge's own limit (CALL_TIMEOUT in mcp_bridge.rs), so a long
- *  run answers with what it has instead of being cut off without a word. */
+/** Many clients give up on a call after two minutes, so a run is over before
+ *  that and answers with what it has. A client that waits longer asks for it. */
 const TIME_LIMIT_MS = 105_000;
+/** The bridge waits this long for the next sign of life (CALL_TIMEOUT in
+ *  mcp_bridge.rs), which is one finished request. */
+const REQUEST_LIMIT_MS = 105_000;
 
 export interface CollectionRunRow {
   id: string;
@@ -33,16 +36,25 @@ export interface CollectionRunReport {
 export async function runInOrder(
   requests: ApiRequest[],
   run: (request: ApiRequest, signal: AbortSignal) => Promise<ExecResult>,
-  { stopOnFailure = false, timeLimitMs = TIME_LIMIT_MS }: { stopOnFailure?: boolean; timeLimitMs?: number } = {},
+  { stopOnFailure = false, timeLimitMs = TIME_LIMIT_MS, signal, onStep }: {
+    stopOnFailure?: boolean;
+    timeLimitMs?: number;
+    /** Ends the run: nobody waits for it any more. */
+    signal?: AbortSignal;
+    onStep?: (done: number, row: CollectionRunRow) => void;
+  } = {},
 ): Promise<CollectionRunReport> {
   const names = requests.map((r) => r.name);
   const results: CollectionRunRow[] = [];
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), timeLimitMs);
+  const giveUp = () => limit.abort();
+  signal?.addEventListener('abort', giveUp, { once: true });
   let stopped: string | undefined;
   try {
     let index: number | null = requests.length > 0 ? 0 : null;
     while (index !== null) {
+      signal?.throwIfAborted();
       if (limit.signal.aborted) {
         stopped = `The time limit of ${Math.round(timeLimitMs / 1000)} seconds was reached. Run the remaining requests on their own.`;
         break;
@@ -55,7 +67,7 @@ export async function runInOrder(
       const row: CollectionRunRow = { id: request.id, name: request.name, method: request.method, url: request.url, status: 0, ms: 0, ok: false };
       let next: string | null | undefined;
       try {
-        const result = await run(request, limit.signal);
+        const result = await withLimit(limit.signal, (s) => run(request, s));
         const failedTests = result.tests.filter((t) => !t.passed).map(({ name, error }) => ({ name, ...(error ? { error } : {}) }));
         row.status = result.response?.status ?? 0;
         row.ms = Math.round(result.response?.timeMs ?? 0);
@@ -67,6 +79,7 @@ export async function runInOrder(
         row.error = e instanceof Error ? e.message : String(e);
       }
       results.push(row);
+      onStep?.(results.length, row);
       if (stopOnFailure && !row.ok) {
         stopped = `"${request.name}" failed.`;
         break;
@@ -75,7 +88,22 @@ export async function runInOrder(
     }
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', giveUp);
   }
   const failed = results.filter((r) => !r.ok).length;
   return { ok: failed === 0 && !stopped, ran: results.length, failed, results, ...(stopped ? { stopped } : {}) };
+}
+
+/** Runs `work` with a signal that also ends it after `REQUEST_LIMIT_MS`. */
+async function withLimit<T>(outer: AbortSignal, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const own = new AbortController();
+  const end = () => own.abort();
+  const timer = setTimeout(end, REQUEST_LIMIT_MS);
+  outer.addEventListener('abort', end, { once: true });
+  try {
+    return await work(own.signal);
+  } finally {
+    clearTimeout(timer);
+    outer.removeEventListener('abort', end);
+  }
 }
