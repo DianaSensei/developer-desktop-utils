@@ -54,6 +54,7 @@ export async function start(out, { sidecars = [], installed }) {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'chrome' });
   const seen = new Set();
+  const vault = new Map(); // kept between scenes, like the real one
   let failed = 0;
   async function scene(name, { route = '/', store: extra = {}, locale = 'vi', theme = 'light', clipboard = '', records }, run) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 780 }, deviceScaleFactor: 1.5, colorScheme: theme });
@@ -62,7 +63,7 @@ export async function start(out, { sidecars = [], installed }) {
     page.on('console', (m) => { if (m.type() === 'error') console.log(name, 'console', m.text().slice(0, 300)); });
     page.setDefaultTimeout(8000);
     const store = { 'devtool-onboarding-completed': 'true', 'devtool-theme': theme, 'devtool-theme-shadow': theme, 'devtool-locale': locale, ...extra };
-    const vault = new Map(); const reqs = new Map(); let rid = 1;
+    const reqs = new Map(); let rid = 1;
     const list = records ?? installed ?? [];
     await page.exposeFunction('__host', async (cmd, args, headers) => {
       if (cmd === 'settings_load') return { entries: store, recovered: null };

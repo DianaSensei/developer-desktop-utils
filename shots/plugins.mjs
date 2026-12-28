@@ -70,7 +70,7 @@ await scene('kafka-4-send', inKafka({ view: 'produce' }), async (p, shot) => {
   await p.getByText(/partition \d+ @ offset/).waitFor(); await shot('sent');
   const text = await p.locator('.cm-content').last().innerText();
   expect(/90071992547409931234/.test(text) && /10\.50/.test(text) && !/\n\n/.test(text), `the payload as typed, got ${JSON.stringify(text)}`);
-  await button(p, 'Batch').click();
+  await p.getByText('Batch', { exact: true }).click();
   await p.locator('.cm-content').last().click(); await p.keyboard.press('Control+a'); await p.keyboard.insertText('không phải JSON'); await p.keyboard.press('Control+Enter');
   await p.getByText('Batch value must be valid JSON').waitFor(); await p.waitForTimeout(6500);
   expect(await p.getByText('Batch value must be valid JSON').isVisible(), 'the error still there after 6.5 s');
@@ -112,10 +112,12 @@ const inDocker = (over) => at('container-manager', { selectedConnId: did, connec
 await scene('containers-2-start-failed', inDocker(), async (p) => {
   const row = p.locator('tr', { hasText: 'web-frontend-v2' }); await row.waitFor(); await row.hover(); await row.getByTitle('Start').click();
   await p.getByTitle('Dismiss').waitFor({ timeout: 20000 }); expect(await row.isVisible(), 'the list still there');
+  const said = await body(p); expect(/web-frontend-v2: .*port is already allocated/.test(said) && !/gọi dịch vụ|status code/.test(said), 'a plain reason');
 });
 await scene('containers-3-several-failed', inDocker(), async (p) => {
   for (const n of ['web-frontend-v2', 'admin-ui', 'nightly-job']) await p.locator('tr', { hasText: n }).getByTitle('Select container').click();
-  await button(p, 'Start').last().click(); await p.getByTitle('Dismiss').waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+  await button(p, 'Start').first().click(); await p.getByTitle('Dismiss').waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+  expect(/2 of 3 failed \(/.test(await body(p)), 'which of the three failed');
 });
 sidecars.forEach((s) => s.proc.kill());
 await finish();
