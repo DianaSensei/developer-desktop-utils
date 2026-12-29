@@ -18,6 +18,7 @@ import { MAX_WORKSPACES } from '@/lib/workspaces';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ContextMenu, useContextMenu } from '@/components/ui/context-menu';
 import { requestCommandPalette } from '@/components/CommandPalette';
 
@@ -331,8 +332,16 @@ function WorkspaceSwitcher({ compact }: { compact: boolean }) {
   const nameOf = (i: number) => workspaceLabel(workspaces[i], i, (n) => t('shell.workspace.defaultName', { n }));
   const activeIndex = workspaces.indexOf(active);
   const activeName = nameOf(activeIndex);
+  // A workspace holds a set of tabs and their layout and has no undo, so one
+  // with something in it asks first.
+  const [confirming, setConfirming] = useState<{ id: string; name: string; tabs: number } | null>(null);
+  const requestDelete = () => {
+    if (active.toolIds.length === 0) deleteWorkspace(active.id);
+    else setConfirming({ id: active.id, name: activeName, tabs: active.toolIds.length });
+  };
 
   return (
+    <>
     <DropdownMenu className="shrink-0">
       <DropdownMenuTrigger
         title={t('shell.workspace.switcher', { name: activeName })}
@@ -379,11 +388,22 @@ function WorkspaceSwitcher({ compact }: { compact: boolean }) {
           {t('shell.workspace.rename')}
         </DropdownMenuItem>
         {workspaces.length > 1 && (
-          <DropdownMenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => deleteWorkspace(active.id)}>
+          <DropdownMenuItem danger icon={<Trash2 className="h-3.5 w-3.5" />} onClick={requestDelete}>
             {t('shell.workspace.delete')}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+    {confirming && (
+      <ConfirmDialog
+        open
+        onOpenChange={(open) => { if (!open) setConfirming(null); }}
+        title={t('shell.workspace.deleteTitle', { name: confirming.name })}
+        description={t('shell.workspace.deleteBody', { n: confirming.tabs })}
+        confirmLabel={t('shell.workspace.delete')}
+        onConfirm={() => deleteWorkspace(confirming.id)}
+      />
+    )}
+    </>
   );
 }

@@ -6,6 +6,19 @@ the app.
 
 ## Unreleased
 
+### Finding things takes fewer steps
+
+- **Search works in Vietnamese**, with or without marks: `mã hoá`, `so sánh`, `đổi giờ`, `cài đặt` find their tool in the sidebar, in `⌘K` and in the shortcut settings.
+- **`⌘K` finds settings** by name or by what is in them (`dark mode`, `ngôn ngữ`, `backup`) and opens that section. `⌘,` (`Ctrl+,`) opens Settings.
+- **`⌘K` brings what you copied along.** Picking the suggestion for copied JSON, a token, a cron expression, a timestamp, a link, Base64 or hex opens the tool with it filled in. Before, you pasted it a second time.
+- **Redis, Kafka, RabbitMQ and Docker** lead to Settings → Extensions while they are not installed, instead of "nothing found". The welcome screen mentions them.
+- **A group in the sidebar opens the tool of it you used last,** not always its first.
+- **Update all extensions at once.** Settings → Extensions opens on what has a new version, and one confirmation covers all of them, still showing what each one asks for.
+- **Deleting a workspace with tabs asks first.**
+- **Keyboard Shortcuts** lists the keys of the API Client and the Text Editor in full, in your language.
+- **Errors from an extension say what went wrong,** without the technical words that DevTool put in front of them.
+- **Fixed:** decoding hex without spaces, such as `68656c6c6f`, gave an error.
+
 ### AI clients: fewer mistakes, longer work, newer MCP
 
 - **A call that is not right does not run.** A misspelt or missing argument is refused with what to change. Before, it was ignored, and a tool could act on the connection you had open instead of the one meant.

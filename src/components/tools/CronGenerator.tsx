@@ -9,6 +9,7 @@ import { IconTurn } from '@/components/ui/icon-motion';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { HelpCircle, Lightbulb, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useHandedText } from '@/hooks/useHandedText';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useInputHistory } from '@/hooks/useInputHistory';
 import { CopyButton } from '@/components/ui/copy-button';
@@ -662,6 +663,7 @@ export function CronGenerator() {
   };
 
   useQuickPaste((text) => updateExpression(text.trim()));
+  useHandedText('cron-generator', (text) => updateExpression(text.trim()));
   useInputHistory(expression, updateExpression);
 
   const [resets, setResets] = useState(0);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, RefreshCw, Trash2 } from 'lucide-react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useExtensionUpdates } from '@/contexts/ExtensionUpdateContext';
 import { isTauri } from '@/lib/platform';
@@ -15,6 +15,7 @@ import {
   listInstalledArtifacts,
   recordKey,
   uninstallArtifact,
+  type ArtifactUpdateAvailable,
   type InstalledArtifactRecord,
 } from '@/platform';
 
@@ -38,13 +39,29 @@ function coupledLabel(record: InstalledArtifactRecord): string {
   return record.kind === 'plugin' ? record.manifest.label : record.manifest.bin;
 }
 
+/** The manifest URLs of several updates, each once, with the market each one
+ *  belongs to. A plugin update from a market already brings its sidecar, so
+ *  that one is not updated a second time from its older source. */
+function updateBatch(updates: ArtifactUpdateAvailable[]): { urls: string[]; marketIds: Record<string, string | undefined> } {
+  const marketIds: Record<string, string | undefined> = {};
+  for (const u of updates) {
+    const { record } = u;
+    const broughtByPlugin = record.kind === 'service' && updates.some(
+      (p) => p.record.kind === 'plugin' && p.record.manifest.service?.bin === record.manifest.bin && p.updateUrls.length > 1,
+    );
+    if (broughtByPlugin) continue;
+    for (const url of u.updateUrls) if (!(url in marketIds)) marketIds[url] = record.marketId;
+  }
+  return { urls: Object.keys(marketIds), marketIds };
+}
+
 /** Action awaiting confirmation on a row. Updates confirm in the install
  *  dialog instead. */
 type PendingServiceAction = 'uninstall';
 
 export function SettingsInstalledExtensions() {
   const { t } = useLocale();
-  const { updates: autoUpdates } = useExtensionUpdates();
+  const { updates: autoUpdates, refresh: refreshUpdates } = useExtensionUpdates();
 
   const [installed, setInstalled] = useState<InstalledArtifactRecord[]>([]);
   const [rowBusy, setRowBusy] = useState<Record<string, boolean>>({});
@@ -57,10 +74,14 @@ export function SettingsInstalledExtensions() {
   );
   const [needsRestart, setNeedsRestart] = useState(false);
   const [updateTarget, setUpdateTarget] = useState<InstalledArtifactRecord | null>(null);
+  /** Every update known when "Update all" was pressed; null when closed. */
+  const [updatingAll, setUpdatingAll] = useState<ArtifactUpdateAvailable[] | null>(null);
   // Stable per target so the dialog does not refetch on unrelated renders.
+  const batch = useMemo(() => (updatingAll ? updateBatch(updatingAll) : null), [updatingAll]);
   const updateUrls = useMemo(
-    () => (updateTarget ? (rowUpdateUrls[recordKey(updateTarget)] ?? [updateTarget.sourceUrl]) : []),
-    [updateTarget, rowUpdateUrls],
+    () => batch?.urls
+      ?? (updateTarget ? (rowUpdateUrls[recordKey(updateTarget)] ?? [updateTarget.sourceUrl]) : []),
+    [batch, updateTarget, rowUpdateUrls],
   );
 
   const refresh = useCallback(async () => {
@@ -136,12 +157,12 @@ export function SettingsInstalledExtensions() {
   };
 
   const handleUpdated = () => {
-    if (updateTarget) {
-      const key = recordKey(updateTarget);
-      setRowUpdateVersion((prev) => ({ ...prev, [key]: undefined }));
-    }
+    const keys = updatingAll ? updatingAll.map((u) => u.key) : updateTarget ? [recordKey(updateTarget)] : [];
+    setRowUpdateVersion((prev) => ({ ...prev, ...Object.fromEntries(keys.map((key) => [key, undefined])) }));
     setNeedsRestart(true);
     void refresh();
+    // The dot and the counts outside this list follow the same check.
+    void refreshUpdates();
   };
 
   const handleConfirmServiceAction = (record: InstalledArtifactRecord) => {
@@ -186,6 +207,20 @@ export function SettingsInstalledExtensions() {
           }
         >
           {t('settings.extensions.restart.needed')}
+        </Callout>
+      )}
+
+      {autoUpdates.length > 1 && (
+        <Callout
+          tone="info"
+          size="sm"
+          actions={
+            <Button size="sm" onClick={() => setUpdatingAll(autoUpdates)}>
+              {t('settings.extensions.installed.updateAll')}
+            </Button>
+          }
+        >
+          {t('settings.extensions.installed.updatesReady', { count: autoUpdates.length })}
         </Callout>
       )}
 
@@ -260,15 +295,8 @@ export function SettingsInstalledExtensions() {
                   </div>
                   <div className="flex shrink-0 gap-1.5">
                     {updateVersion && updateVersion !== 'up-to-date' ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleUpdateClick(record)}
-                        disabled={busy}
-                        aria-label={t('settings.extensions.installed.update')}
-                        title={t('settings.extensions.installed.update')}
-                      >
-                        <Download className="h-3.5 w-3.5" />
+                      <Button size="sm" onClick={() => handleUpdateClick(record)} disabled={busy}>
+                        {t('settings.extensions.installed.update')}
                       </Button>
                     ) : (
                       <Button
@@ -332,9 +360,14 @@ export function SettingsInstalledExtensions() {
       <ExtensionInstallDialog
         urls={updateUrls}
         marketId={updateTarget?.marketId}
-        open={updateTarget !== null}
+        marketIds={batch?.marketIds}
+        title={t('settings.extensions.installed.updateTitle')}
+        confirmLabel={t('settings.extensions.installed.update')}
+        open={updateTarget !== null || updatingAll !== null}
         onOpenChange={(next) => {
-          if (!next) setUpdateTarget(null);
+          if (next) return;
+          setUpdateTarget(null);
+          setUpdatingAll(null);
         }}
         onInstalled={handleUpdated}
       />

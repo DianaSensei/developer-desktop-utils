@@ -24,6 +24,7 @@ describe('detectClipboardIntent', () => {
         kind: 'jwt',
         toolId: 'base64',
         search: '?tab=jwt',
+        target: 'base64:jwt',
         reasonKey: 'clipboard.reason.jwt',
       });
     });
@@ -90,6 +91,7 @@ describe('detectClipboardIntent', () => {
       expect(detectClipboardIntent('https://example.com/path?x=1')).toEqual({
         kind: 'url',
         toolId: 'qrcode',
+        target: 'qrcode',
         reasonKey: 'clipboard.reason.url',
       });
     });

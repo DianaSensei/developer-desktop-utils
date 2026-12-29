@@ -23,11 +23,13 @@ import {
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useDesktopChrome } from '@/hooks/useDesktopChrome';
+import { useSettingsShortcut } from '@/hooks/useSettingsShortcut';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useThemeSync, triggerThemeTransition } from '@/hooks/useThemeSync';
 import { TOOL_DEF_MAP, DEFAULT_TOOL_ORDER } from '@/lib/toolDefs';
 import { allTools, toolPath } from '@/lib/toolRegistry';
 import { buildNavEntries, countFavoriteEntries, type NavEntry } from '@/lib/toolGroups';
+import { getRecentTools } from '@/lib/recentTools';
 import { searchTools, toolMatchesQuery } from '@/lib/toolSearch';
 import { useLiveConnections } from '@/lib/liveConnections';
 import { useNavBadges } from '@/lib/navBadges';
@@ -197,6 +199,8 @@ function NavScrollArea({
   const [hasMore, setHasMore] = useState(false);
   const liveIds = useLiveConnections();
   const badges = useNavBadges();
+  // Read again on every navigation, which is what changes it.
+  const recentTools = getRecentTools();
 
   // Section labels ("Favorites" / "All tools") only make sense when favourites
   // are pinned to the top of the full, unfiltered, expanded list.
@@ -223,16 +227,28 @@ function NavScrollArea({
     <div className="relative flex-1 min-h-0">
       <nav ref={navRef} aria-label={t('shell.sidebar.navLabel')} className="h-full overflow-y-auto px-1.5 py-2">
         {navEntries.length === 0 && disabledMatches.length === 0 && query && (
-          <p className="px-2 py-4 text-center text-[11px] text-fg-mute">{t('shell.search.noMatch', { query })}</p>
+          <div className="px-2 py-4 text-center text-[11px] text-fg-mute">
+            <p>{t('shell.search.noMatch', { query })}</p>
+            {/* It may be a tool that is installed separately (Redis, Kafka…). */}
+            <Link
+              to={settingsTool.path}
+              state={{ section: 'extensions' }}
+              onClick={onClose}
+              className="mt-1.5 inline-block rounded-xs text-acc-ink underline-offset-2 hover:underline"
+            >
+              {t('shell.search.findExtension')}
+            </Link>
+          </div>
         )}
         <div className="space-y-0.5">
           {navEntries.map((entry, i) => {
             const Icon = entry.icon;
-            // Clicking a group opens its first tool; the group is highlighted
-            // when any member is active.
+            // Clicking a group opens the tool of it that was used last, or its
+            // first one; the group is highlighted when any member is active.
             const memberPaths = entry.tools.map((t) => toolPath(t.id));
-            const path = memberPaths[0];
+            const lastUsed = entry.isGroup ? recentTools.find((id) => entry.tools.some((t) => t.id === id)) : undefined;
             const isActive = memberPaths.includes(location.pathname);
+            const path = isActive ? location.pathname : lastUsed ? toolPath(lastUsed) : memberPaths[0];
             const isLive = entry.tools.some((t) => liveIds.includes(t.id));
             const badge = entry.tools.map((t) => badges[t.id]).find(Boolean);
             const isExperimental = entry.tools.some((t) => t.experimental);
@@ -400,6 +416,7 @@ function NavScrollArea({
           >
             <Link
               to={settingsTool.path}
+              state={{ section: 'tools' }}
               onClick={onClose}
               className={cn(
                 'mt-1.5 flex w-full items-center justify-center gap-1 text-fg-mute hover:text-fg transition-colors',
@@ -754,6 +771,7 @@ function AppContent() {
   const { isFeatureEnabled, toolOrder } = useFeatures();
   const { t } = useLocale();
   useDesktopChrome();
+  useSettingsShortcut(navigate);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(() => {
     const saved = storageGet('devtool-sidebar-collapsed');

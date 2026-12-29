@@ -26,6 +26,7 @@ import {
 import { EnvelopeFormatError, decryptAesGcm, encryptAesGcm, isAesGcmEnvelope } from '@/lib/aesGcm';
 import { cn } from '@/lib/utils';
 import { SectionLabel } from '@/components/ui/section-label';
+import { useHandedText } from '@/hooks/useHandedText';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useSplitLayout } from '@/hooks/useSplitLayout';
 import { useInputHistory } from '@/hooks/useInputHistory';
@@ -104,6 +105,14 @@ export function EncodeHashEncrypt() {
   useQuickPaste(setHashInput,     tab === 'hash');
   useQuickPaste(setEncryptInput,  tab === 'encrypt');
   // Pipeline tab manages its own quick-paste internally
+  // Base64 or hex recognised by ⌘K: the wish is to read it, so decode it.
+  useHandedText('base64:encode', (text, kind) => {
+    if (kind === 'hex' || kind === 'base64') {
+      setAlgorithm(kind);
+      setEncodeMode('decode');
+    }
+    setInput(text.trim());
+  });
   useInputHistory(input,         setInput,         tab === 'encode');
   useInputHistory(hashInput,     setHashInput,     tab === 'hash');
   useInputHistory(encryptInput,  setEncryptInput,  tab === 'encrypt');

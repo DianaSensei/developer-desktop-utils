@@ -43,13 +43,19 @@ interface PreviewItem {
 interface ExtensionInstallDialogProps {
   urls: string[];
   marketId?: string;
+  /** Market of single URLs, when one request spans several (update all). */
+  marketIds?: Record<string, string | undefined>;
+  /** Heading of the dialog; "Install external extension" when missing. */
+  title?: string;
+  /** Label of the confirm button; "Install" when missing. */
+  confirmLabel?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Called after at least one URL installed, so the parent can refresh. */
   onInstalled?: () => void;
 }
 
-export function ExtensionInstallDialog({ urls, marketId, open, onOpenChange, onInstalled }: ExtensionInstallDialogProps) {
+export function ExtensionInstallDialog({ urls, marketId, marketIds, title, confirmLabel, open, onOpenChange, onInstalled }: ExtensionInstallDialogProps) {
   const { t } = useLocale();
   const [previews, setPreviews] = useState<PreviewItem[] | null>(null);
   const [targetTriple, setTargetTriple] = useState<string | null>(null);
@@ -108,19 +114,24 @@ export function ExtensionInstallDialog({ urls, marketId, open, onOpenChange, onI
   const handleInstall = async () => {
     setInstallError(null);
     setInstalling(true);
+    let installedCount = 0;
     try {
       for (const item of installable) {
+        const market = marketIds && item.url in marketIds ? marketIds[item.url] : marketId;
         if (item.manifest.kind === 'plugin') {
-          await assertNoConflictingInstall(item.manifest.id, marketId, getPlugin(item.manifest.id)?.group);
+          await assertNoConflictingInstall(item.manifest.id, market, getPlugin(item.manifest.id)?.group);
         }
         // Rust re-fetches the manifest; passing the previewed one makes it
         // refuse anything the user did not see.
-        await installArtifact(item.url, marketId, item.manifest);
+        await installArtifact(item.url, market, item.manifest);
+        installedCount++;
       }
       setDone(true);
       onInstalled?.();
     } catch (e) {
       setInstallError(String(e instanceof Error ? e.message : e));
+      // What came before the failure is installed and needs the restart too.
+      if (installedCount > 0) onInstalled?.();
     } finally {
       setInstalling(false);
     }
@@ -135,7 +146,7 @@ export function ExtensionInstallDialog({ urls, marketId, open, onOpenChange, onI
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="sm">
         <DialogHeader>
-          <DialogTitle>{t('settings.extensions.install.title')}</DialogTitle>
+          <DialogTitle>{title ?? t('settings.extensions.install.title')}</DialogTitle>
         </DialogHeader>
 
         {done ? (
@@ -157,20 +168,29 @@ export function ExtensionInstallDialog({ urls, marketId, open, onOpenChange, onI
           </div>
         ) : (
           <div className="space-y-2">
-            {previews.map((item) => (
-              <div key={item.url} className="rounded-lg border p-3 space-y-2">
-                {item.error ? (
-                  <Callout tone="error" size="sm">{item.error}</Callout>
-                ) : (
-                  <ExtensionManifestPreview
-                    manifest={item.manifest!}
-                    sourceUrl={item.url}
-                    targetTriple={targetTriple}
-                    replaced={item.replaced}
-                  />
-                )}
-              </div>
-            ))}
+            {/* Only the previews scroll: an update of everything is taller than
+                the window, and the button below has to stay in reach. */}
+            <div
+              className="max-h-[60vh] space-y-2 overflow-y-auto pr-1"
+              tabIndex={0}
+              role="group"
+              aria-label={title ?? t('settings.extensions.install.title')}
+            >
+              {previews.map((item) => (
+                <div key={item.url} className="rounded-lg border p-3 space-y-2">
+                  {item.error ? (
+                    <Callout tone="error" size="sm">{item.error}</Callout>
+                  ) : (
+                    <ExtensionManifestPreview
+                      manifest={item.manifest!}
+                      sourceUrl={item.url}
+                      targetTriple={targetTriple}
+                      replaced={item.replaced}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
 
             {needsAcknowledgement && (
               <div className="flex items-start gap-2">
@@ -192,7 +212,7 @@ export function ExtensionInstallDialog({ urls, marketId, open, onOpenChange, onI
                 previews === null || installable.length === 0 || installing || (needsAcknowledgement && !acknowledged)
               }
             >
-              {installing ? <Spinner size="sm" /> : t('settings.extensions.install.confirm')}
+              {installing ? <Spinner size="sm" /> : (confirmLabel ?? t('settings.extensions.install.confirm'))}
             </Button>
           </DialogFooter>
         )}

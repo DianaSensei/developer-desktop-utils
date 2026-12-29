@@ -53,8 +53,11 @@ export interface ServiceResponse {
 }
 
 export class PluginServiceError extends Error {
-  constructor(readonly pluginId: string, readonly method: string, message: string) {
-    super(`Plugin "${pluginId}" gọi dịch vụ "${method}": ${message}`);
+  /** `fromService`: the sidecar's own answer ("connection refused"), which
+   *  plugins show to the user as it is. The other errors are for whoever
+   *  writes the plugin, so they name the plugin and the method. */
+  constructor(readonly pluginId: string, readonly method: string, message: string, fromService = false) {
+    super(fromService ? message : `Plugin "${pluginId}" gọi dịch vụ "${method}": ${message}`);
     this.name = 'PluginServiceError';
   }
 }
@@ -170,7 +173,7 @@ export function createPluginService(
         );
       }
       if (response.error !== undefined) {
-        throw new PluginServiceError(id, method, response.error);
+        throw new PluginServiceError(id, method, response.error, true);
       }
       return response.result as T;
     },

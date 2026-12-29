@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button';
 import { AppLogo } from '@/components/AppLogo';
 import { cn } from '@/lib/utils';
+import { IS_MAC } from '@/lib/platform';
 import { useOnboarding } from '@/contexts/OnboardingContext';
 import { useFeatures } from '@/contexts/FeatureContext';
 import { useLocale } from '@/contexts/LocaleContext';
@@ -165,6 +166,7 @@ export function OnboardingFlow() {
               <DialogDescription>
                 {t('onboarding.done.before')} <span className="font-medium text-fg">?</span> {t('onboarding.done.after')}
               </DialogDescription>
+              <p className="text-sm text-fg-mute">{t('onboarding.done.more', { shortcut: IS_MAC ? '⌘K' : 'Ctrl+K' })}</p>
             </DialogHeader>
             <DialogFooter>
               <Button autoFocus onClick={close} className="w-full">{t('onboarding.done.cta')}</Button>

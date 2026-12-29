@@ -158,12 +158,20 @@ export function SettingsMarketplace() {
             variant="outline"
             size="sm"
             title={t('settings.extensions.marketplace.remove')}
+            aria-label={t('settings.extensions.marketplace.remove')}
             onClick={() => handleRemoveMarket(selected)}
           >
             <X className="h-3.5 w-3.5" />
           </Button>
         )}
-        <Button variant="outline" size="sm" onClick={() => setAddingMarket((v) => !v)}>
+        <Button
+          variant="outline"
+          size="sm"
+          title={t('settings.extensions.marketplace.addMarket')}
+          aria-label={t('settings.extensions.marketplace.addMarket')}
+          aria-expanded={addingMarket}
+          onClick={() => setAddingMarket((v) => !v)}
+        >
           <Plus className="h-3.5 w-3.5" />
         </Button>
       </div>

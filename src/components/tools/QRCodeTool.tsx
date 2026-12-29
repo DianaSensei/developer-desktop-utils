@@ -11,6 +11,8 @@ import { ArrowLeftRight, Download, Upload, X, QrCode as QrCodeIcon, ScanLine, Ex
 import { Spinner } from '@/components/ui/spinner';
 import QRCode from 'qrcode';
 import { type PluginSdk, usePluginSdkFor, usePluginState } from '@/platform';
+import { useHandedText } from '@/hooks/useHandedText';
+import { hasHandedText, subscribeHandoff } from '@/lib/toolHandoff';
 import { useQuickPaste, useQuickPasteHint } from '@/hooks/useQuickPaste';
 import { useTauriFileDrop } from '@/hooks/useTauriFileDrop';
 import { useImagePaste } from '@/hooks/useImagePaste';
@@ -343,6 +345,7 @@ function QrGenerator() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useQuickPaste(setText);
+  useHandedText('qrcode', (text) => setText(text.trim()));
   useInputHistory(text, setText);
 
   useEffect(() => {
@@ -692,6 +695,12 @@ export function QRCodeTool() {
   const m = useMessages(MESSAGES);
   const sdk = usePluginSdkFor('qrcode');
   const [mode, setMode] = usePluginState<QrMode>(sdk, 'qrcode:mode', 'generate', { legacyKey: 'devtool:qrcode:mode' });
+  // Text from ⌘K is for the generator; the reader has no input for it.
+  useEffect(() => {
+    const show = () => { if (hasHandedText('qrcode')) setMode('generate'); };
+    show();
+    return subscribeHandoff(show);
+  }, [setMode]);
 
   return (
     <div className="flex h-full flex-col">

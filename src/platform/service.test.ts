@@ -113,7 +113,7 @@ describe('sdk.service.call', () => {
 
   it('lỗi từ host nổi lên thành PluginServiceError, giữ nguyên nội dung', async () => {
     const service = createPluginService(withService(), fakeTransport(() => ({ error: 'sidecar chết' })));
-    await expect(service.call('ping')).rejects.toThrow(/sidecar chết/);
+    await expect(service.call('ping')).rejects.toThrow(/^sidecar chết/);
   });
 
   it('mọi lời gọi đều để lại audit, kể cả lời gọi bị chặn', async () => {
